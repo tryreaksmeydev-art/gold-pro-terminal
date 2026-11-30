@@ -1,6 +1,16 @@
 import pandas as pd
 from .utils import safe_float
 
+# ពិដាន SL ស្តង់ដារតាម Timeframe ការពារកុំឱ្យដាក់ SL ធំជ្រុល ($15-$17) លើ 1m/5m
+_TF_SL_BOUNDS: dict[str, tuple[float, float]] = {
+    "1m": (1.80, 4.80),
+    "5m": (2.20, 8.00),
+    "15m": (2.80, 12.00),
+    "1h": (4.00, 18.00),
+    "4h": (6.00, 26.00),
+    "1d": (10.00, 40.00),
+}
+
 
 def analyze_microstructure(
     candles: list,
@@ -32,7 +42,7 @@ def analyze_microstructure(
         return res
 
     # 0) Buy/Sell Pressure (%) — ប្រើ Real Order Flow ពី Binance/OKX មុន បើគ្មានទើបគណនាពីទៀន
-    if order_flow and int(order_flow.get("trades_count", 0)) >= 20:
+    if order_flow and int(order_flow.get("trades_count", 0)) >= 15:
         buy_press = int(round(max(0.0, min(100.0, safe_float(order_flow.get("buy_pct"), 50.0)))))
     else:
         buy_vol, tot_vol = 0.0, 0.0
@@ -45,17 +55,26 @@ def analyze_microstructure(
         buy_press = int(round((buy_vol / tot_vol) * 100)) if tot_vol > 0 else 50
 
     res["buy_pressure_pct"] = buy_press
-    if buy_press >= 62:
-        res["buy_pts"] += 6
+    if buy_press >= 60:
+        res["buy_pts"] += 7
         res["notes_buy"].append(f"កម្លាំងលុយទិញឈ្នះ ({buy_press}%)")
-    elif buy_press <= 38:
-        res["sell_pts"] += 6
+    elif buy_press <= 40:
+        res["sell_pts"] += 7
         res["notes_sell"].append(f"កម្លាំងលុយលក់ឈ្នះ ({100 - buy_press}%)")
 
-    rng1, body1 = max(h1 - l1, 0.01), abs(cl1 - o1)
-    up_wick1, lo_wick1 = h1 - max(o1, cl1), min(o1, cl1) - l1
+    rng1 = max(h1 - l1, 0.01)
+    body1 = abs(cl1 - o1)
+    up_wick1 = h1 - max(o1, cl1)
+    lo_wick1 = min(o1, cl1) - l1
+    close_pos1 = (cl1 - l1) / rng1  # 1.0 = បិទចំកំពូល, 0.0 = បិទចំបាត
+
+    rng0 = max(h0 - l0, 0.01)
+    up_wick0 = h0 - max(o0, cl0)
+    lo_wick0 = min(o0, cl0) - l0
+
     atr_ref = max(safe_float(atr_val, 2.0), 0.6)
-    c1_green, c1_red, c0_green, c0_red = cl1 > o1, cl1 < o1, cl0 > o0, cl0 < o0
+    c1_green, c1_red = cl1 > o1, cl1 < o1
+    c0_green, c0_red = cl0 > o0, cl0 < o0
 
     # 1) Bullish OB & Bearish OB Reaction
     ob_buf = max(atr_ref * 0.35, 0.40)
@@ -66,7 +85,7 @@ def analyze_microstructure(
         if 0 < b_bot and (b_bot - ob_buf) <= price <= (b_top + ob_buf):
             res["in_bullish_ob"] = (b_bot, b_top)
             if c0_green or c1_green:
-                res["buy_pts"] += 10
+                res["buy_pts"] += 11
                 res["bull_reversal"] = True
                 res["notes_buy"].insert(0, f"តម្លៃប៉ះ Bullish OB (${b_bot:.2f}–${b_top:.2f}) ហើយស្ទុះឡើង")
             break
@@ -78,34 +97,34 @@ def analyze_microstructure(
         if 0 < s_bot and (s_bot - ob_buf) <= price <= (s_top + ob_buf):
             res["in_bearish_ob"] = (s_bot, s_top)
             if c0_red or c1_red:
-                res["sell_pts"] += 10
+                res["sell_pts"] += 11
                 res["bear_reversal"] = True
                 res["notes_sell"].insert(0, f"តម្លៃប៉ះ Bearish OB (${s_bot:.2f}–${s_top:.2f}) ហើយទម្លាក់ចុះ")
             break
 
-    # 2) Candle Close Confirmation
+    # 2) Strong Candle Close Confirmation (តួទៀនរឹង >= 42% & បិទជិតកំពូល/បាត)
     ema_top, ema_bot = max(ema20, ema50), min(ema20, ema50)
-    if c1_green and cl1 > ema20 and body1 >= rng1 * 0.35:
+    if c1_green and cl1 > ema20 and body1 >= rng1 * 0.42 and close_pos1 >= 0.65:
         res["close_confirmed_buy"] = True
-    if c1_red and cl1 < ema20 and body1 >= rng1 * 0.35:
+    if c1_red and cl1 < ema20 and body1 >= rng1 * 0.42 and close_pos1 <= 0.35:
         res["close_confirmed_sell"] = True
 
-    # 3) Liquidity Sweep
+    # 3) Liquidity Sweep (បោស SL កំពូល/បាត រួចទាញបិទត្រឡប់ចូលវិញ)
     prev_window = candles[-16:-2]
     prev_low = min((safe_float(c.get("low"), 1e9) for c in prev_window), default=l1)
     prev_high = max((safe_float(c.get("high"), 0.0) for c in prev_window), default=h1)
-    if l1 < prev_low and cl1 > prev_low and lo_wick1 >= body1 * 0.8:
-        res["buy_pts"] += 10
+    if l1 < prev_low and cl1 > prev_low and lo_wick1 >= max(body1 * 0.85, rng1 * 0.35):
+        res["buy_pts"] += 11
         res["bull_reversal"] = True
         res["sweep_note"] = f"Liquidity Sweep (បោស SL ក្រោម ${prev_low:.2f})"
         res["notes_buy"].append(res["sweep_note"])
-    elif h1 > prev_high and cl1 < prev_high and up_wick1 >= body1 * 0.8:
-        res["sell_pts"] += 10
+    elif h1 > prev_high and cl1 < prev_high and up_wick1 >= max(body1 * 0.85, rng1 * 0.35):
+        res["sell_pts"] += 11
         res["bear_reversal"] = True
         res["sweep_note"] = f"Liquidity Sweep (បោស SL លើ ${prev_high:.2f})"
         res["notes_sell"].append(res["sweep_note"])
 
-    # 4) Recent SMC Break
+    # 4) Recent SMC Break (BOS / CHoCH)
     last_ts, prev6_ts = safe_float(c0.get("time"), 0.0), safe_float(candles[-6].get("time"), 0.0)
     for br in reversed(smc.get("breaks") or []):
         end_t = safe_float(br.get("end_time"), 0.0)
@@ -119,20 +138,20 @@ def analyze_microstructure(
                 res["notes_sell"].append(f"SMC បែករចនាសម្ព័ន្ធចុះ ({lbl})")
             break
 
-    # 5) Reversal, EMA & Momentum
+    # 5) Reversal, Rejection Wick Penalty & EMA Momentum
     bull_pin = (lo_wick1 / rng1) >= 0.46 and lo_wick1 > body1 * 1.15
     bear_pin = (up_wick1 / rng1) >= 0.46 and up_wick1 > body1 * 1.15
-    bull_engulf = c1_green and (cl2 < o2) and cl1 >= o2 and body1 >= rng1 * 0.40
-    bear_engulf = c1_red and (cl2 > o2) and cl1 <= o2 and body1 >= rng1 * 0.40
+    bull_engulf = c1_green and (cl2 < o2) and cl1 >= o2 and body1 >= rng1 * 0.45
+    bear_engulf = c1_red and (cl2 > o2) and cl1 <= o2 and body1 >= rng1 * 0.45
 
-    if (bull_pin or bull_engulf or (c1_green and body1 >= rng1 * 0.45)) and cl0 >= l1:
+    if (bull_pin or bull_engulf or (c1_green and body1 >= rng1 * 0.48)) and cl0 >= l1:
         res["bull_reversal"] = True
-    if (bear_pin or bear_engulf or (c1_red and body1 >= rng1 * 0.45)) and cl0 <= h1:
+    if (bear_pin or bear_engulf or (c1_red and body1 >= rng1 * 0.48)) and cl0 <= h1:
         res["bear_reversal"] = True
 
-    if price < ema20 and ((c1_red and c0_red) or (c1_red and cl0 < l1) or ((ema20 - price) > atr_ref * 0.70 and not res["bull_reversal"])):
+    if price < ema20 and ((c1_red and c0_red) or (c1_red and cl0 < l1) or ((ema20 - price) > atr_ref * 0.65 and not res["bull_reversal"])):
         res["falling_knife"] = True
-    if price > ema20 and ((c1_green and c0_green) or (c1_green and cl0 > h1) or ((price - ema20) > atr_ref * 0.70 and not res["bear_reversal"])):
+    if price > ema20 and ((c1_green and c0_green) or (c1_green and cl0 > h1) or ((price - ema20) > atr_ref * 0.65 and not res["bear_reversal"])):
         res["rising_rocket"] = True
 
     if price > ema20 and ema20 >= ema50:
@@ -142,21 +161,27 @@ def analyze_microstructure(
         res["sell_pts"] += 14
         res["notes_sell"].append("និន្នាការ EMA 20 < EMA 50")
     elif price > ema20:
-        res["buy_pts"] += 7
+        res["buy_pts"] += 6
     elif price < ema20:
-        res["sell_pts"] += 7
+        res["sell_pts"] += 6
 
     if price > ema20 and (c1_green or c0_green) and cl0 >= cl2:
-        res["buy_pts"] += 7
+        res["buy_pts"] += 6
     elif price < ema20 and (c1_red or c0_red) and cl0 <= cl2:
-        res["sell_pts"] += 7
+        res["sell_pts"] += 6
 
     if bull_engulf:
-        res["buy_pts"] += 7
+        res["buy_pts"] += 8
         res["notes_buy"].append("ទៀន Bullish Engulfing")
     elif bear_engulf:
-        res["sell_pts"] += 7
+        res["sell_pts"] += 8
         res["notes_sell"].append("ទៀន Bearish Engulfing")
+
+    # ដកពិន្ទុបើមានសរសៃវាយបដិសេធវែង (Shooting Star / Hammer Rejection) ការពារចូលចំអន្ទាក់
+    if (up_wick1 / rng1) >= 0.55 or (rng0 >= atr_ref * 0.6 and (up_wick0 / rng0) >= 0.58):
+        res["buy_pts"] = max(0, res["buy_pts"] - 8)
+    if (lo_wick1 / rng1) >= 0.55 or (rng0 >= atr_ref * 0.6 and (lo_wick0 / rng0) >= 0.58):
+        res["sell_pts"] = max(0, res["sell_pts"] - 8)
 
     if price > ema_top and c0_green and (cl0 - o0) >= atr_ref * 0.45 and o0 <= ema_top + atr_ref * 0.35:
         res["buy_pts"] += 12
@@ -169,7 +194,7 @@ def analyze_microstructure(
         res["rising_rocket"] = False
         res["notes_sell"].insert(0, f"ទៀនក្រហមបែកធ្លាក់ក្រោម EMA (${ema_bot:.2f})")
 
-    if rng1 >= atr_ref * 2.8:
+    if rng1 >= atr_ref * 2.6:
         res["climax"] = f"ទៀនហក់ធំជ្រុល (${rng1:.2f}) — គួរប្រើ Lot តូច"
 
     return res
@@ -331,24 +356,25 @@ def build_beginner_guide(
 
 
 def compute_true_triggers(price: float, spread: float, ema20: float, ema50: float, candles: list, smc: dict) -> tuple[float, float]:
-    min_gap = max(spread * 1.2, 0.35)
-    recent = candles[-12:] if candles else []
-    swing_hi = max((safe_float(c.get("high"), price) for c in recent), default=price + 1.5)
-    swing_lo = min((safe_float(c.get("low"), price) for c in recent), default=price - 1.5)
+    """គណនាតម្លៃបំបែក BUY / SELL ជាក់ស្តែង ធានាថា BUY > price និង SELL < price ជានិច្ច"""
+    min_gap = max(spread * 1.6, 0.60)
+    recent = candles[-10:] if candles else []
+    swing_hi = max((safe_float(c.get("high"), price) for c in recent), default=price + 1.8)
+    swing_lo = min((safe_float(c.get("low"), price) for c in recent), default=price - 1.8)
 
     up_cands = [x for x in (ema20, ema50, swing_hi) if x > price + min_gap]
     for sob in (smc.get("supply_blocks") or []):
         t = safe_float(sob.get("top"), 0.0)
         if t > price + min_gap:
             up_cands.append(t)
-    buy_trig = round(min(up_cands) if up_cands else (price + max(min_gap, 1.0)), 2)
+    buy_trig = round(min(up_cands) if up_cands else (price + max(min_gap, 1.40)), 2)
 
     dn_cands = [x for x in (ema20, ema50, swing_lo) if 0 < x < price - min_gap]
     for ob in (smc.get("demand_blocks") or []):
         b = safe_float(ob.get("bottom"), 0.0)
         if 0 < b < price - min_gap:
             dn_cands.append(b)
-    sell_trig = round(max(dn_cands) if dn_cands else (price - max(min_gap, 1.0)), 2)
+    sell_trig = round(max(dn_cands) if dn_cands else (price - max(min_gap, 1.40)), 2)
     return buy_trig, sell_trig
 
 
@@ -396,73 +422,110 @@ def build_precision_plan(
     candles = payload.get("candles") or []
     ema20 = safe_float(payload.get("ema20"), price)
     smc = payload.get("smc") or {}
+    interval_key = str(payload.get("interval") or "5m").lower()
     atr_val = max(safe_float(atr_chart, 2.0), 0.6)
     spd = max(safe_float(spread, 0.30), 0.15)
 
-    recent = candles[-(12 if is_scalp else 18):]
-    swing_low = min((safe_float(c.get("low"), price) for c in recent), default=price - atr_val * 1.4)
-    swing_high = max((safe_float(c.get("high"), price) for c in recent), default=price + atr_val * 1.4)
+    tf_min_sl, tf_max_sl = _TF_SL_BOUNDS.get(interval_key, (2.40, 10.00))
 
+    recent = candles[-(10 if is_scalp else 14):]
+    swing_low = min((safe_float(c.get("low"), price) for c in recent), default=price - atr_val * 1.3)
+    swing_high = max((safe_float(c.get("high"), price) for c in recent), default=price + atr_val * 1.3)
+
+    # ១) កំណត់ចំណុច Entry ឱ្យច្បាស់ (Snap ទៅគែម OB បើមានជិត ឬ EMA20 Pullback)
     stretch = (price - ema20) if side == "BUY" else (ema20 - price)
-    if stretch <= atr_val * 0.95:
+    if stretch <= atr_val * 0.75:
         entry_state, entry_km, entry_p = "IN_ZONE", "ចូលបានឥឡូវ", round(price, 2)
-    elif stretch <= atr_val * 1.80:
-        entry_state, entry_km = "PULLBACK", "ដាក់ Limit នៅ EMA"
-        entry_p = round(ema20 + atr_val * 0.25, 2) if side == "BUY" else round(ema20 - atr_val * 0.25, 2)
     else:
-        entry_state, entry_km = "EXTENDED", "ហួសចំណុច (ដាក់ Limit)"
-        entry_p = round(ema20 + atr_val * 0.20, 2) if side == "BUY" else round(ema20 - atr_val * 0.20, 2)
+        entry_state = "PULLBACK" if stretch <= atr_val * 1.75 else "EXTENDED"
+        entry_km = "ដាក់ Limit នៅ OB/EMA" if entry_state == "PULLBACK" else "ហួសចំណុច (ដាក់ Limit)"
+        default_limit = (ema20 + atr_val * 0.20) if side == "BUY" else (ema20 - atr_val * 0.20)
 
-    min_sl = max(atr_val * (0.90 if is_scalp else 1.05), spd * 3.5, 2.00)
-    max_sl = max(min_sl * 1.85, atr_val * (1.75 if is_scalp else 2.20))
-    buf = max(atr_val * 0.25, spd * 0.8)
-    tp1_mult, tp2_mult = (1.65, 2.60) if is_scalp else (2.0, 3.2)
+        # បើមាន OB ស្ថាប័នជិតជាង និងនៅចន្លោះ EMA–Price -> ចាប់ចំណុច Limit លើគែម OB
+        snapped = default_limit
+        if side == "BUY":
+            for ob in (smc.get("demand_blocks") or []):
+                if str(ob.get("label", "OB")).upper() != "OB":
+                    continue
+                ob_top = safe_float(ob.get("top"), 0.0)
+                if 0 < ob_top < price and (price - ob_top) <= atr_val * 1.8:
+                    snapped = ob_top
+                    break
+            entry_p = round(min(price - 0.30, snapped), 2)
+        else:
+            for sob in (smc.get("supply_blocks") or []):
+                if str(sob.get("label", "OB")).upper() != "OB":
+                    continue
+                sob_bot = safe_float(sob.get("bottom"), 0.0)
+                if sob_bot > price and (sob_bot - price) <= atr_val * 1.8:
+                    snapped = sob_bot
+                    break
+            entry_p = round(max(price + 0.30, snapped), 2)
+
+    # ២) គណនា SL តាមរចនាសម្ព័ន្ធ ប៉ុន្តែជាប់ពិដានសមាមាត្រតាម Timeframe (មិនធំជ្រុល)
+    min_sl = max(tf_min_sl, atr_val * (0.85 if is_scalp else 1.00), spd * 3.2)
+    max_sl = min(tf_max_sl, max(min_sl * 1.80, atr_val * (1.65 if is_scalp else 2.05)))
+    if max_sl < min_sl:
+        max_sl = min_sl * 1.25
+
+    buf = max(atr_val * 0.22, spd * 0.85)
+    tp1_mult, tp2_mult = (1.75, 2.75) if is_scalp else (2.10, 3.30)
 
     if side == "BUY":
         anchor_low = swing_low
         for ob in (smc.get("demand_blocks") or []):
+            if str(ob.get("label", "OB")).upper() != "OB":
+                continue
             ob_bot = safe_float(ob.get("bottom"), 0.0)
-            if 0 < ob_bot < entry_p and (entry_p - ob_bot) <= max_sl * 1.1:
+            if 0 < ob_bot < entry_p and (entry_p - ob_bot) <= max_sl:
                 anchor_low = min(anchor_low, ob_bot)
                 break
         sl_dist = max(min_sl, min(max_sl, entry_p - (anchor_low - buf)))
         sl_p = round(entry_p - sl_dist, 2)
         tp1_p = round(entry_p + sl_dist * tp1_mult, 2)
         tp2_p = round(entry_p + sl_dist * tp2_mult, 2)
+
         for sob in (smc.get("supply_blocks") or []):
+            if str(sob.get("label", "OB")).upper() != "OB":
+                continue
             sob_bot = safe_float(sob.get("bottom"), 0.0)
-            if entry_p + sl_dist * 1.25 < sob_bot < tp1_p:
+            if entry_p + sl_dist * 1.45 < sob_bot < tp1_p:
                 tp1_p = round(sob_bot - 0.35, 2)
                 break
         pdh = safe_float(inst.get("pdh"), 0.0)
-        if pdh > 0 and entry_p + sl_dist * 1.25 < pdh < tp1_p:
+        if pdh > 0 and entry_p + sl_dist * 1.45 < pdh < tp1_p:
             tp1_p = round(pdh - 0.35, 2)
-        if tp1_p <= entry_p + 0.5:
-            tp1_p = round(entry_p + sl_dist * 1.6, 2)
-        if tp2_p <= tp1_p + 0.6:
+        if tp1_p <= entry_p + sl_dist * 1.45:
+            tp1_p = round(entry_p + sl_dist * 1.65, 2)
+        if tp2_p <= tp1_p + sl_dist * 0.6:
             tp2_p = round(tp1_p + sl_dist, 2)
     else:
         anchor_high = swing_high
         for sob in (smc.get("supply_blocks") or []):
+            if str(sob.get("label", "OB")).upper() != "OB":
+                continue
             sob_top = safe_float(sob.get("top"), 0.0)
-            if sob_top > entry_p and (sob_top - entry_p) <= max_sl * 1.1:
+            if sob_top > entry_p and (sob_top - entry_p) <= max_sl:
                 anchor_high = max(anchor_high, sob_top)
                 break
         sl_dist = max(min_sl, min(max_sl, (anchor_high + buf) - entry_p))
         sl_p = round(entry_p + sl_dist, 2)
         tp1_p = round(entry_p - sl_dist * tp1_mult, 2)
         tp2_p = round(entry_p - sl_dist * tp2_mult, 2)
+
         for ob in (smc.get("demand_blocks") or []):
+            if str(ob.get("label", "OB")).upper() != "OB":
+                continue
             ob_top = safe_float(ob.get("top"), 0.0)
-            if tp1_p < ob_top < entry_p - sl_dist * 1.25:
+            if tp1_p < ob_top < entry_p - sl_dist * 1.45:
                 tp1_p = round(ob_top + 0.35, 2)
                 break
         pdl = safe_float(inst.get("pdl"), 0.0)
-        if pdl > 0 and tp1_p < pdl < entry_p - sl_dist * 1.25:
+        if pdl > 0 and tp1_p < pdl < entry_p - sl_dist * 1.45:
             tp1_p = round(pdl + 0.35, 2)
-        if tp1_p >= entry_p - 0.5:
-            tp1_p = round(entry_p - sl_dist * 1.6, 2)
-        if tp2_p >= tp1_p - 0.6:
+        if tp1_p >= entry_p - sl_dist * 1.45:
+            tp1_p = round(entry_p - sl_dist * 1.65, 2)
+        if tp2_p >= tp1_p - sl_dist * 0.6:
             tp2_p = round(tp1_p - sl_dist, 2)
 
     be_trigger = round((entry_p + tp1_p) / 2.0, 2)

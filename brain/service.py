@@ -13,7 +13,7 @@ from . import quant_analyzer as qa
 
 
 class GoldBrainService:
-    """Orchestrator នៃខួរក្បាល AI V11.2 (V8 ML + OB/SMC + Quant + SMT + Anti-Trap Hard Gates)"""
+    """Orchestrator នៃខួរក្បាល AI V13 Pro Sniper (Live Breakout Lock + HTF Confluence + Anti-Trap)"""
 
     def __init__(self, model_path: str = MODEL_PATH):
         self.ml = V8ModelEngine(model_path=model_path)
@@ -65,7 +65,6 @@ class GoldBrainService:
         quant = payload.get("quant") or {}
         smt = payload.get("smt") or {}
 
-        # Adaptive Circuit Breaker (Anti-Chop)
         circuit_breaker = self.tracker.get_loss_streak(interval_key)
         if circuit_breaker.get("active") and circuit_breaker.get("reason_km"):
             soft_warnings.append(circuit_breaker["reason_km"])
@@ -113,10 +112,10 @@ class GoldBrainService:
                         sell_reasons.append(f"V8 អនុម័ត SELL (Rank {d_sell['pct']*100:.0f}%)")
                     else:
                         diff_pct = d_buy["pct"] - d_sell["pct"]
-                        if d_buy["pct"] >= min_pct and diff_pct >= 0.04:
+                        if d_buy["pct"] >= min_pct and diff_pct >= 0.05:
                             p1_buy = int(round(16 * ag_mult))
                             buy_reasons.append(f"V8 ផ្អៀង BUY ({d_buy['pct']*100:.0f}%)")
-                        elif d_sell["pct"] >= min_pct and diff_pct <= -0.04:
+                        elif d_sell["pct"] >= min_pct and diff_pct <= -0.05:
                             p1_sell = int(round(16 * ag_mult))
                             sell_reasons.append(f"V8 ផ្អៀង SELL ({d_sell['pct']*100:.0f}%)")
             except Exception as e:
@@ -134,12 +133,12 @@ class GoldBrainService:
         if cal_news.get("danger"):
             ev = cal_news.get("danger_event") or {}
             hard_blocks.append(f"ព័ត៌មានក្រហម USD ({ev.get('title', 'Red News')}) ជិតចេញ")
-        if spread > 1.50:
+        if spread > 1.40:
             hard_blocks.append(f"Spread រីកខ្ពស់ខ្លាំង (${spread:.2f}) — ហានិភ័យ Slippage")
         elif spread > 0.80:
             soft_warnings.append(f"Spread រាងធំ (${spread:.2f}) — គួរប្រើ Lot តូច")
 
-        # ---------- PILLAR 2: MICROSTRUCTURE + OB/SMC + QUANT + SMT + MTF (Max 45 pts) ----------
+        # ---------- PILLAR 2: MICROSTRUCTURE + OB/SMC + QUANT + SMT + MTF (Max 48 pts) ----------
         ms = qa.analyze_microstructure(candles, price, ema20, ema50, atr_chart, smc, order_flow=order_flow)
         p2_buy, p2_sell = ms["buy_pts"], ms["sell_pts"]
         buy_reasons.extend(ms["notes_buy"])
@@ -151,22 +150,38 @@ class GoldBrainService:
         elif smc_bias == "BEARISH":
             p2_sell += 7
 
-        tfs = {t.get("label"): t.get("bias") for t in (mtf.get("timeframes") or [])}
+        tfs = {
+            str(t.get("label") or "").upper(): str(t.get("bias") or "NEUTRAL").upper()
+            for t in (mtf.get("timeframes") or [])
+        }
+        tf_15m = tfs.get("15M", "NEUTRAL")
+        tf_1h = tfs.get("1H", "NEUTRAL")
         htf_buy = sum(1 for k in ("1H", "4H", "1D") if tfs.get(k) == "BUY")
         htf_sell = sum(1 for k in ("1H", "4H", "1D") if tfs.get(k) == "SELL")
-        if mtf.get("aligned") == "BUY":
-            p2_buy += 14
+        mtf_aligned = str(mtf.get("aligned") or "MIXED").upper()
+
+        if mtf_aligned == "BUY":
+            p2_buy += 16
             buy_reasons.append("MTF 4 Timeframes ស្របទិស BUY")
-        elif mtf.get("aligned") == "SELL":
-            p2_sell += 14
+        elif mtf_aligned == "SELL":
+            p2_sell += 16
             sell_reasons.append("MTF 4 Timeframes ស្របទិស SELL")
         else:
-            if htf_buy >= 2:
-                p2_buy += 7
-            if htf_sell >= 2:
-                p2_sell += 7
+            if tf_15m == "BUY" and tf_1h == "BUY":
+                p2_buy += 11
+                buy_reasons.append("15m + 1H ស្របទិស BUY")
+            elif htf_buy >= 2:
+                p2_buy += 9
+                buy_reasons.append("HTF ធំគាំទ្រ BUY")
 
-        # Institutional Quant Scoring (មាន VWAP Overextension Penalty ការពារដេញទិញនៅកំពូល)
+            if tf_15m == "SELL" and tf_1h == "SELL":
+                p2_sell += 11
+                sell_reasons.append("15m + 1H ស្របទិស SELL")
+            elif htf_sell >= 2:
+                p2_sell += 9
+                sell_reasons.append("HTF ធំគាំទ្រ SELL")
+
+        # Institutional Quant Scoring
         vwap_val = safe_float(quant.get("vwap"), 0.0)
         vwap_dist = (price - vwap_val) if (vwap_val > 0 and price > 0) else 0.0
         cvd_div = str(quant.get("cvd_divergence") or "NONE")
@@ -177,14 +192,10 @@ class GoldBrainService:
             if vwap_val > 0:
                 if 0.25 <= vwap_dist <= max_healthy_vwap:
                     p2_buy += 5
-                    buy_reasons.append(f"តម្លៃលើ VWAP សមស្រប (${vwap_val:.1f})")
-                elif vwap_dist > max_healthy_vwap:
-                    p2_buy = max(0, p2_buy - 10)  # ហួស VWAP ឆ្ងាយពេក ដកពិន្ទុ BUY
+                    buy_reasons.append(f"តម្លៃលើ VWAP (${vwap_val:.1f})")
                 elif -max_healthy_vwap <= vwap_dist <= -0.25:
                     p2_sell += 5
-                    sell_reasons.append(f"តម្លៃក្រោម VWAP សមស្រប (${vwap_val:.1f})")
-                elif vwap_dist < -max_healthy_vwap:
-                    p2_sell = max(0, p2_sell - 10)  # ហួស VWAP ក្រោមឆ្ងាយពេក ដកពិន្ទុ SELL
+                    sell_reasons.append(f"តម្លៃក្រោម VWAP (${vwap_val:.1f})")
 
             if cvd_div == "BULL_DIV":
                 p2_buy += 9
@@ -202,9 +213,9 @@ class GoldBrainService:
 
             poc_v = safe_float(quant.get("poc"), 0.0)
             if poc_v > 0:
-                if price > poc_v and (price - poc_v) <= atr_chart * 1.4:
+                if price > poc_v and (price - poc_v) <= atr_chart * 1.6:
                     p2_buy += 4
-                elif price < poc_v and (poc_v - price) <= atr_chart * 1.4:
+                elif price < poc_v and (poc_v - price) <= atr_chart * 1.6:
                     p2_sell += 4
 
             if quant.get("squeeze_state") == "FIRING":
@@ -215,40 +226,20 @@ class GoldBrainService:
                     p2_sell += 4
                     sell_reasons.append("Volatility Squeeze កំពុងផ្ទុះចុះ!")
 
-        # Gold/Silver SMT Divergence
         smt_sig = smt.get("signal", "NONE")
         if smt_sig == "BULL_SMT":
             p2_buy += 9
-            p2_sell = max(0, p2_sell - 7)
-            buy_reasons.insert(0, "XAU/XAG SMT ▲ — ប្រាក់មិនចុះតាមមាស (បោស SL ត្រៀមឡើង)")
+            p2_sell = max(0, p2_sell - 9)
+            buy_reasons.insert(0, "XAU/XAG SMT ▲ — ប្រាក់រឹងមិនចុះតាមមាស")
         elif smt_sig == "BEAR_SMT":
             p2_sell += 9
-            p2_buy = max(0, p2_buy - 7)
-            sell_reasons.insert(0, "XAU/XAG SMT ▼ — ប្រាក់មិនឡើងតាមមាស (អន្ទាក់លក់ចុះ)")
+            p2_buy = max(0, p2_buy - 9)
+            sell_reasons.insert(0, "XAU/XAG SMT ▼ — ប្រាក់ខ្សោយមិនឡើងតាមមាស")
 
-        p2_buy, p2_sell = min(45, p2_buy), min(45, p2_sell)
-        if ms["falling_knife"]:
-            p1_buy = int(p1_buy * 0.35)
-        if ms["rising_rocket"]:
-            p1_sell = int(p1_sell * 0.35)
-
-        # ---------- PILLAR 3: MACRO + NEWS + KILLZONE (Max 25 pts) ----------
-        fund = qa.score_fundamentals(dxy_r1, us10y_d5, macro_snapshot.get("vix"), global_news, war_news)
-        p3_buy, p3_sell = fund["buy_pts"], fund["sell_pts"]
-        buy_reasons.extend(fund["notes_buy"])
-        sell_reasons.extend(fund["notes_sell"])
-
-        buy_pts = max(0, min(100, p1_buy + p2_buy + p3_buy + (session_kz["bonus"] if p2_buy > p2_sell else 0)))
-        sell_pts = max(0, min(100, p1_sell + p2_sell + p3_sell + (session_kz["bonus"] if p2_sell > p2_buy else 0)))
-        if rsi >= 70.0:
-            buy_pts = max(0, buy_pts - 10)
-        if rsi <= 30.0:
-            sell_pts = max(0, sell_pts - 10)
-
-        # ---------- ANTI-TRAP CONTEXT DETECTION (CHoCH / OB CEILING / LIVE CANDLE) ----------
+        # ---------- LIVE STRUCTURE BREAKOUT DETECTION (ការពារចូលបញ្ច្រាស BOS / Swing) ----------
         recent_bull_break, recent_bear_break = False, False
         if candles and len(candles) >= 8:
-            win_start_ts = safe_float(candles[-8].get("time"), 0.0)
+            win_start_ts = safe_float(candles[-12 if len(candles) >= 12 else 0].get("time"), 0.0)
             for br in reversed(smc.get("breaks") or []):
                 end_t = safe_float(br.get("end_time"), 0.0)
                 if end_t >= win_start_ts:
@@ -259,6 +250,44 @@ class GoldBrainService:
                         recent_bull_break = True
                     break
 
+        # ផ្ទៀងផ្ទាត់ការបំបែកកំពូល/បាត 6 ទៀនចុងក្រោយដោយផ្ទាល់ (មិនរង់ចាំតែ SMC label)
+        bull_breakout_live = False
+        bear_breakdown_live = False
+        if candles and len(candles) >= 7:
+            prev6_hi = max(safe_float(c.get("high"), 0.0) for c in candles[-7:-1])
+            prev6_lo = min(safe_float(c.get("low"), 1e9) for c in candles[-7:-1])
+            if prev6_hi > 0 and price > prev6_hi and price > ema20:
+                bull_breakout_live = True
+                recent_bull_break = True
+                p2_buy += 8
+                p2_sell = max(0, p2_sell - 14)
+            if prev6_lo < 1e8 and price < prev6_lo and price < ema20:
+                bear_breakdown_live = True
+                recent_bear_break = True
+                p2_sell += 8
+                p2_buy = max(0, p2_buy - 14)
+
+        p2_buy, p2_sell = min(48, p2_buy), min(48, p2_sell)
+        if ms["falling_knife"] or bear_breakdown_live:
+            p1_buy = int(p1_buy * 0.25)
+        if ms["rising_rocket"] or bull_breakout_live:
+            p1_sell = int(p1_sell * 0.25)
+
+        # ---------- PILLAR 3: MACRO + NEWS + KILLZONE (Max 25 pts) ----------
+        fund = qa.score_fundamentals(dxy_r1, us10y_d5, macro_snapshot.get("vix"), global_news, war_news)
+        p3_buy, p3_sell = fund["buy_pts"], fund["sell_pts"]
+        buy_reasons.extend(fund["notes_buy"])
+        sell_reasons.extend(fund["notes_sell"])
+
+        kz_bonus = int(safe_float(session_kz.get("bonus"), 0))
+        buy_pts = max(0, min(100, p1_buy + p2_buy + p3_buy + (kz_bonus if p2_buy > p2_sell else 0)))
+        sell_pts = max(0, min(100, p1_sell + p2_sell + p3_sell + (kz_bonus if p2_sell > p2_buy else 0)))
+        if rsi >= 72.0:
+            buy_pts = max(0, buy_pts - 8)
+        if rsi <= 28.0:
+            sell_pts = max(0, sell_pts - 8)
+
+        # ---------- ANTI-TRAP CONTEXT DETECTION ----------
         near_bear_ob = None
         for sob in (smc.get("supply_blocks") or []):
             if str(sob.get("label", "OB")).upper() != "OB":
@@ -279,19 +308,26 @@ class GoldBrainService:
 
         live_c = candles[-1] if candles else {}
         c0_o, c0_c = safe_float(live_c.get("open"), price), safe_float(live_c.get("close"), price)
-        live_candle_red = (c0_o - c0_c) >= max(atr_chart * 0.30, 0.35)
-        live_candle_green = (c0_c - c0_o) >= max(atr_chart * 0.30, 0.35)
+        live_candle_red = (c0_o - c0_c) >= max(atr_chart * 0.28, 0.35)
+        live_candle_green = (c0_c - c0_o) >= max(atr_chart * 0.28, 0.35)
 
-        # ---------- DECISION & STRICT PRO THRESHOLDS ----------
+        of_trades = int(safe_float((order_flow or {}).get("trades_count"), 0))
+        of_buy_pct = safe_float((order_flow or {}).get("buy_pct"), 50.0)
+        of_sell_pct = safe_float((order_flow or {}).get("sell_pct"), 50.0)
+        has_live_flow = of_trades >= 15
+
+        # ---------- DECISION & BALANCED SNIPER THRESHOLDS ----------
         margin = buy_pts - sell_pts
         with self._lock:
             prev_mem = self._last_signal_mem.get(interval_key)
-        was_same = prev_mem is not None and (time.monotonic() - prev_mem["ts"]) < 75.0
+        was_same = prev_mem is not None and (time.monotonic() - prev_mem["ts"]) < 90.0
 
         cb_active = bool(circuit_breaker.get("active"))
-        # ដំឡើងស្តង់ដាចម្រោះឱ្យខ្ពស់ជាងមុន (Quality > Quantity) ការពារចូលជើងខ្សោយលើ 1m/5m
-        base_thresh = (66 if cb_active else 58) if interval_key in ("1m", "5m") else (64 if cb_active else 56)
-        min_margin = 22 if cb_active else 18
+        is_dead_session = kz_bonus < 0
+        dead_extra = 6 if is_dead_session else 0
+
+        base_thresh = ((68 if cb_active else 62) if interval_key in ("1m", "5m") else (66 if cb_active else 60)) + dead_extra
+        min_margin = 24 if cb_active else 20
 
         buy_thresh = (base_thresh - 3) if (was_same and prev_mem["side"] == "BUY" and not cb_active) else base_thresh
         sell_thresh = (base_thresh - 3) if (was_same and prev_mem["side"] == "SELL" and not cb_active) else base_thresh
@@ -302,57 +338,84 @@ class GoldBrainService:
         elif sell_pts >= sell_thresh and (-margin) >= min_margin:
             candidate_side, raw_score, pass_reasons = "SELL", sell_pts, sell_reasons
 
-        is_scalp = (candidate_side != "NONE") and (mtf.get("aligned") != candidate_side or raw_score < 68)
+        is_scalp = (candidate_side != "NONE") and (mtf_aligned != candidate_side or raw_score < 70)
         ema_top, ema_bot = max(ema20, ema50), min(ema20, ema50)
         bias_for_preview = candidate_side if candidate_side != "NONE" else (
             "BUY" if price > ema_top else ("SELL" if price < ema_bot else ("BUY" if buy_pts >= sell_pts else "SELL"))
         )
         preview_plan = qa.build_precision_plan(bias_for_preview, price, payload, atr_chart, spread, inst, "A", is_scalp=is_scalp) if price > 0 else None
+        is_pullback_limit = bool(preview_plan and preview_plan.get("entry_state") in ("PULLBACK", "EXTENDED"))
 
-        # ---------- 5-LAYER ANTI-TRAP HARD GATES ----------
+        # ---------- 5-LOCK SNIPER GATES ----------
         real_risk_blocks = []
-        if cb_active and candidate_side != "NONE" and raw_score < 68:
-            trap_blocks.append("Anti-Chop៖ កម្រិតពិន្ទុមិនទាន់ដល់ A — រង់ចាំសញ្ញាច្បាស់ជាងនេះ")
+        if cb_active and candidate_side != "NONE" and raw_score < 72:
+            trap_blocks.append("Anti-Chop៖ រង់ចាំសញ្ញាកម្រិត A (≥72%) ទើបអនុញ្ញាតឱ្យចូល")
 
         if candidate_side == "BUY":
+            if mtf_aligned == "SELL" or htf_sell >= 2 or (interval_key in ("1m", "5m") and tf_15m == "SELL" and tf_1h == "SELL"):
+                real_risk_blocks.append("ហាម BUY បញ្ច្រាសទិសធំ (MTF/HTF កំពុង SELL ខ្លាំង)")
+            if smt_sig == "BEAR_SMT":
+                real_risk_blocks.append("ហាម BUY៖ ជាប់អន្ទាក់ XAU/XAG BEAR_SMT")
             if price < ema_bot:
                 real_risk_blocks.append(f"ហាម BUY បញ្ច្រាស Trend៖ តម្លៃនៅក្រោម EMA 20/50 (${ema_bot:.2f})")
             elif ms["falling_knife"] or (price < ema20 and not ms["bull_reversal"]):
                 real_risk_blocks.append("ហាមចាប់កាំបិតធ្លាក់ — ចាំឡើងផុត EMA 20 សិន")
-            if recent_bear_break:
-                real_risk_blocks.append("ហាម BUY៖ ក្រាហ្វិកទើបបែក CHoCH/BOS ចុះ (សញ្ញាប្តូរទិស)")
-            if cvd_div == "BEAR_DIV" or cvd_pct <= 38:
-                real_risk_blocks.append(f"ហាម BUY៖ លុយធំកំពុងលក់ចេញ (CVD {cvd_pct}% / {cvd_div})")
-            if near_bear_ob is not None:
-                trap_blocks.append(f"ហាម BUY បុកកំពូល Bearish OB (${near_bear_ob[0]:.2f}–${near_bear_ob[1]:.2f})")
-            if vwap_val > 0 and vwap_dist > max(atr_chart * 3.8, 8.0):
-                trap_blocks.append(f"ហួស VWAP ឆ្ងាយពេក (+${vwap_dist:.1f}) — ហាមដេញទិញនៅកំពូល")
-            if live_candle_red and ms["buy_pressure_pct"] < 52:
-                trap_blocks.append("ទៀនផ្ទាល់កំពុងទម្លាក់ក្រហម — ចាំឈប់ចុះសិន")
-            if rsi >= 74.0:
-                real_risk_blocks.append(f"RSI ({rsi:.0f}) ខ្ពស់ជ្រុល — ចាំថយសិន")
-            if preview_plan and preview_plan.get("rr_num", 2.0) < 1.40:
-                trap_blocks.append(f"R:R ទាប ({preview_plan['rr']}) — ជាប់តំបន់ទប់លើ")
+            if recent_bear_break or bear_breakdown_live:
+                real_risk_blocks.append("ហាម BUY៖ ក្រាហ្វិកទើបបែក CHoCH/BOS ចុះ")
+            if cvd_div == "BEAR_DIV":
+                real_risk_blocks.append("ហាម BUY៖ លុយធំកំពុងលក់ចេញ (BEAR_DIV)")
+
+            if not is_pullback_limit:
+                if near_bear_ob is not None:
+                    trap_blocks.append(f"ហាម BUY បុកកំពូល Bearish OB (${near_bear_ob[0]:.2f}–${near_bear_ob[1]:.2f})")
+                if vwap_val > 0 and vwap_dist > max(atr_chart * 3.5, 7.5):
+                    trap_blocks.append(f"ហួស VWAP ឆ្ងាយពេក (+${vwap_dist:.1f}) — ចាំថយដាក់ Limit")
+                if live_candle_red and ms["buy_pressure_pct"] < 46:
+                    trap_blocks.append("ទៀនផ្ទាល់កំពុងទម្លាក់ក្រហម — ចាំឈប់ចុះសិន")
+                if has_live_flow and of_sell_pct >= 62.0:
+                    trap_blocks.append(f"លំហូរលក់ទប់ខ្លាំង ({of_sell_pct:.0f}%) — ចាំដាក់ Limit")
+                if rsi >= 74.0:
+                    real_risk_blocks.append(f"RSI ({rsi:.0f}) ខ្ពស់ជ្រុល — ចាំថយសិន")
+            else:
+                if has_live_flow and of_sell_pct >= 62.0:
+                    soft_warnings.append(f"Book លក់ទប់ {of_sell_pct:.0f}% — ដាក់ BUY Limit ចាំថយល្អជាងដេញ")
+
+            if preview_plan and preview_plan.get("rr_num", 2.0) < 1.55:
+                trap_blocks.append(f"R:R ទាប ({preview_plan['rr']}) — ត្រូវការ ≥ 1.6:1")
 
         elif candidate_side == "SELL":
+            if mtf_aligned == "BUY" or htf_buy >= 2 or (interval_key in ("1m", "5m") and tf_15m == "BUY" and tf_1h == "BUY"):
+                real_risk_blocks.append("ហាម SELL បញ្ច្រាសទិសធំ (MTF/HTF កំពុង BUY ខ្លាំង)")
+            if smt_sig == "BULL_SMT":
+                real_risk_blocks.append("ហាម SELL៖ ជាប់អន្ទាក់ XAU/XAG BULL_SMT")
             if price > ema_top:
                 real_risk_blocks.append(f"ហាម SELL បញ្ច្រាស Trend៖ តម្លៃនៅលើ EMA 20/50 (${ema_top:.2f})")
             elif ms["rising_rocket"] or (price > ema20 and not ms["bear_reversal"]):
                 real_risk_blocks.append("ហាមទប់ឡាន — ចាំធ្លាក់ក្រោម EMA 20 សិន")
-            if recent_bull_break:
-                real_risk_blocks.append("ហាម SELL៖ ក្រាហ្វិកទើបបែក CHoCH/BOS ឡើង (សញ្ញាប្តូរទិស)")
-            if cvd_div == "BULL_DIV" or cvd_pct >= 62:
-                real_risk_blocks.append(f"ហាម SELL៖ លុយធំកំពុងប្រមូលទិញ (CVD {cvd_pct}% / {cvd_div})")
-            if near_bull_ob is not None:
-                trap_blocks.append(f"ហាម SELL បុកបាត Bullish OB (${near_bull_ob[0]:.2f}–${near_bull_ob[1]:.2f})")
-            if vwap_val > 0 and vwap_dist < -max(atr_chart * 3.8, 8.0):
-                trap_blocks.append(f"ហួស VWAP ក្រោមឆ្ងាយពេក (${vwap_dist:.1f}) — ហាមដេញលក់នៅបាត")
-            if live_candle_green and ms["buy_pressure_pct"] > 48:
-                trap_blocks.append("ទៀនផ្ទាល់កំពុងហក់បៃតង — ចាំឈប់ឡើងសិន")
-            if rsi <= 26.0:
-                real_risk_blocks.append(f"RSI ({rsi:.0f}) ទាបជ្រុល — ចាំងើបសិន")
-            if preview_plan and preview_plan.get("rr_num", 2.0) < 1.40:
-                trap_blocks.append(f"R:R ទាប ({preview_plan['rr']}) — ជាប់តំបន់ទ្រក្រោម")
+            if recent_bull_break or bull_breakout_live:
+                real_risk_blocks.append("ហាម SELL៖ ក្រាហ្វិកទើបបែក CHoCH/BOS ឡើង")
+            if cvd_div == "BULL_DIV":
+                real_risk_blocks.append("ហាម SELL៖ លុយធំកំពុងប្រមូលទិញ (BULL_DIV)")
+            if has_live_flow and of_buy_pct >= 68.0:
+                real_risk_blocks.append(f"ហាម SELL៖ លុយទិញសម្រុកចូលខ្លាំង ({of_buy_pct:.0f}%)")
+
+            if not is_pullback_limit:
+                if near_bull_ob is not None:
+                    trap_blocks.append(f"ហាម SELL បុកបាត Bullish OB (${near_bull_ob[0]:.2f}–${near_bull_ob[1]:.2f})")
+                if vwap_val > 0 and vwap_dist < -max(atr_chart * 3.5, 7.5):
+                    trap_blocks.append(f"ហួស VWAP ក្រោមឆ្ងាយពេក (${vwap_dist:.1f}) — ចាំដាក់ Limit")
+                if live_candle_green and ms["buy_pressure_pct"] > 54:
+                    trap_blocks.append("ទៀនផ្ទាល់កំពុងហក់បៃតង — ចាំឈប់ឡើងសិន")
+                if has_live_flow and of_buy_pct >= 62.0:
+                    trap_blocks.append(f"លំហូរទិញទប់ខ្លាំង ({of_buy_pct:.0f}%) — ចាំដាក់ Limit")
+                if rsi <= 26.0:
+                    real_risk_blocks.append(f"RSI ({rsi:.0f}) ទាបជ្រុល — ចាំងើបសិន")
+            else:
+                if has_live_flow and of_buy_pct >= 62.0:
+                    soft_warnings.append(f"Book ទិញទប់ {of_buy_pct:.0f}% — ដាក់ SELL Limit ចាំងើបល្អជាងដេញលក់បាត")
+
+            if preview_plan and preview_plan.get("rr_num", 2.0) < 1.55:
+                trap_blocks.append(f"R:R ទាប ({preview_plan['rr']}) — ត្រូវការ ≥ 1.6:1")
 
         buy_trig, sell_trig = qa.compute_true_triggers(price, spread, ema20, ema50, candles, smc)
 
@@ -365,7 +428,7 @@ class GoldBrainService:
             hud_hint_km, toast_detail_km, plan = f"⛔ {reasons[0]}", reasons[0], None
         elif candidate_side == "NONE" or trap_blocks:
             status, can_trade, grade, final_side, is_danger = "WAIT", False, "WATCH", "NONE", False
-            confidence_score = min(56, max(35, raw_score))
+            confidence_score = min(58, max(35, raw_score))
             action_km = f"⏳ រង់ចាំចំណុចល្អ (ផ្អៀង {bias_for_preview})"
             reasons = trap_blocks if trap_blocks else [f"រង់ចាំបែកលើ ${buy_trig:.2f} ដើម្បី BUY ឬក្រោម ${sell_trig:.2f} ដើម្បី SELL"]
             hud_hint_km, toast_detail_km, plan = f"BUY > ${buy_trig:.2f} • SELL < ${sell_trig:.2f}", reasons[0], None
@@ -379,26 +442,24 @@ class GoldBrainService:
                 grade = "A+"
             elif raw_score >= 70:
                 grade = "A"
-            elif raw_score >= 62:
-                grade = "B+"
             else:
-                grade = "B"
+                grade = "B+"
 
             confidence_score = raw_score
-            plan = qa.build_precision_plan(final_side, price, payload, atr_chart, spread, inst, grade, is_scalp=(grade == "B"))
+            plan = qa.build_precision_plan(final_side, price, payload, atr_chart, spread, inst, grade, is_scalp=False)
 
             mtf_not_opp = (
-                (final_side == "BUY" and mtf.get("aligned") != "SELL" and htf_sell < 2)
-                or (final_side == "SELL" and mtf.get("aligned") != "BUY" and htf_buy < 2)
+                (final_side == "BUY" and mtf_aligned != "SELL" and htf_sell < 2)
+                or (final_side == "SELL" and mtf_aligned != "BUY" and htf_buy < 2)
             )
-            if grade in ("A+", "A") and confidence_score >= 70 and close_confirmed and mtf_not_opp and plan and plan.get("entry_state") == "IN_ZONE" and plan.get("rr_num", 0.0) >= 1.5:
+            if grade in ("A+", "A") and confidence_score >= 70 and mtf_not_opp and plan and plan.get("rr_num", 0.0) >= 1.6:
                 high_conf_alert = True
                 act_word = "ទិញ (BUY)" if final_side == "BUY" else "លក់ (SELL)"
                 sniper_text_km = f"🔥 ឱកាសខ្ពស់ {confidence_score}% ({grade}) • គួរ{act_word} នៅ ${plan['entry']:.2f} • SL ${plan['sl']:.2f} • TP1 ${plan['tp']:.2f}"
 
             side_km = "ទិញ (BUY)" if final_side == "BUY" else "លក់ (SELL)"
             conf_tag = "បិទទៀនបញ្ជាក់" if close_confirmed else "ទៀនកំពុងរត់"
-            if plan and plan["entry_state"] == "PULLBACK":
+            if plan and plan["entry_state"] in ("PULLBACK", "EXTENDED"):
                 action_km = f"ដាក់ {side_km} Limit នៅ ${plan['entry']:.2f} • {grade}"
                 hud_hint_km = f"⏳ {final_side} Limit @ ${plan['entry']:.2f}"
             else:
@@ -433,7 +494,7 @@ class GoldBrainService:
             "deployable": self.ml.deployable,
             "tactical_mode": (
                 "V8_CONFIRMED" if (can_trade and v8_confirmed_side == final_side)
-                else ("SCALP" if (can_trade and grade == "B") else ("QUANT_CONFLUENCE" if can_trade else "WAIT"))
+                else ("QUANT_CONFLUENCE" if can_trade else "WAIT")
             ),
             "status": status, "grade": grade, "is_danger": is_danger,
             "high_conf_alert": high_conf_alert, "close_confirmed": close_confirmed,
@@ -453,7 +514,7 @@ class GoldBrainService:
             "plan": plan, "preview_plan": preview_plan, "signal_stats": signal_stats,
             "pillars": {
                 "v8_ai": {"buy": p1_buy, "sell": p1_sell, "max": 30},
-                "structure_smc": {"buy": p2_buy, "sell": p2_sell, "max": 45},
+                "structure_smc": {"buy": p2_buy, "sell": p2_sell, "max": 48},
                 "macro_news": {"buy": p3_buy, "sell": p3_sell, "max": 25},
             },
             "score_breakdown": {"buy_pts": buy_pts, "sell_pts": sell_pts, "margin": margin, "candidate_side": candidate_side},

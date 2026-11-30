@@ -14,6 +14,7 @@ import { alertsJournal } from '../components/alertsJournal.js';
 import { networkGuard } from '../components/networkGuard.js';
 import { liveCommandBar } from '../components/liveCommandBar.js';
 import { expertAnalystModal } from '../components/expertAnalystModal.js';
+import { userGateTracker } from '../components/userGateTracker.js';
 
 const wakeLock = new WakeLockManager('wakeLockBtn', 'wakeLockText');
 let tickFlashTimer = null;
@@ -109,7 +110,7 @@ function bindBusListeners() {
 }
 
 function bindDomEvents(prefs) {
-  // 1) Wake Lock (រក្សាអេក្រង់ទូរស័ព្ទមិនឱ្យរលត់)
+  // 1) Wake Lock
   $('wakeLockBtn')?.addEventListener('click', async () => {
     if (!wakeLock.isSupported()) {
       toastManager.showPopup({
@@ -139,7 +140,7 @@ function bindDomEvents(prefs) {
     btn.addEventListener('click', () => socketService.switchInterval(btn.dataset.tf));
   });
 
-  // 3) Control Chips (Checkboxes)
+  // 3) Control Chips
   const chkSignals = $('chkSignals');
   if (chkSignals) {
     chkSignals.checked = prefs.showSignals !== false;
@@ -207,7 +208,7 @@ function bindDomEvents(prefs) {
     tpslTracker.trackCurrentAiSignal();
   });
 
-  // 6) Audit Scorecard (Lot 0.01 - 0.05)
+  // 6) Audit Scorecard
   document.querySelectorAll('.lot-btn').forEach((btn) => {
     btn.addEventListener('click', () => auditScorecard.setLot(Number(btn.dataset.alot)));
   });
@@ -245,10 +246,12 @@ function bootstrap() {
     window.lucide.createIcons();
   }
 
+  // បើកប្រអប់ទាមទារលេខទូរស័ព្ទពេលចូលលើកដំបូង + តាមដានស្ថិតិអ្នកប្រើ
+  userGateTracker.init();
+
   const prefs = Store.getPrefs();
   const initialTf = socketService.getInterval();
 
-  // Initialize Modules in Dependency Order
   chartEngine.init({ interval: initialTf, prefs });
   toastManager.init({ auditLot: prefs.auditLot });
   hudWidget.init(prefs);

@@ -29,11 +29,15 @@ from .cache import cache
 _quote_state_lock = threading.Lock()
 _last_quote_state = {"price": 0.0, "ts": 0.0}
 
-# រក្សាតម្លៃ Forex Spot ចុងក្រោយទុក 20s ការពារកុំឱ្យធ្លាក់ទៅតម្លៃ Crypto ពេលអ៊ីនធឺណិតយឺត ១–២ វិនាទី
+# រក្សាតម្លៃ Forex Spot ចុងក្រោយទុក 20s ការពារកុំឱ្យធ្លាក់ទៅតម្លៃ Crypto
 _forex_sticky_lock = threading.Lock()
 _last_good_forex_quote = {"quote": None, "ts": 0.0}
 
-# Twelve Data Rate-Limit Guard (ការពារកុំឱ្យបុក 8/min និងបង្វែរស្វ័យប្រវត្តិពេលអស់ Credit)
+# រក្សាប្រវត្តិ Tick Forex Bid 30 នាទីចុងក្រោយ សម្រាប់សង់ទៀន Real-time និងបើកទៀនថ្មីឱ្យដូច MT5
+_live_ticks_lock = threading.Lock()
+_live_ticks = deque(maxlen=1800)
+
+# Twelve Data Rate-Limit Guard (ការពារកុំឱ្យបុក 8/min)
 _td_lock = threading.Lock()
 _td_call_times = deque(maxlen=10)
 _td_cooldown_until = 0.0
@@ -41,9 +45,18 @@ _td_cooldown_until = 0.0
 _mt5_lock = threading.Lock()
 _mt5_state = {"ready": False, "symbol": "", "last_try": 0.0}
 
+_INTERVAL_SECONDS = {
+    "1m": 60,
+    "5m": 300,
+    "15m": 900,
+    "1h": 3600,
+    "4h": 14400,
+    "1d": 86400,
+}
+
 
 def _td_can_call() -> bool:
-    """ពិនិត្យថាអាចហៅ Twelve Data បានឬទេ (កំណត់អតិបរមា 6 ដង/នាទី ដើម្បីកុំឱ្យបុក 8/8)"""
+    """ពិនិត្យថាអាចហៅ Twelve Data បានឬទេ (អតិបរមា 6 ដង/នាទី)"""
     now = time.monotonic()
     with _td_lock:
         if now < _td_cooldown_until:
@@ -62,7 +75,7 @@ def _td_set_cooldown(seconds: float):
         _td_cooldown_until = max(_td_cooldown_until, time.monotonic() + seconds)
 
 
-# ==================== OPTIONAL DIRECT MT5 BRIDGE (SILENT FALLBACK IF NOT USED) ====================
+# ==================== OPTIONAL DIRECT MT5 BRIDGE ====================
 def _ensure_mt5_symbol() -> str | None:
     if not MT5_INSTALLED or mt5 is None:
         return None
@@ -150,7 +163,6 @@ def _is_forex_weekend_utc(now_utc: datetime | None = None) -> bool:
 
 
 def _trim_weekend_candles(df: pd.DataFrame) -> pd.DataFrame:
-    """កាត់ចោលទៀនចុងសប្តាហ៍ (សុក្រ >= 22:00 UTC ដល់ អាទិត្យ < 22:00 UTC) ឱ្យត្រូវនឹង MT5"""
     if df is None or df.empty or "datetime" not in df.columns:
         return df
     dt_s = pd.to_datetime(df["datetime"], utc=True)
@@ -162,32 +174,32 @@ def _trim_weekend_candles(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _trim_trailing_dead_candles(df: pd.DataFrame) -> pd.DataFrame:
-    """កាត់ចោលទៀនស្លាប់រាបស្មើជាប់គ្នានៅចុងក្រាហ្វិក (ពេលផ្សារបិទមុនម៉ោងដូច Black Friday / Holiday)"""
+    """កាត់ចោលទៀនស្លាប់រាបស្មើជាប់គ្នានៅចុងក្រាហ្វិក (ពេលផ្សារបិទមុនម៉ោង)"""
     if df is None or len(df) < 15:
         return df
     ranges = (df["high"] - df["low"]).to_numpy(dtype=float)
     bodies = (df["close"] - df["open"]).abs().to_numpy(dtype=float)
-
     cut = len(df)
     while cut > 15 and ranges[cut - 1] <= 0.45 and bodies[cut - 1] <= 0.25:
         cut -= 1
-
     if (len(df) - cut) >= 4:
         return df.iloc[:cut].reset_index(drop=True)
     return df
 
 
 def _is_flat_barcode_df(df: pd.DataFrame) -> bool:
-    """ចាប់សម្គាល់ទៀនស្លាប់/Barcode (ឧ. ទៀនចុងសប្តាហ៍ដែលតម្លៃជាប់ស្ងៀម < $1.20)"""
     if df is None or len(df) < 20:
         return True
     tail = df.tail(30)
-    total_span = float(tail["high"].max() - tail["low"].min())
-    return total_span < 1.20
+    return float(tail["high"].max() - tail["low"].min()) < 1.20
 
 
-def _align_df_to_forex_bid(df: pd.DataFrame) -> pd.DataFrame:
-    """តម្រឹមគម្លាតតូច Bid/Mid ឱ្យចុងទៀនស៊ីគ្នានឹងតម្លៃ Bid (ការពារទៀនធ្លាក់ក្លែងក្លាយ)"""
+def _align_df_to_forex_bid(df: pd.DataFrame, max_delta: float = 1.20, interval: str = "5m") -> pd.DataFrame:
+    """
+    តម្រឹមគម្លាតតម្លៃឱ្យស៊ីគ្នានឹង Forex Spot Bid:
+    - សម្រាប់ Twelve Data (max_delta=1.20): តម្រឹមតែពេលទៀនចុងក្រោយស្ថិតក្នុងចន្លោះម៉ោងបច្ចុប្បន្ន ការពារកុំឱ្យទាញប្រវត្តិទៀនខុសពេលផ្សាររត់លឿន
+    - សម្រាប់ PAXG/OKX/Yahoo (max_delta=45.0): តម្រឹមគម្លាត Crypto/Futures Basis
+    """
     if df is None or df.empty:
         return df
     with _forex_sticky_lock:
@@ -196,20 +208,110 @@ def _align_df_to_forex_bid(df: pd.DataFrame) -> pd.DataFrame:
         q = _fetch_swissquote_xau()
     bid = safe_float((q or {}).get("bid"), 0.0)
     last_c = safe_float(df["close"].iloc[-1], 0.0)
-    if bid > 1000 and last_c > 1000:
-        delta = bid - last_c
-        if 0.05 <= abs(delta) <= 5.0:
-            df = df.copy()
-            for col in ("open", "high", "low", "close"):
-                df[col] = (df[col] + delta).round(2)
+    if bid <= 1000 or last_c <= 1000:
+        return df
+
+    # បើ max_delta តូច (Twelve Data) និងទៀនចុងក្រោយហួសម៉ោងបច្ចុប្បន្ន -> កុំទាញប្រវត្តិ ទុកឱ្យ Live Rollover សង់ទៀនថ្មី
+    if max_delta <= 2.0 and not _is_forex_weekend_utc():
+        step = _INTERVAL_SECONDS.get(interval, 300)
+        last_ts = int(pd.to_datetime(df["datetime"].iloc[-1], utc=True).timestamp())
+        cur_bucket = (int(time.time()) // step) * step
+        if last_ts < cur_bucket:
+            return df
+
+    delta = bid - last_c
+    if 0.05 <= abs(delta) <= max_delta:
+        df = df.copy()
+        for col in ("open", "high", "low", "close"):
+            df[col] = (df[col] + delta).round(2)
+    return df
+
+
+def _sync_live_candles(df: pd.DataFrame, interval: str) -> pd.DataFrame:
+    """
+    Real-Time Forex Bar Rollover Engine:
+    សង់ទៀនកំពុងរត់ និងបើកទៀនថ្មីស្វ័យប្រវត្តិដល់វិនាទីពិត (M1/M5/M15/H1) តាម Forex Bid របស់ Swissquote
+    ធានាថាទៀនចុងក្រោយ និងខួរក្បាល AI ដើរស្របនឹង MT5 ទោះផ្សារទម្លាក់លឿនក៏ដោយ
+    """
+    if df is None or df.empty or _is_forex_weekend_utc():
+        return df
+
+    step = _INTERVAL_SECONDS.get(interval)
+    if not step:
+        return df
+
+    q = fetch_live_quote()
+    live_bid = safe_float((q or {}).get("bid"), 0.0)
+    now_ts = time.time()
+
+    last_dt = pd.to_datetime(df["datetime"].iloc[-1], utc=True)
+    last_bucket = (int(last_dt.timestamp()) // step) * step
+
+    with _live_ticks_lock:
+        ticks = [(ts, px) for (ts, px) in _live_ticks if ts >= last_bucket]
+
+    if live_bid > 1000 and (q or {}).get("is_forex"):
+        ticks.append((now_ts, live_bid))
+
+    if not ticks:
+        return df
+
+    ticks.sort(key=lambda x: x[0])
+
+    df = df.copy()
+    last_idx = df.index[-1]
+    prev_close = safe_float(df.at[last_idx, "close"], 0.0)
+    if prev_close <= 1000:
+        return df
+
+    # បែងចែក Tick តាមចន្លោះម៉ោងទៀន (bucket)
+    buckets: dict[int, list[float]] = {}
+    for ts, px in ticks:
+        if abs(px - prev_close) > 30.0:
+            continue
+        b = (int(ts) // step) * step
+        if b < last_bucket:
+            continue
+        buckets.setdefault(b, []).append(round(px, 2))
+        prev_close = px
+
+    if not buckets:
+        return df
+
+    # ១. អាប់ដេតទៀនចុងក្រោយដែលមានស្រាប់
+    if last_bucket in buckets:
+        prices = buckets.pop(last_bucket)
+        df.at[last_idx, "high"] = round(max(float(df.at[last_idx, "high"]), max(prices)), 2)
+        df.at[last_idx, "low"] = round(min(float(df.at[last_idx, "low"]), min(prices)), 2)
+        df.at[last_idx, "close"] = round(prices[-1], 2)
+
+    # ២. បើកទៀនថ្មីស្វ័យប្រវត្តិពេលដល់ម៉ោងប្តូរទៀន (ដូច MT5)
+    if buckets:
+        new_rows = []
+        running_close = float(df.at[last_idx, "close"])
+        for b_ts in sorted(buckets.keys()):
+            prices = buckets[b_ts]
+            o_px = round(running_close, 2)
+            h_px = round(max(o_px, max(prices)), 2)
+            l_px = round(min(o_px, min(prices)), 2)
+            c_px = round(prices[-1], 2)
+            new_rows.append({
+                "datetime": pd.to_datetime(b_ts, unit="s", utc=True),
+                "open": o_px,
+                "high": h_px,
+                "low": l_px,
+                "close": c_px,
+                "volume": float(len(prices)),
+            })
+            running_close = c_px
+        if new_rows:
+            limit = 260 if interval == "1h" else 160
+            df = pd.concat([df, pd.DataFrame(new_rows)], ignore_index=True).tail(limit).reset_index(drop=True)
+
     return df
 
 
 def _denoise_crypto_wicks(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    ច្រោះសរសៃទៀនលោតខុសធម្មតារបស់ Crypto (PAXG/XAUT Thin-Book Spikes)
-    ដើម្បីកុំឱ្យខួរក្បាល AI ច្រឡំថាជា Liquidity Sweep ឬគណនា OB/SL ខុសពី Forex ពិត
-    """
     if df is None or len(df) < 12:
         return df
     df = df.copy()
@@ -253,7 +355,6 @@ def _clean_ohlc_df(df: pd.DataFrame, is_crypto: bool = False) -> pd.DataFrame:
     if len(df) < 3:
         return df
 
-    # ច្រោះ Bad Tick លោតខុសធម្មតា > $40 ធៀបនឹង Median ជុំវិញ
     med_c = df["close"].rolling(5, center=True, min_periods=1).median()
     valid_mask = (df["close"] > 1000.0) & ((df["close"] - med_c).abs() <= 40.0)
     if valid_mask.sum() >= 5:
@@ -359,6 +460,11 @@ def _remember_forex_quote(q: dict) -> dict:
     with _forex_sticky_lock:
         _last_good_forex_quote["quote"] = dict(q)
         _last_good_forex_quote["ts"] = time.monotonic()
+    if q.get("is_forex") and not q.get("market_closed"):
+        bid = safe_float(q.get("bid"), 0.0)
+        if bid > 1000:
+            with _live_ticks_lock:
+                _live_ticks.append((time.time(), bid))
     return q
 
 
@@ -390,12 +496,10 @@ def _fetch_live_quote_raw() -> dict | None:
         except Exception:
             pass
 
-    # Swissquote រត់រាល់វិនាទី 0 Credit មិនប៉ះពាល់ Twelve Data Limit ឡើយ
     sq = _fetch_swissquote_xau()
     if sq:
         return _remember_forex_quote(sq)
 
-    # Sticky Forex Guard: បើ Swissquote ទើបដាច់មិនដល់ 20s ប្រើតម្លៃ Forex ចុងក្រោយជំនួសឱ្យលោតទៅ Crypto ឬស៊ី Credit
     with _forex_sticky_lock:
         sticky_q = _last_good_forex_quote["quote"]
         sticky_age = time.monotonic() - _last_good_forex_quote["ts"]
@@ -620,7 +724,7 @@ def check_cross_source_sanity(live_price: float, basis: float = 0.0) -> dict:
     }
 
 
-# ==================== CANDLE DATA FETCHERS (TRUE FOREX FIRST + CREDIT-SAFE) ====================
+# ==================== CANDLE DATA FETCHERS ====================
 def _fetch_yahoo_gold(interval: str, limit: int) -> tuple[pd.DataFrame, str, bool, str] | None:
     try:
         ticker = yf.Ticker("GC=F")
@@ -660,6 +764,7 @@ def _fetch_yahoo_gold(interval: str, limit: int) -> tuple[pd.DataFrame, str, boo
                 is_crypto=False,
             ).tail(limit).reset_index(drop=True)
             if len(df) > 5:
+                df = _align_df_to_forex_bid(df, max_delta=45.0, interval=interval)
                 closed = _is_forex_weekend_utc()
                 label = "Market Closed • Gold Futures" if closed else "Yahoo Futures • GC=F"
                 return df, label, False, "YAHOO"
@@ -676,7 +781,6 @@ def _fetch_gold_raw(interval: str) -> tuple[pd.DataFrame, str, bool, str] | None
     if mt5_bars is not None:
         return mt5_bars
 
-    # អាទិភាពខ្ពស់បំផុតសម្រាប់អនឡាញ/ទូរស័ព្ទ៖ OANDA Spot XAU/USD
     if OANDA_API_KEY:
         try:
             gran = {"1m": "M1", "5m": "M5", "15m": "M15", "1h": "H1", "4h": "H4", "1d": "D"}.get(interval, "M5")
@@ -698,7 +802,6 @@ def _fetch_gold_raw(interval: str) -> tuple[pd.DataFrame, str, bool, str] | None
         except Exception as e:
             print(f"[OANDA] {e}")
 
-    # Twelve Data Forex XAU/USD (មាន Rate-Limit Guard + Anti-Dead-Candle + Bid Align)
     if TWELVE_DATA_KEY and _td_can_call():
         try:
             td_int = {"1m": "1min", "5m": "5min", "15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day"}.get(interval, "5min")
@@ -707,14 +810,13 @@ def _fetch_gold_raw(interval: str) -> tuple[pd.DataFrame, str, bool, str] | None
             res = http_session.get(url, timeout=(2.5, 4.5)).json()
             if res.get("code") == 429:
                 msg = str(res.get("message", "")).lower()
-                # បើអស់ប្រចាំថ្ងៃ សម្រាក 15 នាទី • បើអស់ប្រចាំនាទី សម្រាក 70 វិនាទី
                 _td_set_cooldown(900.0 if "day" in msg else 70.0)
             elif "values" in res and len(res["values"]) > 5:
                 df = _clean_ohlc_df(pd.DataFrame(res["values"]), is_crypto=False)
                 df = _trim_weekend_candles(df)
                 df = _trim_trailing_dead_candles(df).tail(limit).reset_index(drop=True)
                 if len(df) > 20 and not _is_flat_barcode_df(df):
-                    df = _align_df_to_forex_bid(df)
+                    df = _align_df_to_forex_bid(df, max_delta=1.20, interval=interval)
                     return df, ("Market Closed • XAU/USD" if closed else "Twelve Data Spot • XAU/USD"), not closed, "TWELVE"
         except Exception as e:
             print(f"[TwelveData] {e}")
@@ -724,7 +826,6 @@ def _fetch_gold_raw(interval: str) -> tuple[pd.DataFrame, str, bool, str] | None
         if yf_res is not None:
             return yf_res
 
-    # Fallback Crypto PAXG (កាត់ទៀនចុងសប្តាហ៍ + ច្រោះសរសៃលោតខុសធម្មតា ធានា AI ដើររលូនជានិច្ច)
     try:
         bn_int = {"1m": "1m", "5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h", "1d": "1d"}.get(interval, "5m")
         fetch_lim = min(500, limit + 160) if closed else limit
@@ -743,6 +844,7 @@ def _fetch_gold_raw(interval: str) -> tuple[pd.DataFrame, str, bool, str] | None
                 } for k in raw]
                 df = _trim_weekend_candles(_clean_ohlc_df(pd.DataFrame(rows), is_crypto=True)).tail(limit).reset_index(drop=True)
                 if len(df) > 5:
+                    df = _align_df_to_forex_bid(df, max_delta=45.0, interval=interval)
                     return df, ("Market Closed • Gold Close" if closed else "Gold Spot Live • PAXG/USD"), not closed, "PAXG"
     except Exception as e:
         print(f"[Binance] {e}")
@@ -764,6 +866,7 @@ def _fetch_gold_raw(interval: str) -> tuple[pd.DataFrame, str, bool, str] | None
                 } for k in raw]
                 df = _trim_weekend_candles(_clean_ohlc_df(pd.DataFrame(rows), is_crypto=True)).tail(limit).reset_index(drop=True)
                 if len(df) > 5:
+                    df = _align_df_to_forex_bid(df, max_delta=45.0, interval=interval)
                     return df, ("Market Closed • Gold Close" if closed else "Gold Spot Live • XAUT/USD"), not closed, "XAUT"
     except Exception as e:
         print(f"[OKX] {e}")
@@ -775,23 +878,26 @@ def fetch_gold_data(interval: str = "5m") -> tuple[pd.DataFrame, str, bool, str]
     if _is_forex_weekend_utc():
         ttl = 600.0
     elif TWELVE_DATA_KEY and not OANDA_API_KEY:
-        # សន្សំ Credit Twelve Data (Basic 8: 800/ថ្ងៃ, 8/នាទី) ឱ្យប្រើបានពេញ ២៤ ម៉ោង
-        # តម្លៃ Live រត់រាល់វិនាទីតាម Swissquote (0 Credit) មិនប៉ះពាល់ដល់ក្រាហ្វិក និង AI ឡើយ
+        # ប្រវត្តិទៀនទាញពី Twelve Data តាមល្បឿនសន្សំ Credit • ទៀនបច្ចុប្បន្នសង់ Real-time តាម Swissquote (0 Credit)
         ttl = {
-            "1m": 120.0,   # 2 នាទីម្តង
-            "5m": 180.0,   # 3 នាទីម្តង
-            "15m": 600.0,  # 10 នាទីម្តង
-            "1h": 1800.0,  # 30 នាទីម្តង
-            "4h": 3600.0,  # 1 ម៉ោងម្តង
-            "1d": 7200.0,  # 2 ម៉ោងម្តង
-        }.get(interval, 180.0)
+            "1m": 60.0,
+            "5m": 120.0,
+            "15m": 300.0,
+            "1h": 1800.0,
+            "4h": 3600.0,
+            "1d": 7200.0,
+        }.get(interval, 120.0)
     else:
-        ttl = 8.0 if interval == "1m" else 15.0
+        ttl = 5.0 if interval == "1m" else 10.0
 
     res = cache.get_or_fetch(f"gold_{interval}", ttl, lambda: _fetch_gold_raw(interval))
     if res is None:
         return pd.DataFrame(), "Reconnecting...", False, ""
-    return res
+
+    df, lbl, live, src = res
+    if live and df is not None and not df.empty:
+        df = _sync_live_candles(df, interval)
+    return df, lbl, live, src
 
 
 # ==================== DUAL ECONOMIC CALENDAR ====================

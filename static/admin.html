@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRI PISAL • Admin Analytics</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-[#070b13] text-gray-100 font-sans">
+
+  <!-- Admin Login Gate -->
+  <div id="loginBox" class="min-h-screen flex items-center justify-center p-4">
+    <form id="loginForm" class="w-full max-w-xs rounded-2xl bg-[#0d1526] border border-yellow-400/35 p-5 space-y-3 shadow-2xl">
+      <div class="text-center">
+        <div class="text-yellow-400 font-black text-base">TRI PISAL • ADMIN</div>
+        <p class="text-[11px] text-gray-400 mt-0.5">បញ្ចូលលេខសម្ងាត់ Admin ដើម្បីមើលស្ថិតិអ្នកប្រើ</p>
+      </div>
+      <input id="adminKeyInput" type="password" required placeholder="Admin Password"
+        class="w-full rounded-xl bg-black/50 border border-white/15 focus:border-yellow-400 px-3 py-2.5 text-sm text-white outline-none" />
+      <div id="loginErr" class="hidden text-xs font-bold text-rose-400 text-center">លេខសម្ងាត់មិនត្រឹមត្រូវ!</div>
+      <button type="submit" class="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#070b13] text-sm font-black">
+        ចូលគ្រប់គ្រង
+      </button>
+    </form>
+  </div>
+
+  <!-- Admin Dashboard -->
+  <div id="dashBox" class="hidden max-w-5xl mx-auto p-4 space-y-4">
+    <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+      <div>
+        <h1 class="text-base sm:text-lg font-black text-yellow-400">📊 ស្ថិតិអ្នកប្រើប្រាស់ប្រចាំថ្ងៃ (Admin Only)</h1>
+        <p class="text-xs text-gray-400">តាមដានលេខទូរស័ព្ទ • Model ទូរស័ព្ទ • ចំនួនដងចូល • នាទី • មុខងារពេញនិយម</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="datePicker" type="date" class="rounded-xl bg-[#0f172a] border border-white/15 px-3 py-1.5 text-xs text-white" />
+        <button id="btnRefresh" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-bold">Refresh</button>
+        <button id="btnLogout" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 text-xs font-bold">ចាកចេញ</button>
+      </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
+        <div class="text-[11px] text-gray-400">អ្នកប្រើថ្ងៃនេះ (លេខ)</div>
+        <div id="kpiUsers" class="text-xl font-black text-emerald-400 mt-1">0</div>
+        <div id="kpiAllUsers" class="text-[10px] text-gray-400">សរុបទាំងអស់៖ 0</div>
+      </div>
+      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
+        <div class="text-[11px] text-gray-400">ចំនួនដងចូលថ្ងៃនេះ</div>
+        <div id="kpiVisits" class="text-xl font-black text-sky-400 mt-1">0</div>
+      </div>
+      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
+        <div class="text-[11px] text-gray-400">ពេលវេលាសរុប (នាទី)</div>
+        <div id="kpiMins" class="text-xl font-black text-yellow-300 mt-1">0</div>
+      </div>
+      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
+        <div class="text-[11px] text-gray-400">មុខងារប្រើច្រើនបំផុត</div>
+        <div id="kpiTopFeat" class="text-sm font-black text-purple-300 mt-1.5 truncate">--</div>
+      </div>
+    </div>
+
+    <!-- Search -->
+    <div>
+      <input id="searchPhone" type="text" placeholder="ស្វែងរកតាមលេខទូរស័ព្ទ ឬ Model..."
+        class="w-full sm:w-72 rounded-xl bg-[#0e1628] border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-yellow-400" />
+    </div>
+
+    <!-- Table -->
+    <div class="rounded-2xl bg-[#0e1628] border border-white/10 overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-white/[.04] text-gray-400 uppercase text-[10px] border-b border-white/10">
+          <tr>
+            <th class="px-3.5 py-2.5">លេខទូរស័ព្ទ &amp; Model</th>
+            <th class="px-3.5 py-2.5 text-center">ចូល (ដង/ថ្ងៃ)</th>
+            <th class="px-3.5 py-2.5 text-center">មធ្យម / ម្ដង</th>
+            <th class="px-3.5 py-2.5 text-center">សរុប (នាទី)</th>
+            <th class="px-3.5 py-2.5">មុខងារប្រើច្រើនជាងគេ</th>
+            <th class="px-3.5 py-2.5 text-right">ចូលចុងក្រោយ</th>
+          </tr>
+        </thead>
+        <tbody id="usersTbody" class="divide-y divide-white/5"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const KEY_STORAGE = 'tp_admin_key_sess';
+    let cachedUsers = [];
+
+    function getKhToday() {
+      const kh = new Date(Date.now() + 7 * 3600 * 1000);
+      return kh.toISOString().slice(0, 10);
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function renderRows(list) {
+      const tbody = document.getElementById('usersTbody');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">មិនទាន់មានទិន្នន័យអ្នកប្រើសម្រាប់ថ្ងៃនេះទេ។</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map((u) => {
+        const chips = (u.features || []).map((f) =>
+          `<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] text-gray-300">${esc(f.name)}: <b>${f.minutes}នាទី</b></span>`
+        ).join('');
+        return `
+          <tr class="hover:bg-white/[.02]">
+            <td class="px-3.5 py-2.5">
+              <div class="font-black text-white tabular-nums">${esc(u.phone)}</div>
+              <div class="text-[10.5px] text-sky-300">${esc(u.device_model)}</div>
+            </td>
+            <td class="px-3.5 py-2.5 text-center font-black text-emerald-400 tabular-nums">${u.visits} ដង</td>
+            <td class="px-3.5 py-2.5 text-center font-bold text-yellow-300 tabular-nums">${u.avg_minutes} នាទី</td>
+            <td class="px-3.5 py-2.5 text-center font-bold text-gray-200 tabular-nums">${u.total_minutes} នាទី</td>
+            <td class="px-3.5 py-2.5">
+              <div class="font-bold text-purple-300">${esc(u.top_feature)}</div>
+              <div>${chips}</div>
+            </td>
+            <td class="px-3.5 py-2.5 text-right text-[11px] text-gray-400 tabular-nums">${esc((u.last_seen || '').slice(11, 16))}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function loadAnalytics(key) {
+      const dt = document.getElementById('datePicker').value || getKhToday();
+      const res = await fetch(`/api/admin/analytics?date=${encodeURIComponent(dt)}`, {
+        headers: { 'X-Admin-Key': key }
+      });
+      if (res.status === 401) {
+        sessionStorage.removeItem(KEY_STORAGE);
+        document.getElementById('dashBox').classList.add('hidden');
+        document.getElementById('loginBox').classList.remove('hidden');
+        document.getElementById('loginErr').classList.remove('hidden');
+        return;
+      }
+      const data = await res.json();
+      sessionStorage.setItem(KEY_STORAGE, key);
+      document.getElementById('loginBox').classList.add('hidden');
+      document.getElementById('dashBox').classList.remove('hidden');
+
+      document.getElementById('kpiUsers').textContent = data.summary.unique_users_today;
+      document.getElementById('kpiAllUsers').textContent = `សរុបទាំងអស់៖ ${data.summary.total_users_all_time}`;
+      document.getElementById('kpiVisits').textContent = data.summary.total_visits_today;
+      document.getElementById('kpiMins').textContent = data.summary.total_minutes_today;
+      document.getElementById('kpiTopFeat').textContent = data.summary.top_feature_today;
+
+      cachedUsers = data.users || [];
+      renderRows(cachedUsers);
+    }
+
+    document.getElementById('datePicker').value = getKhToday();
+
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      document.getElementById('loginErr').classList.add('hidden');
+      loadAnalytics(document.getElementById('adminKeyInput').value.trim());
+    });
+
+    document.getElementById('btnRefresh').addEventListener('click', () => {
+      const k = sessionStorage.getItem(KEY_STORAGE);
+      if (k) loadAnalytics(k);
+    });
+
+    document.getElementById('datePicker').addEventListener('change', () => {
+      const k = sessionStorage.getItem(KEY_STORAGE);
+      if (k) loadAnalytics(k);
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', () => {
+      sessionStorage.removeItem(KEY_STORAGE);
+      location.reload();
+    });
+
+    document.getElementById('searchPhone').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      renderRows(cachedUsers.filter((u) =>
+        u.phone.toLowerCase().includes(q) || (u.device_model || '').toLowerCase().includes(q)
+      ));
+    });
+
+    const savedKey = sessionStorage.getItem(KEY_STORAGE);
+    if (savedKey) loadAnalytics(savedKey);
+  </script>
+</body>
+</html>

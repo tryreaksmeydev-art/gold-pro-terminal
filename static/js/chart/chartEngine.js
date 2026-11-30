@@ -21,6 +21,7 @@ class ChartEngine {
     this.candleCount = 0;
     this.isFirstLoad = true;
     this.isFullscreen = false;
+    this.marketClosed = false;
 
     this.tickRaf = null;
     this.pendingTick = null;
@@ -50,63 +51,76 @@ class ChartEngine {
 
     const LWC = window.LightweightCharts;
     this.chart = LWC.createChart(this.container, {
-      layout: { background: { color: 'transparent' }, textColor: '#cbd5e1', fontSize: 11 },
-      grid: { vertLines: { color: 'rgba(255,255,255,.035)' }, horzLines: { color: 'rgba(255,255,255,.035)' } },
+      layout: { background: { color: 'transparent' }, textColor: '#cbd5e1', fontSize: 11.5 },
+      grid: {
+        vertLines: { color: 'rgba(255,255,255,.04)' },
+        horzLines: { color: 'rgba(255,255,255,.04)' },
+      },
       crosshair: { mode: LWC.CrosshairMode.Normal },
-      rightPriceScale: { borderColor: 'rgba(255,255,255,.1)', autoScale: true, scaleMargins: { top: 0.14, bottom: 0.16 } },
-      timeScale: { borderColor: 'rgba(255,255,255,.1)', timeVisible: true, secondsVisible: false, rightOffset: 7, barSpacing: 9, minBarSpacing: 3, fixLeftEdge: true },
+      rightPriceScale: {
+        borderColor: 'rgba(255,255,255,.12)',
+        autoScale: true,
+        scaleMargins: { top: 0.10, bottom: 0.12 },
+      },
+      timeScale: {
+        borderColor: 'rgba(255,255,255,.12)',
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 9,
+        barSpacing: 12,
+        minBarSpacing: 4,
+        fixLeftEdge: true,
+      },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
     });
 
-    // បង្កើតខ្សែ EMA & VWAP មុន ដើម្បីឱ្យទៀនស្ថិតនៅស្រទាប់លើបង្អស់ច្បាស់ស្អាតដូច TradingView Pro
+    // បិទ lastValueVisible លើ EMA/VWAP ដើម្បីកុំឱ្យស្លាកលេខជាន់គ្នារញ៉េរញ៉ៃលើអ័ក្សស្តាំ (ស្រឡះដូច MT5)
     this.ema50Series = this.chart.addLineSeries({
-      color: 'rgba(245, 158, 11, 0.85)',
-      lineWidth: 1.5,
+      color: 'rgba(245, 158, 11, 0.72)',
+      lineWidth: 1.4,
       priceLineVisible: false,
-      lastValueVisible: true,
+      lastValueVisible: false,
       crosshairMarkerRadius: 3,
     });
 
     this.ema20Series = this.chart.addLineSeries({
-      color: 'rgba(56, 189, 248, 0.90)',
-      lineWidth: 1.5,
+      color: 'rgba(56, 189, 248, 0.80)',
+      lineWidth: 1.4,
       priceLineVisible: false,
-      lastValueVisible: true,
+      lastValueVisible: false,
       crosshairMarkerRadius: 3,
     });
 
     this.vwapSeries = this.chart.addLineSeries({
-      color: 'rgba(192, 132, 252, 0.85)',
-      lineWidth: 1.8,
+      color: 'rgba(192, 132, 252, 0.65)',
+      lineWidth: 1.4,
       lineStyle: LWC.LineStyle.Dashed,
       priceLineVisible: false,
-      lastValueVisible: true,
-      title: 'VWAP',
+      lastValueVisible: false,
     });
 
-    // ទៀនក្រាហ្វិកទំនើប (Neon Emerald / Crimson Rose) នៅស្រទាប់លើបង្អស់
+    // ទៀនក្រាហ្វិកច្បាស់ដូច MT5 (បៃតង Emerald / ក្រហម Rose)
     this.candleSeries = this.chart.addCandlestickSeries({
-      upColor: '#00d992',
-      downColor: '#ff4769',
+      upColor: '#00b887',
+      downColor: '#ef4444',
       borderVisible: true,
-      borderUpColor: '#2bffb8',
-      borderDownColor: '#ff6b86',
-      wickUpColor: '#2bffb8',
-      wickDownColor: '#ff6b86',
+      borderUpColor: '#10d49e',
+      borderDownColor: '#f87171',
+      wickUpColor: '#10d49e',
+      wickDownColor: '#f87171',
+      priceFormat: { type: 'price', precision: 2, minMove: 0.01 },
       lastValueVisible: false,
       priceLineVisible: false,
     });
-
 
     this.overlay = new SmcOverlay(this.container, $('signalCanvas'), this.chart, this.candleSeries);
     this.overlay.setOptions({
       showZones: prefs.showZones !== false,
       showSignals: prefs.showSignals !== false,
     });
-    impulseGhostLayer.init(this.overlay); // <--- បន្ថែមត្រង់បន្ទាត់ទី ១០៦ នេះ
+    impulseGhostLayer.init(this.overlay);
 
-    this._bindChartEvents();
     this._bindChartEvents();
     this._bindBusEvents();
     this._startCountdownTimer();
@@ -116,14 +130,18 @@ class ChartEngine {
     const LWC = window.LightweightCharts;
     if (!this.candleSeries || !LWC) return;
     const bPx = toNum(bid) ?? fallbackPrice;
-    const aPx = toNum(ask) ?? (bPx ? bPx + 0.25 : null);
+    const aPx = toNum(ask) ?? (bPx ? bPx + 0.20 : null);
 
     try {
       if (aPx && aPx > 0) {
         if (!this.askLine) {
           this.askLine = this.candleSeries.createPriceLine({
-            price: aPx, color: 'rgba(244, 63, 94, 0.85)', lineWidth: 1,
-            lineStyle: LWC.LineStyle.Solid, axisLabelVisible: true, title: '',
+            price: aPx,
+            color: 'rgba(239, 68, 68, 0.85)',
+            lineWidth: 1,
+            lineStyle: LWC.LineStyle.Solid,
+            axisLabelVisible: true,
+            title: '',
           });
         } else {
           this.askLine.applyOptions({ price: aPx });
@@ -132,8 +150,12 @@ class ChartEngine {
       if (bPx && bPx > 0) {
         if (!this.bidLine) {
           this.bidLine = this.candleSeries.createPriceLine({
-            price: bPx, color: 'rgba(16, 185, 129, 0.85)', lineWidth: 1,
-            lineStyle: LWC.LineStyle.Dotted, axisLabelVisible: false, title: '',
+            price: bPx,
+            color: 'rgba(16, 185, 129, 0.90)',
+            lineWidth: 1,
+            lineStyle: LWC.LineStyle.Solid,
+            axisLabelVisible: false,
+            title: '',
           });
         } else {
           this.bidLine.applyOptions({ price: bPx });
@@ -200,6 +222,7 @@ class ChartEngine {
     const cleanCandles = sanitizeCandles(data.candles);
     if (!cleanCandles.length) return;
 
+    this.marketClosed = Boolean(data.market_closed);
     this.candleCount = cleanCandles.length;
     this.lastCandle = { ...cleanCandles[this.candleCount - 1] };
     this.prevCandleClose = this.candleCount > 1 ? cleanCandles[this.candleCount - 2].close : this.lastCandle.open;
@@ -221,8 +244,9 @@ class ChartEngine {
       if (ema50.length) this.ema50Series.setData(ema50);
       if (vwap.length && this.vwapSeries) this.vwapSeries.setData(vwap);
 
+      // ខ្សែ POC ស្រាល មិនបង្ហាញស្លាកជាន់គ្នាលើអ័ក្សស្តាំ
       const pocVal = data.quant?.poc ?? null;
-      this._setLine('poc', pocVal, 'rgba(250, 204, 21, 0.72)', 'POC', window.LightweightCharts.LineStyle.Dotted);
+      this._setLine('poc', pocVal, 'rgba(250, 204, 21, 0.45)', '', window.LightweightCharts.LineStyle.Dotted, false);
 
       this.drawInstLines();
       this.drawSlTpLines();
@@ -230,7 +254,7 @@ class ChartEngine {
       console.error('[ChartEngine:setData]', err);
     }
 
-    const px = toNum(data.price);
+    const px = toNum(data.bid) ?? toNum(data.price);
     if (px !== null && px > 0) {
       this._commitPrice(px, toNum(data.change), toNum(data.change_pct), data.bid, data.ask, data.spread);
     }
@@ -256,27 +280,36 @@ class ChartEngine {
     if (!msg) return;
     this.pendingTick = null;
 
-    const lp = typeof msg === 'number' ? msg : toNum(msg.price);
+    if (msg.market_closed) {
+      this.marketClosed = true;
+      return;
+    }
+
+    // ប្រើតម្លៃ Bid សម្រាប់គូសទៀន (ដូច MT5 ១០០%)
+    const lp = typeof msg === 'number' ? msg : (toNum(msg.bid) ?? toNum(msg.price));
     if (lp === null || lp <= 0) return;
 
-    if (this.lastCandle?.time) {
-      const tfSec = TF_SECONDS[this.currentInterval] || 60;
-      const bt = Math.floor(Date.now() / 1000 / tfSec) * tfSec;
-      if (bt > this.lastCandle.time) {
-        this.prevCandleClose = this.lastCandle.close;
-        this.lastCandle = { time: bt, open: lp, high: lp, low: lp, close: lp };
-        this.candleCount++;
-      } else {
-        this.lastCandle = {
-          ...this.lastCandle,
-          close: lp,
-          high: Math.max(this.lastCandle.high, lp),
-          low: Math.min(this.lastCandle.low, lp),
-        };
+    if (this.lastCandle?.time && !this.marketClosed) {
+      // ច្រោះ Bad Tick លោតខុសធម្មតា > $25
+      if (Math.abs(lp - this.lastCandle.close) <= 25.0) {
+        const tfSec = TF_SECONDS[this.currentInterval] || 60;
+        const bt = Math.floor(Date.now() / 1000 / tfSec) * tfSec;
+        if (bt > this.lastCandle.time) {
+          this.prevCandleClose = this.lastCandle.close;
+          this.lastCandle = { time: bt, open: this.lastCandle.close, high: Math.max(this.lastCandle.close, lp), low: Math.min(this.lastCandle.close, lp), close: lp };
+          this.candleCount++;
+        } else {
+          this.lastCandle = {
+            ...this.lastCandle,
+            close: lp,
+            high: Math.max(this.lastCandle.high, lp),
+            low: Math.min(this.lastCandle.low, lp),
+          };
+        }
+        try {
+          this.candleSeries.update(this.lastCandle);
+        } catch {}
       }
-      try {
-        this.candleSeries.update(this.lastCandle);
-      } catch {}
 
       const now = performance.now();
       if (now - this.lastOverlayTickTs > 180) {
@@ -306,7 +339,7 @@ class ChartEngine {
 
     pillPx.textContent = price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (dir > 0) pill.style.backgroundColor = '#00a87e';
-    else if (dir < 0) pill.style.backgroundColor = '#e11d48';
+    else if (dir < 0) pill.style.backgroundColor = '#dc2626';
 
     const y = this.candleSeries.priceToCoordinate(price);
     const sh = this.container.clientHeight;
@@ -338,7 +371,7 @@ class ChartEngine {
     this.countdownTimer = setInterval(tick, 1000);
   }
 
-  _setLine(key, price, color, title, style = window.LightweightCharts.LineStyle.Dashed) {
+  _setLine(key, price, color, title, style = window.LightweightCharts.LineStyle.Dashed, axisLabelVisible = true) {
     try {
       if (this.priceLines[key]) {
         this.candleSeries.removePriceLine(this.priceLines[key]);
@@ -347,7 +380,12 @@ class ChartEngine {
       const v = toNum(price);
       if (v !== null && v > 0) {
         this.priceLines[key] = this.candleSeries.createPriceLine({
-          price: v, color, lineWidth: 1, lineStyle: style, axisLabelVisible: true, title,
+          price: v,
+          color,
+          lineWidth: 1,
+          lineStyle: style,
+          axisLabelVisible,
+          title,
         });
       }
     } catch {}
@@ -396,8 +434,8 @@ class ChartEngine {
       this.chart.priceScale('right').applyOptions({ autoScale: true });
       if (this.candleCount > 10) {
         this.chart.timeScale().setVisibleLogicalRange({
-          from: Math.max(0, this.candleCount - (this.isFullscreen ? 65 : 46)),
-          to: this.candleCount + 6,
+          from: Math.max(0, this.candleCount - (this.isFullscreen ? 58 : 38)),
+          to: this.candleCount + 7,
         });
       } else {
         this.chart.timeScale().fitContent();

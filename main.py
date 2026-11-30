@@ -1,4 +1,7 @@
 from app import app
+from app.analytics import router as analytics_router
+
+app.include_router(analytics_router)
 
 if __name__ == "__main__":
     import uvicorn
