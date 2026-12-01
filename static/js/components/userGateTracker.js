@@ -1,194 +1,179 @@
-const PHONE_KEY = 'tp_registered_phone_v1';
-const PING_INTERVAL_MS = 15000;
+const PHONE_KEY = 'tripisal_user_phone';
+const NAME_KEY = 'tripisal_user_name';
+const VID_KEY = 'tripisal_visitor_id';
+const PING_INTERVAL_MS = 10000;
 
-async function detectDeviceModel() {
-  try {
-    if (navigator.userAgentData?.getHighEntropyValues) {
-      const info = await navigator.userAgentData.getHighEntropyValues(['model', 'platform', 'platformVersion']);
-      if (info?.model && info.model.trim()) {
-        return `${info.model.trim()} (${info.platform || 'Android'})`;
-      }
-    }
-  } catch {}
-
-  const ua = navigator.userAgent || '';
-  if (/iPhone/i.test(ua)) {
-    const m = ua.match(/OS (\d+_\d+)/);
-    return `iPhone (iOS ${m ? m[1].replace('_', '.') : ''})`.trim();
-  }
-  if (/iPad/i.test(ua)) return 'iPad';
-
-  const androidMatch = ua.match(/Android\s[\d.]+;\s([^;)]+)/i);
-  if (androidMatch && androidMatch[1]) {
-    const model = androidMatch[1].replace(/Build\/.*$/i, '').trim();
-    if (model && model.toUpperCase() !== 'K') return `${model} (Android)`;
-    return 'Android Smartphone';
-  }
-
-  if (/Windows NT/i.test(ua)) return 'Windows PC';
-  if (/Macintosh|Mac OS X/i.test(ua)) return 'Mac / MacBook';
-  return 'Mobile / Web Browser';
+function detectAppKey() {
+  const p = (window.location.pathname || '/').toLowerCase();
+  if (p.startsWith('/reaksmey') || p.startsWith('/desk')) return 'try_reaksmey';
+  return 'tri_pisal';
 }
 
-function detectActiveFeature() {
-  const isShown = (id) => {
-    const el = document.getElementById(id);
-    return Boolean(el && !el.classList.contains('hidden') && el.offsetParent !== null);
-  };
-
-  // ពិនិត្យមុខងារដែលកំពុងបើកមើលជាក់ស្តែង
-  if (document.querySelector('[id*="expertModal"]:not(.hidden), [id*="ExpertModal"]:not(.hidden)')) {
-    return 'អ្នកជំនាញវិភាគ (Expert)';
+function getVisitorId() {
+  let id = localStorage.getItem(VID_KEY);
+  if (!id) {
+    id = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(VID_KEY, id);
   }
-  if (isShown('neuralScannerBox')) return 'AI Radar';
-  if (isShown('tpSlModal')) return 'កំណត់ TP/SL';
-  if (isShown('aiSection')) return 'សួរ AI Chat';
-  if (isShown('aiAuditSection')) return 'ស្ថិតិ AI Audit';
-  return 'ក្រាហ្វិកផ្ទាល់ (Chart)';
+  return id;
+}
+
+function cleanPhone(raw) {
+  return String(raw || '').replace(/[\s\-()]/g, '').trim();
 }
 
 class UserGateTracker {
   constructor() {
-    this.phone = '';
-    this.deviceModel = 'Detecting...';
-    this.sessionId = '';
-    this.pingTimer = null;
-    this.lastPingTs = Date.now();
+    this.appKey = detectAppKey();
+    this.lastTickAt = Date.now();
+    this.timer = null;
+    this.visitSent = false;
   }
 
-  async init() {
-    this.deviceModel = await detectDeviceModel();
-    const saved = (localStorage.getItem(PHONE_KEY) || '').trim();
+  _buildPayload(event, deltaSec = 0) {
+    return {
+      phone: localStorage.getItem(PHONE_KEY) || '',
+      name: localStorage.getItem(NAME_KEY) || '',
+      visitor_id: getVisitorId(),
+      app: this.appKey,
+      path: window.location.pathname || '/',
+      event,
+      delta_sec: Math.max(0, Math.min(60, Math.round(deltaSec))),
+    };
+  }
 
-    if (saved) {
-      this.phone = saved;
-      this._startTracking();
-    } else {
-      this._showPhoneGateModal();
+  async _sendPing(event, deltaSec = 0, useBeacon = false) {
+    const payload = JSON.stringify(this._buildPayload(event, deltaSec));
+    if (useBeacon && navigator.sendBeacon) {
+      try {
+        navigator.sendBeacon('/api/analytics/ping', new Blob([payload], { type: 'application/json' }));
+        return;
+      } catch {}
+    }
+    try {
+      await fetch('/api/analytics/ping', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: useBeacon,
+      });
+    } catch {}
+  }
+
+  _flushElapsed(event = 'ping', useBeacon = false) {
+    const now = Date.now();
+    const diffSec = Math.floor((now - this.lastTickAt) / 1000);
+    this.lastTickAt = now;
+    if (event === 'visit' || event === 'login') {
+      this._sendPing(event, 0, useBeacon);
+    } else if (diffSec >= 1) {
+      this._sendPing(event, Math.min(60, diffSec), useBeacon);
     }
   }
 
-  _showPhoneGateModal() {
-    if (document.getElementById('tpPhoneGate')) return;
+  _startHeartbeat() {
+    this.lastTickAt = Date.now();
+    if (!this.visitSent) {
+      this.visitSent = true;
+      this._sendPing('visit', 0);
+    }
 
-    const modal = document.createElement('div');
-    modal.id = 'tpPhoneGate';
-    modal.className = 'fixed inset-0 z-[10000] bg-[#040812]/95 backdrop-blur-xl flex items-center justify-center p-4';
-    modal.innerHTML = `
-      <div class="w-full max-w-sm rounded-2xl bg-[#0b1324] border border-yellow-400/40 shadow-[0_24px_64px_rgba(0,0,0,.9)] p-5 space-y-4">
-        <div class="text-center space-y-1">
-          <div class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 font-black text-lg">TP</div>
-          <h2 class="text-base font-black text-white">TRI PISAL • Gold Terminal</h2>
-          <p class="text-xs text-gray-400">សូមបញ្ចូលលេខទូរស័ព្ទម្តងគត់ដើម្បីចូលប្រើប្រាស់</p>
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      if (!document.hidden) {
+        this._flushElapsed('ping', false);
+      } else {
+        this.lastTickAt = Date.now();
+      }
+    }, PING_INTERVAL_MS);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this._flushElapsed('ping', true);
+      } else {
+        this.lastTickAt = Date.now();
+      }
+    });
+
+    window.addEventListener('pagehide', () => this._flushElapsed('leave', true));
+  }
+
+  _showPhoneGate() {
+    if (document.getElementById('tpPhoneGateOverlay')) return;
+
+    const appTitle = this.appKey === 'try_reaksmey' ? 'TRY REAKSMEY • Trading Desk' : 'TRI PISAL • Gold XAU/USD';
+    const overlay = document.createElement('div');
+    overlay.id = 'tpPhoneGateOverlay';
+    overlay.style.cssText = [
+      'position:fixed', 'inset:0', 'z-index:99999',
+      'background:rgba(5,3,15,0.86)', 'backdrop-filter:blur(10px)',
+      'display:flex', 'align-items:center', 'justify-content:center', 'padding:16px',
+      'font-family:system-ui,-apple-system,"Khmer OS Battambang",sans-serif',
+    ].join(';');
+
+    overlay.innerHTML = `
+      <div style="width:100%;max-width:360px;background:linear-gradient(180deg,#151033,#0a071d);border:1px solid rgba(167,139,250,0.45);border-radius:20px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,0.85);color:#f8fafc;">
+        <div style="text-align:center;margin-bottom:14px;">
+          <div style="display:inline-block;padding:4px 10px;border-radius:99px;background:rgba(139,92,246,0.22);border:1px solid rgba(167,139,250,0.4);color:#c4b5fd;font-size:11px;font-weight:800;letter-spacing:.4px;">${appTitle}</div>
+          <h2 style="margin:10px 0 4px;font-size:18px;font-weight:900;">ចុះឈ្មោះចូលប្រើប្រាស់</h2>
+          <p style="margin:0;font-size:12px;color:#94a3b8;">បញ្ចូលលេខទូរស័ព្ទម្តង អាចប្រើបានទាំង TRI PISAL &amp; TRY REAKSMEY</p>
         </div>
-
-        <form id="tpPhoneGateForm" class="space-y-3">
+        <form id="tpGateForm" style="display:flex;flex-direction:column;gap:10px;">
           <div>
-            <label class="block text-[11px] font-bold text-gray-300 mb-1.5">លេខទូរស័ព្ទ (ឧ. 012 345 678)</label>
-            <input id="tpPhoneInput" type="tel" inputmode="tel" required autocomplete="tel"
-              placeholder="0XX XXX XXX"
-              class="w-full rounded-xl bg-black/50 border border-white/15 focus:border-yellow-400 px-3.5 py-2.5 text-sm font-bold text-white tracking-wider outline-none" />
-            <div id="tpPhoneErr" class="hidden mt-1 text-[11px] font-bold text-rose-400"></div>
+            <label style="display:block;font-size:11px;color:#cbd5e1;font-weight:700;margin-bottom:4px;">លេខទូរស័ព្ទ *</label>
+            <input id="tpGatePhone" type="tel" required placeholder="ឧ. 012345678" autocomplete="tel"
+              style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;background:rgba(0,0,0,0.45);border:1px solid rgba(148,163,184,0.3);color:#fff;font-size:14px;font-weight:700;outline:none;" />
           </div>
-
-          <div class="text-[10px] text-gray-400 bg-white/[.04] border border-white/10 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
-            <span>ឧបករណ៍៖</span>
-            <b class="text-sky-300 truncate max-w-[200px]">${this.deviceModel}</b>
+          <div>
+            <label style="display:block;font-size:11px;color:#cbd5e1;font-weight:700;margin-bottom:4px;">ឈ្មោះ (ស្រេចចិត្ត)</label>
+            <input id="tpGateName" type="text" placeholder="ឈ្មោះរបស់អ្នក"
+              style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,0.45);border:1px solid rgba(148,163,184,0.25);color:#fff;font-size:13px;outline:none;" />
           </div>
-
-          <button type="submit" id="tpPhoneSubmit"
-            class="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#070b13] text-sm font-black active:scale-95 transition">
-            ចូលប្រើប្រាស់កម្មវិធី
+          <div id="tpGateErr" style="display:none;color:#fda4af;font-size:11.5px;font-weight:700;"></div>
+          <button type="submit" style="margin-top:4px;padding:12px;border:none;border-radius:12px;background:linear-gradient(90deg,#facc15,#f59e0b);color:#09061a;font-size:13.5px;font-weight:900;cursor:pointer;">
+            ចូលប្រើប្រាស់ឥឡូវ
           </button>
         </form>
       </div>
     `;
 
-    document.body.appendChild(modal);
+    document.body.appendChild(overlay);
+    const phoneIn = document.getElementById('tpGatePhone');
+    const nameIn = document.getElementById('tpGateName');
+    const errEl = document.getElementById('tpGateErr');
+    phoneIn?.focus();
 
-    const form = document.getElementById('tpPhoneGateForm');
-    const input = document.getElementById('tpPhoneInput');
-    const errEl = document.getElementById('tpPhoneErr');
-
-    setTimeout(() => input?.focus(), 100);
-
-    form?.addEventListener('submit', async (e) => {
+    document.getElementById('tpGateForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      const raw = (input?.value || '').trim();
-      const digits = raw.replace(/\D/g, '');
-      if (digits.length < 8 || digits.length > 15) {
+      const ph = cleanPhone(phoneIn?.value);
+      const nm = String(nameIn?.value || '').trim();
+      if (!/^\+?\d{8,15}$/.test(ph)) {
         if (errEl) {
           errEl.textContent = 'សូមបញ្ចូលលេខទូរស័ព្ទឱ្យបានត្រឹមត្រូវ (៨–១៥ ខ្ទង់)';
-          errEl.classList.remove('hidden');
+          errEl.style.display = 'block';
         }
         return;
       }
-
-      const cleaned = raw.replace(/[^\d+]/g, '');
-      localStorage.setItem(PHONE_KEY, cleaned);
-      this.phone = cleaned;
-      modal.remove();
-      this._startTracking();
+      localStorage.setItem(PHONE_KEY, ph);
+      if (nm) localStorage.setItem(NAME_KEY, nm);
+      overlay.remove();
+      this.visitSent = true;
+      this._sendPing('login', 0);
+      this._startHeartbeat();
     });
   }
 
-  async _startTracking() {
-    try {
-      const res = await fetch('/api/analytics/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: this.phone,
-          device_model: this.deviceModel,
-        }),
-      });
-      const data = await res.json();
-      if (data?.ok && data.session_id) {
-        this.sessionId = data.session_id;
-        this.lastPingTs = Date.now();
-        this._bindHeartbeat();
-      }
-    } catch {}
-  }
+  init() {
+    if (window.__tpGateBooted) return;
+    window.__tpGateBooted = true;
+    this.appKey = detectAppKey();
 
-  _sendPing(useBeacon = false) {
-    if (!this.sessionId) return;
-    const now = Date.now();
-    const deltaSec = Math.round((now - this.lastPingTs) / 1000);
-    this.lastPingTs = now;
-    if (deltaSec <= 0) return;
-
-    const payload = JSON.stringify({
-      session_id: this.sessionId,
-      delta_sec: Math.min(deltaSec, 60),
-      feature: detectActiveFeature(),
-    });
-
-    if (useBeacon && navigator.sendBeacon) {
-      navigator.sendBeacon('/api/analytics/ping', new Blob([payload], { type: 'application/json' }));
+    const savedPhone = localStorage.getItem(PHONE_KEY);
+    if (!savedPhone) {
+      this._showPhoneGate();
     } else {
-      fetch('/api/analytics/ping', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-        keepalive: true,
-      }).catch(() => {});
+      this._startHeartbeat();
     }
-  }
-
-  _bindHeartbeat() {
-    if (this.pingTimer) clearInterval(this.pingTimer);
-    this.pingTimer = setInterval(() => {
-      if (!document.hidden) this._sendPing(false);
-      else this.lastPingTs = Date.now();
-    }, PING_INTERVAL_MS);
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this._sendPing(true);
-      else this.lastPingTs = Date.now();
-    });
-
-    window.addEventListener('pagehide', () => this._sendPing(true));
   }
 }
 

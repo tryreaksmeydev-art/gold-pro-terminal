@@ -3,187 +3,374 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TRI PISAL • Admin Analytics</title>
+  <title>Admin Analytics • TRI PISAL vs TRY REAKSMEY</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: radial-gradient(circle at 50% -15%, #1c1244 0%, #09061a 48%, #05030e 100%);
+      color: #e2e8f0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Khmer OS Battambang", sans-serif;
+      min-height: 100vh;
+    }
+    .card {
+      background: linear-gradient(180deg, rgba(20, 15, 44, 0.92), rgba(10, 7, 25, 0.96));
+      border: 1px solid rgba(139, 92, 246, 0.25);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
 </head>
-<body class="min-h-screen bg-[#070b13] text-gray-100 font-sans">
+<body class="p-3 sm:p-5">
 
-  <!-- Admin Login Gate -->
-  <div id="loginBox" class="min-h-screen flex items-center justify-center p-4">
-    <form id="loginForm" class="w-full max-w-xs rounded-2xl bg-[#0d1526] border border-yellow-400/35 p-5 space-y-3 shadow-2xl">
+  <!-- Login Overlay -->
+  <div id="loginBox" class="fixed inset-0 z-50 bg-[#05030e]/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="card rounded-2xl p-6 max-w-sm w-full space-y-4">
       <div class="text-center">
-        <div class="text-yellow-400 font-black text-base">TRI PISAL • ADMIN</div>
-        <p class="text-[11px] text-gray-400 mt-0.5">បញ្ចូលលេខសម្ងាត់ Admin ដើម្បីមើលស្ថិតិអ្នកប្រើ</p>
+        <div class="text-xs font-black text-violet-300 tracking-widest uppercase">ADMIN ANALYTICS</div>
+        <h1 class="text-xl font-black text-white mt-1">គ្រប់គ្រងស្ថិតិអ្នកប្រើប្រាស់</h1>
+        <p class="text-xs text-slate-400 mt-1">TRI PISAL vs TRY REAKSMEY</p>
       </div>
-      <input id="adminKeyInput" type="password" required placeholder="Admin Password"
-        class="w-full rounded-xl bg-black/50 border border-white/15 focus:border-yellow-400 px-3 py-2.5 text-sm text-white outline-none" />
-      <div id="loginErr" class="hidden text-xs font-bold text-rose-400 text-center">លេខសម្ងាត់មិនត្រឹមត្រូវ!</div>
-      <button type="submit" class="w-full py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#070b13] text-sm font-black">
-        ចូលគ្រប់គ្រង
-      </button>
-    </form>
+      <form id="loginForm" class="space-y-3">
+        <div class="relative">
+          <input id="adminKeyInput" type="password" placeholder="បញ្ចូល Admin Key (tripisal2026)" required
+            class="w-full rounded-xl bg-black/50 border border-violet-400/40 pl-3.5 pr-12 py-2.5 text-sm text-white focus:outline-none focus:border-violet-300" />
+          <button id="togglePwdBtn" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-violet-300 hover:text-white px-1.5 py-0.5 rounded bg-white/5">មើល</button>
+        </div>
+        <div id="loginErr" class="hidden text-xs text-rose-300 bg-rose-500/15 border border-rose-500/40 rounded-xl px-3 py-2 font-bold"></div>
+        <button id="loginSubmitBtn" type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-black transition">ចូលមើលស្ថិតិ</button>
+      </form>
+    </div>
   </div>
 
-  <!-- Admin Dashboard -->
-  <div id="dashBox" class="hidden max-w-5xl mx-auto p-4 space-y-4">
-    <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+  <!-- Main Admin Dashboard -->
+  <div id="dashboard" class="hidden max-w-6xl mx-auto space-y-4">
+    <header class="card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-base sm:text-lg font-black text-yellow-400">📊 ស្ថិតិអ្នកប្រើប្រាស់ប្រចាំថ្ងៃ (Admin Only)</h1>
-        <p class="text-xs text-gray-400">តាមដានលេខទូរស័ព្ទ • Model ទូរស័ព្ទ • ចំនួនដងចូល • នាទី • មុខងារពេញនិយម</p>
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-lg sm:text-xl font-black text-white">ស្ថិតិការចូលប្រើ &amp; ម៉ោងចំណាយ</h1>
+        </div>
+        <div id="hdrMeta" class="text-xs text-slate-400 mt-0.5 tabular">កំពុងអាប់ដេត...</div>
       </div>
-      <div class="flex items-center gap-2">
-        <input id="datePicker" type="date" class="rounded-xl bg-[#0f172a] border border-white/15 px-3 py-1.5 text-xs text-white" />
-        <button id="btnRefresh" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-bold">Refresh</button>
-        <button id="btnLogout" class="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-300 text-xs font-bold">ចាកចេញ</button>
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="inline-flex bg-black/45 border border-white/10 rounded-xl p-1 text-xs font-bold">
+          <button data-scope="all" class="scope-btn px-3 py-1 rounded-lg bg-violet-600 text-white">សរុបទាំងអស់</button>
+          <button data-scope="today" class="scope-btn px-3 py-1 rounded-lg text-slate-300">ថ្ងៃនេះ</button>
+        </div>
+        <a href="/" class="px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-300 text-xs font-black">TRI PISAL</a>
+        <a href="/reaksmey" class="px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-400/40 text-violet-300 text-xs font-black">TRY REAKSMEY</a>
+        <button id="btnLogout" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-rose-500/20 text-slate-300 text-xs font-bold">ចាកចេញ</button>
       </div>
     </header>
 
-    <!-- KPI Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
-        <div class="text-[11px] text-gray-400">អ្នកប្រើថ្ងៃនេះ (លេខ)</div>
-        <div id="kpiUsers" class="text-xl font-black text-emerald-400 mt-1">0</div>
-        <div id="kpiAllUsers" class="text-[10px] text-gray-400">សរុបទាំងអស់៖ 0</div>
+    <section id="winnerBanner" class="card rounded-2xl p-4 border-violet-400/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="text-[11px] font-black uppercase tracking-wider text-violet-300">ការប្រៀបធៀបផ្ទាល់ (មួយណាពេញនិយមជាង)</div>
+        <div id="winnerHeadline" class="text-base sm:text-lg font-black text-white mt-0.5">កំពុងគណនា...</div>
       </div>
-      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
-        <div class="text-[11px] text-gray-400">ចំនួនដងចូលថ្ងៃនេះ</div>
-        <div id="kpiVisits" class="text-xl font-black text-sky-400 mt-1">0</div>
+      <div class="flex items-center gap-3 text-xs tabular">
+        <div class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-black">Online ឥឡូវ៖ <span id="totOnline">0</span></div>
+        <div class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-slate-200 font-bold">អ្នកប្រើសរុប៖ <span id="totUsers">0</span></div>
       </div>
-      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
-        <div class="text-[11px] text-gray-400">ពេលវេលាសរុប (នាទី)</div>
-        <div id="kpiMins" class="text-xl font-black text-yellow-300 mt-1">0</div>
-      </div>
-      <div class="rounded-2xl bg-[#0e1628] border border-white/10 p-3">
-        <div class="text-[11px] text-gray-400">មុខងារប្រើច្រើនបំផុត</div>
-        <div id="kpiTopFeat" class="text-sm font-black text-purple-300 mt-1.5 truncate">--</div>
-      </div>
-    </div>
+    </section>
 
-    <!-- Search -->
-    <div>
-      <input id="searchPhone" type="text" placeholder="ស្វែងរកតាមលេខទូរស័ព្ទ ឬ Model..."
-        class="w-full sm:w-72 rounded-xl bg-[#0e1628] border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-yellow-400" />
-    </div>
+    <section class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="card rounded-2xl p-4 border-t-4 border-t-amber-400 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-amber-300">ទំព័រដើម (/)</div>
+            <h2 class="text-lg font-black text-white">TRI PISAL • Gold Terminal</h2>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-black tabular">Online: <span id="pOnline">0</span></span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center tabular">
+          <div class="rounded-xl bg-black/40 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">ចំនួនចូល (Visits)</div>
+            <div id="pVisits" class="text-lg font-black text-amber-300 mt-0.5">0</div>
+            <div id="pVisitsPct" class="text-[10px] text-slate-400">0%</div>
+          </div>
+          <div class="rounded-xl bg-black/40 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">ម៉ោងចំណាយសរុប</div>
+            <div id="pTime" class="text-sm sm:text-base font-black text-white mt-1">00:00:00</div>
+            <div id="pTimePct" class="text-[10px] text-amber-300">0%</div>
+          </div>
+          <div class="rounded-xl bg-black/40 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">មធ្យម / ១ លើក</div>
+            <div id="pAvg" class="text-sm sm:text-base font-black text-sky-300 mt-1">00:00</div>
+            <div id="pUnique" class="text-[10px] text-slate-400">0 នាក់</div>
+          </div>
+        </div>
+      </div>
 
-    <!-- Table -->
-    <div class="rounded-2xl bg-[#0e1628] border border-white/10 overflow-x-auto">
-      <table class="w-full text-left text-xs">
-        <thead class="bg-white/[.04] text-gray-400 uppercase text-[10px] border-b border-white/10">
-          <tr>
-            <th class="px-3.5 py-2.5">លេខទូរស័ព្ទ &amp; Model</th>
-            <th class="px-3.5 py-2.5 text-center">ចូល (ដង/ថ្ងៃ)</th>
-            <th class="px-3.5 py-2.5 text-center">មធ្យម / ម្ដង</th>
-            <th class="px-3.5 py-2.5 text-center">សរុប (នាទី)</th>
-            <th class="px-3.5 py-2.5">មុខងារប្រើច្រើនជាងគេ</th>
-            <th class="px-3.5 py-2.5 text-right">ចូលចុងក្រោយ</th>
-          </tr>
-        </thead>
-        <tbody id="usersTbody" class="divide-y divide-white/5"></tbody>
-      </table>
-    </div>
+      <div class="card rounded-2xl p-4 border-t-4 border-t-violet-500 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-violet-300">ទំព័រ Desk (/reaksmey)</div>
+            <h2 class="text-lg font-black text-white">TRY REAKSMEY • Trading Desk</h2>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-violet-500/20 border border-violet-400/40 text-violet-200 text-xs font-black tabular">Online: <span id="rOnline">0</span></span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center tabular">
+          <div class="rounded-xl bg-black/40 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">ចំនួនចូល (Visits)</div>
+            <div id="rVisits" class="text-lg font-black text-violet-300 mt-0.5">0</div>
+            <div id="rVisitsPct" class="text-[10px] text-slate-400">0%</div>
+          </div>
+          <div class="rounded-xl bg-black/40 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">ម៉ោងចំណាយសរុប</div>
+            <div id="rTime" class="text-sm sm:text-base font-black text-white mt-1">00:00:00</div>
+            <div id="rTimePct" class="text-[10px] text-violet-300">0%</div>
+          </div>
+          <div class="rounded-xl bg-black/40 border border-white/10 p-2.5">
+            <div class="text-[10px] text-slate-400">មធ្យម / ១ លើក</div>
+            <div id="rAvg" class="text-sm sm:text-base font-black text-emerald-300 mt-1">00:00</div>
+            <div id="rUnique" class="text-[10px] text-slate-400">0 នាក់</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card rounded-2xl p-4 space-y-3 text-xs tabular">
+      <div class="space-y-1">
+        <div class="flex justify-between font-bold">
+          <span class="text-amber-300">TRI PISAL ចូលប្រើ <b id="barPVis">50%</b></span>
+          <span class="text-slate-400">ប្រៀបធៀបចំនួនចូល (Visits)</span>
+          <span class="text-violet-300"><b id="barRVis">50%</b> TRY REAKSMEY</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-violet-500/80 overflow-hidden flex">
+          <div id="visBarFill" class="h-full bg-amber-400 transition-all duration-500" style="width:50%"></div>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex justify-between font-bold">
+          <span class="text-amber-300">TRI PISAL ម៉ោង <b id="barPTime">50%</b></span>
+          <span class="text-slate-400">ប្រៀបធៀបពេលវេលាចំណាយ (Time Spent)</span>
+          <span class="text-violet-300"><b id="barRTime">50%</b> TRY REAKSMEY</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-violet-500/80 overflow-hidden flex">
+          <div id="timeBarFill" class="h-full bg-amber-400 transition-all duration-500" style="width:50%"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card rounded-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-black text-white">បញ្ជីអ្នកប្រើប្រាស់ &amp; ម៉ោងប្រើតាមទំព័រ</h3>
+        <input id="searchInput" type="text" placeholder="ស្វែងរកលេខទូរស័ព្ទ ឬឈ្មោះ..."
+          class="bg-black/45 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-violet-400" />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs tabular">
+          <thead class="bg-black/35 text-[11px] text-slate-400 border-b border-white/10">
+            <tr>
+              <th class="px-4 py-2.5">អ្នកប្រើប្រាស់</th>
+              <th class="px-3 py-2.5">ស្ថានភាពឥឡូវ</th>
+              <th class="px-3 py-2.5 text-amber-300">TRI PISAL (ចូល / ម៉ោង)</th>
+              <th class="px-3 py-2.5 text-violet-300">TRY REAKSMEY (ចូល / ម៉ោង)</th>
+              <th class="px-3 py-2.5">ចូលចិត្តជាង</th>
+              <th class="px-3 py-2.5">ម៉ោងសរុប</th>
+              <th class="px-3 py-2.5 text-right">ចូលចុងក្រោយ</th>
+            </tr>
+          </thead>
+          <tbody id="userRows" class="divide-y divide-white/5"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
   <script>
-    const KEY_STORAGE = 'tp_admin_key_sess';
-    let cachedUsers = [];
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 
-    function getKhToday() {
-      const kh = new Date(Date.now() + 7 * 3600 * 1000);
-      return kh.toISOString().slice(0, 10);
+    let adminKey = sessionStorage.getItem('tp_admin_key') || '';
+    let scope = 'all';
+    let lastUsers = [];
+
+    function fmtDur(sec) {
+      const s = Math.max(0, Math.floor(Number(sec || 0)));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
     }
 
-    function esc(s) {
-      return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    function fmtMinSec(sec) {
+      const s = Math.max(0, Math.floor(Number(sec || 0)));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}នាទី ${String(r).padStart(2, '0')}វិ`;
     }
 
-    function renderRows(list) {
-      const tbody = document.getElementById('usersTbody');
-      if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="px-4 py-8 text-center text-gray-500">មិនទាន់មានទិន្នន័យអ្នកប្រើសម្រាប់ថ្ងៃនេះទេ។</td></tr>';
+    function showLoginError(msg) {
+      $('loginErr').textContent = msg;
+      $('loginErr').classList.remove('hidden');
+    }
+
+    async function loadSummary(isManualSubmit = false) {
+      if (!adminKey) return;
+      const btn = $('loginSubmitBtn');
+      if (isManualSubmit && btn) {
+        btn.disabled = true;
+        btn.textContent = 'កំពុងផ្ទៀងផ្ទាត់...';
+      }
+      try {
+        const url = `/api/analytics/summary?scope=${encodeURIComponent(scope)}&key=${encodeURIComponent(adminKey)}`;
+        const res = await fetch(url, {
+          headers: { 'x-admin-key': adminKey },
+          cache: 'no-store',
+        });
+
+        if (res.status === 401) {
+          sessionStorage.removeItem('tp_admin_key');
+          adminKey = '';
+          $('dashboard').classList.add('hidden');
+          $('loginBox').classList.remove('hidden');
+          showLoginError('លេខសម្ងាត់ Admin មិនត្រឹមត្រូវទេ! (សូមពិនិត្យ Keyboard English: tripisal2026)');
+          return;
+        }
+
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          showLoginError(`Server Error (${res.status}): ${errTxt.slice(0, 120) || 'សូម Restart uvicorn main:app --reload'}`);
+          return;
+        }
+
+        const data = await res.json();
+        if (!data?.ok) {
+          showLoginError('ទិន្នន័យឆ្លើយតបមិនត្រឹមត្រូវ — សូម Restart Server');
+          return;
+        }
+
+        $('loginErr').classList.add('hidden');
+        $('loginBox').classList.add('hidden');
+        $('dashboard').classList.remove('hidden');
+        renderSummary(data);
+      } catch (err) {
+        showLoginError(`មិនអាចភ្ជាប់ Server បានទេ៖ ${err?.message || err}`);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'ចូលមើលស្ថិតិ';
+        }
+      }
+    }
+
+    function renderSummary(data) {
+      const p = data.comparison.tri_pisal;
+      const r = data.comparison.try_reaksmey;
+
+      $('hdrMeta').textContent = `អាប់ដេត៖ ${data.server_time_kh} • ទិន្នន័យ៖ ${data.scope === 'today' ? 'ថ្ងៃនេះ (' + data.today_kh + ')' : 'សរុបទាំងអស់'}`;
+      $('totOnline').textContent = data.totals.online;
+      $('totUsers').textContent = data.totals.users;
+
+      const vWin = data.comparison.visits_winner;
+      const tWin = data.comparison.time_winner;
+      if (vWin === 'TIE' && tWin === 'TIE') {
+        $('winnerHeadline').textContent = 'ស្មើគ្នា — ទើបចាប់ផ្តើមប្រមូលទិន្នន័យប្រៀបធៀប';
+      } else {
+        $('winnerHeadline').innerHTML = `ចូលច្រើនជាង៖ <span class="${vWin === 'TRY REAKSMEY' ? 'text-violet-300' : 'text-amber-300'}">${vWin}</span> • ចំណាយម៉ោងយូរជាង៖ <span class="${tWin === 'TRY REAKSMEY' ? 'text-violet-300' : 'text-amber-300'}">${tWin}</span>`;
+      }
+
+      $('pOnline').textContent = p.online;
+      $('pVisits').textContent = p.visits;
+      $('pVisitsPct').textContent = `${p.visits_pct}%`;
+      $('pTime').textContent = fmtDur(p.seconds);
+      $('pTimePct').textContent = `${p.time_pct}% នៃម៉ោងសរុប`;
+      $('pAvg').textContent = fmtMinSec(p.avg_seconds);
+      $('pUnique').textContent = `${p.unique_users} នាក់`;
+
+      $('rOnline').textContent = r.online;
+      $('rVisits').textContent = r.visits;
+      $('rVisitsPct').textContent = `${r.visits_pct}%`;
+      $('rTime').textContent = fmtDur(r.seconds);
+      $('rTimePct').textContent = `${r.time_pct}% នៃម៉ោងសរុប`;
+      $('rAvg').textContent = fmtMinSec(r.avg_seconds);
+      $('rUnique').textContent = `${r.unique_users} នាក់`;
+
+      $('barPVis').textContent = `${p.visits_pct}%`;
+      $('barRVis').textContent = `${r.visits_pct}%`;
+      $('visBarFill').style.width = `${p.visits_pct}%`;
+
+      $('barPTime').textContent = `${p.time_pct}%`;
+      $('barRTime').textContent = `${r.time_pct}%`;
+      $('timeBarFill').style.width = `${p.time_pct}%`;
+
+      lastUsers = data.users || [];
+      renderUsersTable();
+    }
+
+    function renderUsersTable() {
+      const q = ($('searchInput').value || '').trim().toLowerCase();
+      const filtered = lastUsers.filter((u) =>
+        !q || String(u.phone).toLowerCase().includes(q) || String(u.name).toLowerCase().includes(q)
+      );
+
+      if (!filtered.length) {
+        $('userRows').innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">មិនទាន់មានទិន្នន័យអ្នកប្រើប្រាស់ទេ</td></tr>';
         return;
       }
-      tbody.innerHTML = list.map((u) => {
-        const chips = (u.features || []).map((f) =>
-          `<span class="inline-block mr-1 mt-1 px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] text-gray-300">${esc(f.name)}: <b>${f.minutes}នាទី</b></span>`
-        ).join('');
-        return `
-          <tr class="hover:bg-white/[.02]">
-            <td class="px-3.5 py-2.5">
-              <div class="font-black text-white tabular-nums">${esc(u.phone)}</div>
-              <div class="text-[10.5px] text-sky-300">${esc(u.device_model)}</div>
-            </td>
-            <td class="px-3.5 py-2.5 text-center font-black text-emerald-400 tabular-nums">${u.visits} ដង</td>
-            <td class="px-3.5 py-2.5 text-center font-bold text-yellow-300 tabular-nums">${u.avg_minutes} នាទី</td>
-            <td class="px-3.5 py-2.5 text-center font-bold text-gray-200 tabular-nums">${u.total_minutes} នាទី</td>
-            <td class="px-3.5 py-2.5">
-              <div class="font-bold text-purple-300">${esc(u.top_feature)}</div>
-              <div>${chips}</div>
-            </td>
-            <td class="px-3.5 py-2.5 text-right text-[11px] text-gray-400 tabular-nums">${esc((u.last_seen || '').slice(11, 16))}</td>
-          </tr>
-        `;
+
+      $('userRows').innerHTML = filtered.map((u) => {
+        const appBadge = u.last_app === 'try_reaksmey'
+          ? '<span class="px-2 py-0.5 rounded-full bg-violet-500/25 border border-violet-400/50 text-violet-200 font-black text-[10px]">LIVE • TRY REAKSMEY</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black text-[10px]">LIVE • TRI PISAL</span>';
+        const statusHtml = u.online ? appBadge : '<span class="text-slate-500 font-bold text-[10.5px]">Offline</span>';
+        const favCls = u.favorite === 'TRY REAKSMEY' ? 'text-violet-300' : 'text-amber-300';
+
+        return `<tr class="hover:bg-white/[0.03]">
+          <td class="px-4 py-2.5">
+            <div class="font-black text-white">${esc(u.phone)}</div>
+            ${u.name ? `<div class="text-[10.5px] text-slate-400">${esc(u.name)}</div>` : ''}
+          </td>
+          <td class="px-3 py-2.5">${statusHtml}</td>
+          <td class="px-3 py-2.5"><b class="text-amber-300">${u.pisal_visits}</b> ដង • <span class="text-slate-200 font-bold">${fmtDur(u.pisal_seconds)}</span></td>
+          <td class="px-3 py-2.5"><b class="text-violet-300">${u.reaksmey_visits}</b> ដង • <span class="text-slate-200 font-bold">${fmtDur(u.reaksmey_seconds)}</span></td>
+          <td class="px-3 py-2.5 font-black ${favCls}">${esc(u.favorite)}</td>
+          <td class="px-3 py-2.5 font-black text-emerald-300">${fmtDur(u.total_seconds)}</td>
+          <td class="px-3 py-2.5 text-right text-slate-400">${esc(u.last_seen_kh)}</td>
+        </tr>`;
       }).join('');
     }
 
-    async function loadAnalytics(key) {
-      const dt = document.getElementById('datePicker').value || getKhToday();
-      const res = await fetch(`/api/admin/analytics?date=${encodeURIComponent(dt)}`, {
-        headers: { 'X-Admin-Key': key }
-      });
-      if (res.status === 401) {
-        sessionStorage.removeItem(KEY_STORAGE);
-        document.getElementById('dashBox').classList.add('hidden');
-        document.getElementById('loginBox').classList.remove('hidden');
-        document.getElementById('loginErr').classList.remove('hidden');
-        return;
-      }
-      const data = await res.json();
-      sessionStorage.setItem(KEY_STORAGE, key);
-      document.getElementById('loginBox').classList.add('hidden');
-      document.getElementById('dashBox').classList.remove('hidden');
+    $('togglePwdBtn').addEventListener('click', () => {
+      const inp = $('adminKeyInput');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('togglePwdBtn').textContent = show ? 'លាក់' : 'មើល';
+    });
 
-      document.getElementById('kpiUsers').textContent = data.summary.unique_users_today;
-      document.getElementById('kpiAllUsers').textContent = `សរុបទាំងអស់៖ ${data.summary.total_users_all_time}`;
-      document.getElementById('kpiVisits').textContent = data.summary.total_visits_today;
-      document.getElementById('kpiMins').textContent = data.summary.total_minutes_today;
-      document.getElementById('kpiTopFeat').textContent = data.summary.top_feature_today;
-
-      cachedUsers = data.users || [];
-      renderRows(cachedUsers);
-    }
-
-    document.getElementById('datePicker').value = getKhToday();
-
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    $('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      document.getElementById('loginErr').classList.add('hidden');
-      loadAnalytics(document.getElementById('adminKeyInput').value.trim());
+      adminKey = ($('adminKeyInput').value || '').trim();
+      sessionStorage.setItem('tp_admin_key', adminKey);
+      $('loginErr').classList.add('hidden');
+      await loadSummary(true);
     });
 
-    document.getElementById('btnRefresh').addEventListener('click', () => {
-      const k = sessionStorage.getItem(KEY_STORAGE);
-      if (k) loadAnalytics(k);
+    $('btnLogout').addEventListener('click', () => {
+      sessionStorage.removeItem('tp_admin_key');
+      adminKey = '';
+      $('dashboard').classList.add('hidden');
+      $('loginBox').classList.remove('hidden');
     });
 
-    document.getElementById('datePicker').addEventListener('change', () => {
-      const k = sessionStorage.getItem(KEY_STORAGE);
-      if (k) loadAnalytics(k);
+    document.querySelectorAll('.scope-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        scope = btn.dataset.scope;
+        document.querySelectorAll('.scope-btn').forEach((b) => {
+          b.className = b.dataset.scope === scope
+            ? 'scope-btn px-3 py-1 rounded-lg bg-violet-600 text-white'
+            : 'scope-btn px-3 py-1 rounded-lg text-slate-300';
+        });
+        loadSummary(false);
+      });
     });
 
-    document.getElementById('btnLogout').addEventListener('click', () => {
-      sessionStorage.removeItem(KEY_STORAGE);
-      location.reload();
-    });
+    $('searchInput').addEventListener('input', renderUsersTable);
 
-    document.getElementById('searchPhone').addEventListener('input', (e) => {
-      const q = e.target.value.trim().toLowerCase();
-      renderRows(cachedUsers.filter((u) =>
-        u.phone.toLowerCase().includes(q) || (u.device_model || '').toLowerCase().includes(q)
-      ));
-    });
-
-    const savedKey = sessionStorage.getItem(KEY_STORAGE);
-    if (savedKey) loadAnalytics(savedKey);
+    if (adminKey) loadSummary(false);
+    setInterval(() => { if (adminKey) loadSummary(false); }, 5000);
   </script>
 </body>
 </html>
