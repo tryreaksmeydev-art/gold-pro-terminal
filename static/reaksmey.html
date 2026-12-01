@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070514" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>TRI PISAL • SECOND BRAIN (100 AI Nodes • V21)</title>
+  <title>TRI PISAL • SECOND BRAIN (100 AI Nodes • V22)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root { --border: rgba(139, 92, 246, 0.24); }
@@ -85,10 +85,11 @@
       <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56] shrink-0"></span>
       <span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e] shrink-0"></span>
       <span class="w-2.5 h-2.5 rounded-full bg-[#27c93f] shrink-0"></span>
-      <span class="ml-1.5 font-black text-white/95 tracking-wider text-[10.5px] truncate">TRI PISAL</span>
+      <a href="/" class="ml-1.5 px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-gray-300 text-[10px] font-bold transition whitespace-nowrap">← ទំព័រដើម</a>
+      <span class="font-black text-white/95 tracking-wider text-[10.5px] truncate hidden sm:inline">TRI PISAL</span>
     </div>
     <div class="hidden md:block text-violet-300/75 font-semibold tracking-wide truncate px-2">
-      tri-pisal • second brain neural desk • 100 brains • XAU/USD • V21
+      tri-pisal • second brain neural desk • 100 brains • XAU/USD • V22
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <button id="btnSoundToggle" type="button" title="បើក/បិទសំឡេង" class="px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold text-slate-300 inline-flex items-center gap-1 transition">
@@ -125,7 +126,7 @@
     </div>
   </div>
 
-  <!-- Compact Smart Alert Container (Small & Clean — Only BUY / SELL / PREPARE) -->
+  <!-- Compact Smart Alert Container -->
   <div id="smartAlertStack" class="fixed top-12 right-2 sm:right-3 z-[95] w-[min(86vw,295px)] space-y-1.5 pointer-events-none"></div>
 
   <!-- Main Workspace -->
@@ -168,7 +169,7 @@
             <span id="hdrBannerTag" class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-200 shrink-0">SYNCING</span>
             <span id="hdrBannerTitle" class="text-[11.5px] font-black text-white truncate">កំពុងភ្ជាប់ទិន្នន័យមាស XAU/USD...</span>
           </div>
-          <div id="hdrBannerSub" class="text-[10px] text-slate-300/85 truncate mt-0.5">100 Neural Micro-Brains • Reversal &amp; Trend Sniper</div>
+          <div id="hdrBannerSub" class="text-[10px] text-slate-300/85 truncate mt-0.5">100 Neural Micro-Brains • Render-Safe Engine</div>
         </div>
       </div>
 
@@ -223,7 +224,7 @@
             <span id="c1Squeeze" class="hidden px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black">SQZ</span>
           </div>
         </div>
-        <div id="c1Wrap" class="relative w-full h-[270px] sm:h-[318px]">
+        <div id="c1Wrap" class="relative w-full h-[265px] sm:h-[312px]">
           <canvas id="chartCanvas1" class="chart-canvas"></canvas>
           <div id="c1StatusPill" class="pointer-events-none absolute left-2 bottom-7 px-2.5 py-1 rounded-lg bg-[#09061a]/90 border border-violet-400/35 text-[10px] font-black text-violet-200 tracking-wide">SYNCING LIVE FEED...</div>
         </div>
@@ -257,7 +258,7 @@
           </div>
           <div class="flex items-center gap-2 whitespace-nowrap shrink-0"><span>POC <b id="c2Poc" class="text-slate-200">--</b></span></div>
         </div>
-        <div id="c2Wrap" class="relative w-full h-[270px] sm:h-[318px]">
+        <div id="c2Wrap" class="relative w-full h-[265px] sm:h-[312px]">
           <canvas id="chartCanvas2" class="chart-canvas"></canvas>
           <div id="c2StatusPill" class="pointer-events-none absolute left-2 bottom-7 px-2.5 py-1 rounded-lg bg-[#09061a]/90 border border-sky-400/35 text-[10px] font-black text-sky-200 tracking-wide">HTF STRUCTURE WATCH</div>
         </div>
@@ -278,7 +279,7 @@
         </div>
       </div>
 
-      <div id="torusWrap" class="relative w-full h-[280px] sm:h-[350px] rounded-xl overflow-hidden bg-[#060410]/85 border border-violet-500/20">
+      <div id="torusWrap" class="relative w-full h-[270px] sm:h-[340px] rounded-xl overflow-hidden bg-[#060410]/85 border border-violet-500/20">
         <canvas id="torusCanvas" class="w-full h-full block"></canvas>
 
         <div class="pointer-events-none absolute top-3 left-3.5 space-y-0.5 text-[10px] tracking-wider uppercase tabular">
@@ -304,10 +305,10 @@
           <div id="torusPlanMini" class="mt-1 text-[9.5px] font-bold text-slate-300/90 tabular bg-black/55 px-2 py-0.5 rounded">Entry -- • SL -- • TP1 --</div>
         </div>
 
-        <div class="pointer-events-none absolute left-[8%] sm:left-[18%] top-[44%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">SCOUT <span id="nodeScoutVal" class="text-sky-300 ml-1">--</span></div>
-        <div class="pointer-events-none absolute right-[8%] sm:right-[18%] top-[40%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">RECALL <span id="nodeRecallVal" class="text-violet-300 ml-1">--</span></div>
-        <div class="pointer-events-none absolute left-[10%] sm:left-[20%] bottom-[14%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">EXECUTE <span id="nodeExecVal" class="text-emerald-300 ml-1">--</span></div>
-        <div class="pointer-events-none absolute right-[10%] sm:right-[20%] bottom-[14%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">RISK <span id="nodeRiskVal" class="text-amber-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute left-[6%] sm:left-[18%] top-[44%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">SCOUT <span id="nodeScoutVal" class="text-sky-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute right-[6%] sm:right-[18%] top-[40%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">RECALL <span id="nodeRecallVal" class="text-violet-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute left-[8%] sm:left-[20%] bottom-[12%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">EXECUTE <span id="nodeExecVal" class="text-emerald-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute right-[8%] sm:right-[20%] bottom-[12%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">RISK <span id="nodeRiskVal" class="text-amber-300 ml-1">--</span></div>
       </div>
 
       <div id="pillarsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px]"></div>
@@ -465,15 +466,17 @@
     };
 
     const TF_SEC = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
-    const NOTIF_KEY = 'tripisal_ai_notifs_v21';
+    const NOTIF_KEY = 'tripisal_ai_notifs_v22';
     const ALLOWED_ALERT_STAGES = new Set(['BUY', 'SELL', 'PREPARE_BUY', 'PREPARE_SELL']);
+    const IS_MOBILE = window.innerWidth < 768;
+
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     const fmtUsd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const smoothExp = (cur, target, speed, dt) => (!Number.isFinite(cur) || cur === 0) ? target : (!Number.isFinite(target) ? cur : (Math.abs(target - cur) < 1e-4 ? target : cur + (target - cur) * (1 - Math.exp(-speed * dt))));
 
-    const TORUS_PARTICLES = Array.from({ length: 100 }, (_, i) => ({
-      u: (i / 100) * Math.PI * 2,
+    const TORUS_PARTICLES = Array.from({ length: IS_MOBILE ? 64 : 100 }, (_, i) => ({
+      u: (i / (IS_MOBILE ? 64 : 100)) * Math.PI * 2,
       v: ((i * 7) % 100) / 100 * Math.PI * 2,
       su: 0.28 + (i % 5) * 0.08,
       sv: 0.55 + (i % 7) * 0.09,
@@ -484,7 +487,7 @@
       bid: 0, ask: 0, livePx: 0, spread: 0.25, tickDir: 0, lastTickFlashTs: 0,
       paxgRef: 0, paxgBasis: null, xautRef: 0, xautBasis: null, bybitRef: 0, bybitBasis: null, lastWsTickTs: 0,
       lotSize: 0.05, soundOn: true, aiOpen: true, aiMin: window.innerWidth < 1024, notifOpen: false,
-      isFetching: false, failCount: 0, selectedPillarId: '', lastAlertIdShown: '', unreadCount: 0, notifHistory: [], pxFlashTimer: null,
+      isFetching: false, pollTimer: null, failCount: 0, selectedPillarId: '', lastAlertIdShown: '', unreadCount: 0, notifHistory: [], pxFlashTimer: null,
       sig: { pillars: '', board: '', feed: '', veto: '', checklist: '', prep: '' },
       canvasBox: {
         chartCanvas1: { w: 0, h: 0, dpr: 1, ctx: null },
@@ -492,13 +495,13 @@
         torusCanvas: { w: 0, h: 0, dpr: 1, ctx: null },
       },
       anim: {
-        lastTs: performance.now(), torusRot: 0,
+        lastTs: performance.now(), lastTorusTs: 0, torusRot: 0,
         c1: { dispPx: 0, hi: 0, lo: 0, hover: { active: false, tx: 0, ty: 0, x: 0, y: 0, lastKey: '' } },
         c2: { dispPx: 0, hi: 0, lo: 0, hover: { active: false, tx: 0, ty: 0, x: 0, y: 0, lastKey: '' } },
       },
     };
 
-    /* 1. COMPACT SMART ALERTS (ONLY BUY / SELL / PREPARE) & BELL DRAWER */
+    /* 1. SMART ALERTS & NOTIFICATION DRAWER */
     function loadNotifs() { try { const p = JSON.parse(localStorage.getItem(NOTIF_KEY) || '[]'); if (Array.isArray(p)) state.notifHistory = p.slice(0, 35); } catch {} renderNotifDrawer(); }
     const saveNotifs = () => { try { localStorage.setItem(NOTIF_KEY, JSON.stringify(state.notifHistory.slice(0, 35))); } catch {} };
     function updateNotifBadge() {
@@ -549,7 +552,6 @@
       if (!al?.id || !ALLOWED_ALERT_STAGES.has(al.stage)) return;
       if (!state.notifHistory.some((x) => x.id === al.id)) { state.notifHistory.unshift(al); if (state.notifHistory.length > 35) state.notifHistory.length = 35; if (!state.notifOpen) state.unreadCount += 1; saveNotifs(); renderNotifDrawer(); }
       const stack = $('smartAlertStack'); if (!stack) return;
-      // Keep only 1 compact alert on screen so chart is never blocked
       while (stack.children.length >= 1) stack.lastElementChild.remove();
 
       const isB = al.stage === 'BUY' || al.stage === 'PREPARE_BUY', isP = al.stage === 'PREPARE_BUY' || al.stage === 'PREPARE_SELL';
@@ -596,11 +598,18 @@
       card.addEventListener('pointerup', endSw); card.addEventListener('pointercancel', endSw);
     }
 
-    /* 2. HELPERS & CANVAS OBSERVER */
+    /* 2. CANVAS OBSERVER & HELPERS */
     function initCanvasObserver(id) {
       const c = $(id); if (!c) return;
-      const box = state.canvasBox[id]; box.ctx = c.getContext('2d', { alpha: true, desynchronized: true });
-      const sync = (w, h) => { if (!w || !h) return; const dpr = Math.min(window.devicePixelRatio || 1, 2), tw = Math.round(w * dpr), th = Math.round(h * dpr); if (c.width !== tw || c.height !== th) { c.width = tw; c.height = th; } box.w = w; box.h = h; box.dpr = dpr; };
+      const box = state.canvasBox[id];
+      box.ctx = c.getContext('2d', { alpha: true });
+      const sync = (w, h) => {
+        if (!w || !h) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const tw = Math.round(w * dpr), th = Math.round(h * dpr);
+        if (c.width !== tw || c.height !== th) { c.width = tw; c.height = th; }
+        box.w = w; box.h = h; box.dpr = dpr;
+      };
       const r = c.getBoundingClientRect(); sync(r.width, r.height);
       if (window.ResizeObserver) new ResizeObserver((es) => es.forEach((e) => sync(e.contentRect.width, e.contentRect.height))).observe(c.parentElement || c);
       else window.addEventListener('resize', () => { const rr = c.getBoundingClientRect(); sync(rr.width, rr.height); });
@@ -610,7 +619,7 @@
     async function copyText(txt, label = 'បាន Copy លេខរួចរាល់!') { try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt); else { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } showToast(label, 'win'); } catch {} }
     function syncSoundIcon() { $('icoSoundSlot').innerHTML = state.soundOn ? SVG_ICONS.volOn : SVG_ICONS.volOff; $('lblSoundTxt').textContent = state.soundOn ? 'សំឡេង' : 'បិទ'; }
 
-    /* 3. 3-EXCHANGE LIVE GOLD WEBSOCKETS WITH AUTO-RECONNECT */
+    /* 3. 3-EXCHANGE LIVE GOLD WEBSOCKETS (100ms Ticks) */
     function ingestQuote(src, px) {
       if (!Number.isFinite(px) || px <= 1000) return;
       if (src === 'binance') state.paxgRef = px; else if (src === 'okx') state.xautRef = px; else state.bybitRef = px;
@@ -638,7 +647,7 @@
             } else { const pb = parseFloat(d.b || d.p || 0), pa = parseFloat(d.a || pb); if (pb > 1000) ingestQuote('binance', (pb + pa) * 0.5); }
           } catch {}
         };
-        ws.onclose = () => setTimeout(connectBinanceWs, 3000);
+        ws.onclose = () => setTimeout(connectBinanceWs, 4000);
         ws.onerror = () => { try { ws.close(); } catch {} };
       } catch {}
     }
@@ -648,7 +657,7 @@
         const ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
         ws.onopen = () => ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'tickers', instId: 'XAUT-USDT' }, { channel: 'trades', instId: 'XAUT-USDT' }] }));
         ws.onmessage = (ev) => { try { const it = JSON.parse(ev.data).data?.[0]; if (it) { const b = parseFloat(it.bidPx || it.px || it.last || 0), a = parseFloat(it.askPx || b); if (b > 1000) ingestQuote('okx', (b + a) * 0.5); } } catch {} };
-        ws.onclose = () => setTimeout(connectOkxWs, 3500);
+        ws.onclose = () => setTimeout(connectOkxWs, 4500);
         ws.onerror = () => { try { ws.close(); } catch {} };
       } catch {}
     }
@@ -658,7 +667,7 @@
         const ws = new WebSocket('wss://stream.bybit.com/v5/public/spot');
         ws.onopen = () => ws.send(JSON.stringify({ op: 'subscribe', args: ['tickers.XAUTUSDT'] }));
         ws.onmessage = (ev) => { try { const px = parseFloat(JSON.parse(ev.data).data?.lastPrice || 0); if (px > 1000) ingestQuote('bybit', px); } catch {} };
-        ws.onclose = () => setTimeout(connectBybitWs, 4500);
+        ws.onclose = () => setTimeout(connectBybitWs, 5500);
         ws.onerror = () => { try { ws.close(); } catch {} };
       } catch {}
     }
@@ -670,8 +679,12 @@
         if (!ch?.candles?.length) return;
         ch.price = px;
         const sec = TF_SEC[ch.tf] || 300, barTs = Math.floor(nowSec / sec) * sec, last = ch.candles[ch.candles.length - 1];
-        if (barTs > Number(last.time || 0)) { ch.candles.push({ time: barTs, open: px, high: px, low: px, close: px, volume: 1 }); if (ch.candles.length > 90) ch.candles.shift(); }
-        else { last.close = px; if (px > last.high) last.high = px; if (px < last.low) last.low = px; }
+        if (barTs > Number(last.time || 0)) {
+          ch.candles.push({ time: barTs, open: last.close || px, high: Math.max(last.close || px, px), low: Math.min(last.close || px, px), close: px, volume: 1 });
+          if (ch.candles.length > 90) ch.candles.shift();
+        } else {
+          last.close = px; if (px > last.high) last.high = px; if (px < last.low) last.low = px;
+        }
       });
     }
 
@@ -688,13 +701,23 @@
       patchCandles(state.bid);
     }
 
-    /* 4. RENDER-PROOF FETCH SNAPSHOT (15S TIMEOUT + COLD-START STATUS) */
-    async function fetchSnapshot() {
-      if (state.isFetching || document.hidden) return;
+    /* 4. RENDER-SAFE SEQUENTIAL POLLING (NEVER OVERLOADS SERVER) */
+    function scheduleNextPoll(delayMs) {
+      clearTimeout(state.pollTimer);
+      state.pollTimer = setTimeout(() => fetchSnapshot(false), delayMs);
+    }
+
+    async function fetchSnapshot(forceImmediate = false) {
+      if (state.isFetching) return;
+      if (document.hidden && !forceImmediate) { scheduleNextPoll(4000); return; }
+
       state.isFetching = true;
-      const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 15000);
+      const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 14000);
       try {
-        const res = await fetch(`/api/reaksmey/snapshot?tf1=${encodeURIComponent(state.tf1)}&tf2=${encodeURIComponent(state.tf2)}&bid_pct=${state.bidPct}&ask_pct=${state.askPct}`, { cache: 'no-store', signal: ctrl.signal });
+        const res = await fetch(
+          `/api/reaksmey/snapshot?tf1=${encodeURIComponent(state.tf1)}&tf2=${encodeURIComponent(state.tf2)}&bid_pct=${state.bidPct}&ask_pct=${state.askPct}`,
+          { cache: 'no-store', signal: ctrl.signal }
+        );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!data?.ok) throw new Error('Empty payload');
@@ -708,22 +731,25 @@
           if (state.xautRef > 1000) state.xautBasis = state.xautBasis === null ? (sBid - state.xautRef) : (state.xautBasis * 0.72 + (sBid - state.xautRef) * 0.28);
           if (state.bybitRef > 1000) state.bybitBasis = state.bybitBasis === null ? (sBid - state.bybitRef) : (state.bybitBasis * 0.72 + (sBid - state.bybitRef) * 0.28);
         }
-        const wsFresh = !state.weekendClosed && (Date.now() - state.lastWsTickTs < 2000);
+        const wsFresh = !state.weekendClosed && (Date.now() - state.lastWsTickTs < 2200);
         const finalBid = (wsFresh && state.livePx > 1000 && Math.abs(state.livePx - sBid) <= 8.0) ? state.livePx : sBid;
         state.snap = data;
         if (finalBid > 1000) applyLiveTickPrice(finalBid);
         renderAll(data);
+
         const al = data.consensus?.alert;
         if (al?.id && ALLOWED_ALERT_STAGES.has(al.stage) && al.id !== state.lastAlertIdShown) {
           state.lastAlertIdShown = al.id;
           spawnSmartAlert(al);
         }
+        scheduleNextPoll(3500); // Clean 3.5s Server Poll + 100ms WS Ticks = Ultra-Smooth on Render!
       } catch {
         state.failCount += 1;
         if (!state.snap) {
-          $('hdrFeedStatus').textContent = 'WAKING SERVER...';
-          $('c1StatusPill').textContent = `WAKING SERVER (${state.failCount})...`;
+          $('hdrFeedStatus').textContent = 'WAKING RENDER...';
+          $('c1StatusPill').textContent = `កំពុងដាស់ Server (${state.failCount})...`;
         }
+        scheduleNextPoll(Math.min(8000, 2500 + state.failCount * 1000));
       } finally {
         clearTimeout(tid);
         state.isFetching = false;
@@ -858,8 +884,10 @@
       if (state.sig.checklist !== cSig) { state.sig.checklist = cSig; $('decChecklist').innerHTML = list.map((it) => `<div class="rounded-lg px-2 py-1.5 border flex items-center justify-between gap-1.5 ${it.ok ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}"><span class="font-bold truncate">${esc(it.label)}</span><span class="shrink-0 ${it.ok ? 'text-emerald-400' : 'text-slate-500'}">${it.ok ? SVG_ICONS.check : SVG_ICONS.x}</span></div>`).join(''); }
     }
 
-    /* 6. 60-120FPS 3D WIREFRAME TORUS + CANDLESTICKS */
+    /* 6. SILKY CANVAS LOOP (Mobile Battery-Smart Torus + Crisp MT5 Candlesticks) */
     function drawSecondBrainTorus(dt, now) {
+      if (IS_MOBILE && (now - state.anim.lastTorusTs) < 33) return; // Cap 30fps on mobile for zero lag
+      state.anim.lastTorusTs = now;
       const box = state.canvasBox.torusCanvas; if (!box.ctx || !box.w || !box.h) return;
       const ctx = box.ctx; ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
       const W = box.w, H = box.h, cx = W / 2, cy = H / 2; ctx.clearRect(0, 0, W, H);
@@ -879,7 +907,7 @@
       };
 
       ctx.lineWidth = 0.75;
-      const U_S = 32, V_S = 14;
+      const U_S = IS_MOBILE ? 24 : 32, V_S = IS_MOBILE ? 12 : 14;
       for (let iu = 0; iu < U_S; iu++) {
         const u = (iu / U_S) * Math.PI * 2; ctx.beginPath(); let avgZ = 0;
         for (let iv = 0; iv <= V_S; iv++) { const p = proj(u, (iv / V_S) * Math.PI * 2); avgZ += p.z; if (iv === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
@@ -891,10 +919,11 @@
         ctx.strokeStyle = `rgba(${wireRgb}, 0.16)`; ctx.stroke();
       }
 
-      const pass100 = Number(cons.matrix100?.pass_count ?? 50);
+      const passRatio = Number(cons.matrix100?.pass_count ?? 50) / 100;
+      const activeCnt = Math.round(passRatio * TORUS_PARTICLES.length);
       for (let i = 0; i < TORUS_PARTICLES.length; i++) {
         const pt = TORUS_PARTICLES[i]; pt.u += dt * pt.su; pt.v += dt * pt.sv;
-        const p = proj(pt.u, pt.v), act = i < pass100;
+        const p = proj(pt.u, pt.v), act = i < activeCnt;
         ctx.beginPath(); ctx.arc(p.x, p.y, (act ? 2.1 : 1.2) * p.sc, 0, Math.PI * 2);
         ctx.fillStyle = act ? `rgba(${glowRgb}, ${Math.min(0.95, 0.45 + p.sc * 0.5)})` : 'rgba(255,255,255,0.22)'; ctx.fill();
       }
@@ -923,26 +952,30 @@
     function drawCandles(id, ch, aiPlan, verdict, stage, key, dt, pulse, now) {
       const box = state.canvasBox[id]; if (!box.ctx || !box.w || !box.h || !ch?.candles?.length) return;
       const ctx = box.ctx; ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
-      const W = box.w, H = box.h, padL = 6, padR = 62, padT = 10, padB = 20, plotW = W - padL - padR, plotH = H - padT - padB;
+      const W = box.w, H = box.h, padL = 6, padR = 62, padT = 12, padB = 20, plotW = W - padL - padR, plotH = H - padT - padB;
       ctx.clearRect(0, 0, W, H);
-      const candles = ch.candles.slice(-(W < 420 ? 36 : 54)), a = state.anim[key];
+      const candles = ch.candles.slice(-(W < 420 ? 38 : 56)), a = state.anim[key];
       const tPx = Number(state.livePx || ch.price || candles[candles.length - 1].close);
-      a.dispPx = smoothExp(a.dispPx, tPx, 38, dt);
+      a.dispPx = smoothExp(a.dispPx, tPx, 36, dt);
 
       let tHi = -Infinity, tLo = Infinity;
-      for (let i = 0; i < candles.length; i++) { const c = candles[i]; tHi = Math.max(tHi, Number(c.high)); tLo = Math.min(tLo, Number(c.low)); }
+      for (let i = 0; i < candles.length; i++) {
+        const c = candles[i];
+        tHi = Math.max(tHi, Number(c.high), Number(c.open), Number(c.close));
+        tLo = Math.min(tLo, Number(c.low), Number(c.open), Number(c.close));
+      }
       tHi = Math.max(tHi, a.dispPx); tLo = Math.min(tLo, a.dispPx);
-      const pr = Math.max(1.1, (tHi - tLo) * 0.13); tHi += pr; tLo -= pr;
+      const pr = Math.max(1.2, (tHi - tLo) * 0.14); tHi += pr; tLo -= pr;
       a.hi = smoothExp(a.hi, tHi, 14, dt); a.lo = smoothExp(a.lo, tLo, 14, dt);
 
       const yAt = (v) => padT + (1 - (v - a.lo) / Math.max(0.5, a.hi - a.lo)) * plotH;
-      const step = plotW / (candles.length + 1.8), cw = Math.max(3.2, Math.min(10, step * 0.66)), xAt = (i) => padL + (i + 0.7) * step;
+      const step = plotW / (candles.length + 1.8), cw = Math.max(3.6, Math.min(10, step * 0.68)), xAt = (i) => padL + (i + 0.7) * step;
 
       ctx.strokeStyle = 'rgba(139, 92, 246, 0.08)'; ctx.lineWidth = 1;
       for (let g = 0; g <= 4; g++) {
         const gy = padT + (g / 4) * plotH, gv = a.hi - (g / 4) * (a.hi - a.lo);
         ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.65)'; ctx.font = '600 9.5px ui-sans-serif, system-ui'; ctx.textAlign = 'left'; ctx.fillText(gv.toFixed(2), W - padR + 5, gy + 3);
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.68)'; ctx.font = '600 9.5px ui-sans-serif, system-ui'; ctx.textAlign = 'left'; ctx.fillText(gv.toFixed(2), W - padR + 5, gy + 3);
       }
 
       const smc = ch.smc || {};
@@ -964,10 +997,12 @@
       let lastX = padL;
       for (let i = 0; i < candles.length; i++) {
         const c = candles[i], isLast = i === candles.length - 1, x = xAt(i); if (isLast) lastX = x;
-        const o = Number(c.open), cl = isLast ? a.dispPx : Number(c.close), h = isLast ? Math.max(Number(c.high), cl) : Number(c.high), l = isLast ? Math.min(Number(c.low), cl) : Number(c.low);
+        const o = Number(c.open), cl = isLast ? a.dispPx : Number(c.close);
+        const h = Math.max(Number(c.high), o, cl), l = Math.min(Number(c.low), o, cl);
         const col = cl >= o ? '#10d49e' : '#f43f5e';
         ctx.strokeStyle = col; ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(x, yAt(h)); ctx.lineTo(x, yAt(l)); ctx.stroke();
-        const yO = yAt(o), yC = yAt(cl); ctx.fillStyle = col; roundRect(ctx, x - cw / 2, Math.min(yO, yC), cw, Math.max(1.8, Math.abs(yC - yO)), 1.5); ctx.fill();
+        const yO = yAt(o), yC = yAt(cl), bh = Math.max(2.2, Math.abs(yC - yO));
+        ctx.fillStyle = col; roundRect(ctx, x - cw / 2, Math.min(yO, yC), cw, bh, 1.5); ctx.fill();
       }
 
       const yPx = Math.max(padT + 8, Math.min(H - padB - 8, yAt(a.dispPx))), liveUp = a.dispPx >= Number(candles[candles.length - 1].open), flash = (now - state.lastTickFlashTs) < 220;
@@ -1067,7 +1102,7 @@
       if (m.vix) rows.push(`<div class="rounded-lg bg-black/35 border border-white/10 px-2.5 py-1.5 flex items-center justify-between"><span class="text-slate-400 font-bold">VIX</span><b class="text-violet-300 tabular">${m.vix}</b></div>`);
       $('boardGrid').innerHTML = rows.join('');
     }
-    window.pickTf = (tf) => { state.tf1 = tf; syncTfBtns(); fetchSnapshot(); };
+    window.pickTf = (tf) => { state.tf1 = tf; syncTfBtns(); fetchSnapshot(true); };
     function renderFeed(logs) { const sig = JSON.stringify(logs || []); if (state.sig.feed === sig) return; state.sig.feed = sig; $('feedList').innerHTML = (logs || []).map((l) => `<div class="rounded-lg bg-black/30 border border-white/5 px-2.5 py-1.5"><div class="flex items-center justify-between text-[9.5px]"><b class="${l.tone === 'win' ? 'text-emerald-300' : l.tone === 'veto' || l.tone === 'loss' ? 'text-rose-300' : l.tone === 'prep' ? 'text-amber-300' : 'text-violet-200'}">${esc(l.agent)}</b><span class="text-slate-500 tabular">${esc(l.time)}</span></div><div class="text-slate-300 leading-snug mt-0.5">${esc(l.text)}</div></div>`).join(''); }
     function renderVetoes(counts) { const sig = JSON.stringify(counts || {}); if (state.sig.veto === sig) return; state.sig.veto = sig; const es = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...es.map((e) => e[1])); $('vetoList').innerHTML = es.map(([n, c]) => `<div class="space-y-0.5"><div class="flex items-center justify-between text-[10.5px] tabular"><span class="font-bold text-slate-200">${esc(n)}</span><span class="font-black ${c > 0 ? 'text-rose-400' : 'text-slate-500'}">${c}</span></div><div class="w-full h-1 rounded-full bg-white/5 overflow-hidden"><div class="h-full bg-gradient-to-r from-violet-500 to-rose-500" style="width:${Math.round((c / mx) * 100)}%"></div></div></div>`).join(''); }
 
@@ -1089,8 +1124,8 @@
     function updateTimers() { const f = (tf) => { const s = TF_SEC[tf] || 300, r = s - (Math.floor(Date.now() / 1000) % s), h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), sc = r % 60; return h > 0 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}`; }; $('c1Timer').textContent = f(state.tf1); $('c2Timer').textContent = f(state.tf2); }
     function syncTfBtns() { document.querySelectorAll('.c1-tf').forEach((b) => { b.className = b.dataset.c1Tf === state.tf1 ? 'c1-tf px-1.5 py-0.5 rounded font-bold bg-violet-600 text-white' : 'c1-tf px-1.5 py-0.5 rounded font-bold text-slate-400 hover:text-white'; }); document.querySelectorAll('.c2-tf').forEach((b) => { b.className = b.dataset.c2Tf === state.tf2 ? 'c2-tf px-1.5 py-0.5 rounded font-bold bg-violet-600 text-white' : 'c2-tf px-1.5 py-0.5 rounded font-bold text-slate-400 hover:text-white'; }); }
 
-    document.querySelectorAll('.c1-tf').forEach((b) => b.addEventListener('click', () => { state.tf1 = b.dataset.c1Tf; syncTfBtns(); fetchSnapshot(); }));
-    document.querySelectorAll('.c2-tf').forEach((b) => b.addEventListener('click', () => { state.tf2 = b.dataset.c2Tf; syncTfBtns(); fetchSnapshot(); }));
+    document.querySelectorAll('.c1-tf').forEach((b) => b.addEventListener('click', () => { state.tf1 = b.dataset.c1Tf; syncTfBtns(); fetchSnapshot(true); }));
+    document.querySelectorAll('.c2-tf').forEach((b) => b.addEventListener('click', () => { state.tf2 = b.dataset.c2Tf; syncTfBtns(); fetchSnapshot(true); }));
     $('sbLotInput').addEventListener('input', () => { state.lotSize = Math.max(0.01, Math.min(5.0, parseFloat($('sbLotInput').value) || 0.05)); if (state.snap?.consensus) renderAiBox(state.snap.consensus); });
     $('btnSoundToggle').addEventListener('click', () => { state.soundOn = !state.soundOn; syncSoundIcon(); });
     $('btnNotifBell').addEventListener('click', () => setNotifOpen(!state.notifOpen));
@@ -1106,17 +1141,16 @@
     $('btnCopyPlanMain').addEventListener('click', copyFullPlan);
     document.querySelectorAll('[data-copy-field]').forEach((b) => b.addEventListener('click', () => { const p = state.snap?.consensus?.plan || {}, k = b.dataset.copyField, v = k === 'tp1' ? (p.tp || p.tp1) : k === 'tp3' ? (p.tp3 || (p.tp2 && p.entry ? p.entry + (p.tp2 - p.entry) * 1.45 : 0)) : p[k]; if (v) copyText(Number(v).toFixed(2), `Copy ${k.toUpperCase()}: $${Number(v).toFixed(2)}`); }));
     window.addEventListener('resize', () => { clearTimeout(window._rsz); window._rsz = setTimeout(clampAiBox, 80); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.anim.lastTs = performance.now(); fetchSnapshot(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.anim.lastTs = performance.now(); fetchSnapshot(true); } });
 
     // Boot
     syncSoundIcon(); loadNotifs(); setAiOpen(state.aiOpen); setAiMin(state.aiMin); initAiDrag();
     initCanvasObserver('chartCanvas1'); initCanvasObserver('chartCanvas2'); initCanvasObserver('torusCanvas');
     bindHover('chartCanvas1', 'c1'); bindHover('chartCanvas2', 'c2');
     connectBinanceWs(); connectOkxWs(); connectBybitWs();
-    updateTimers(); fetchSnapshot();
+    updateTimers(); fetchSnapshot(true);
     requestAnimationFrame(render60FpsLoop);
     setInterval(updateTimers, 1000);
-    setInterval(fetchSnapshot, 1200);
   </script>
 </body>
 </html>

@@ -6,6 +6,7 @@ import threading
 import time
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -19,14 +20,24 @@ router = APIRouter()
 BASE_DIR = Path(__file__).resolve().parent.parent
 KH_TZ = timezone(timedelta(hours=7))
 VALID_TFS = {"1m", "5m", "15m", "30m", "1h", "4h", "1d"}
-KRAKEN_IV = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440}
+TF_SEC_MAP = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400}
+
+BINANCE_IV = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1h", "4h": "4h", "1d": "1d"}
 OKX_BAR = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H", "4h": "4H", "1d": "1D"}
+BYBIT_IV = {"1m": "1", "5m": "5", "15m": "15", "30m": "30", "1h": "60", "4h": "240", "1d": "D"}
+KRAKEN_IV = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440}
 
 _mem_lock = threading.Lock()
 _cached_market_endpoint = None
+
+# Strict Render-Safe Pools (Never leaks threads on 0.1 CPU / 512MB RAM)
+_fast_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="gold-fast")
+_internal_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gold-v8")
+
 _tf_cache: dict[str, tuple[float, dict]] = {}
-_tf_fetch_locks: dict[str, asyncio.Lock] = {}
-_bg_refreshing: set[str] = set()
+_in_flight_fast: set[str] = set()
+_in_flight_internal: set[str] = set()
+_internal_fail_until: float = 0.0
 
 _telemetry: dict[str, Any] = {
     "veto_counts": {
@@ -50,7 +61,7 @@ _telemetry: dict[str, Any] = {
             "time": datetime.now(KH_TZ).strftime("%H:%M:%S"),
             "agent": "TRI PISAL",
             "tone": "info",
-            "text": "V21 Render-Proof 100-Brain Engine online",
+            "text": "V22 Render-Safe 100-Brain Engine online",
         }
     ],
 }
@@ -101,12 +112,12 @@ def _ema_series(vals: list[float], period: int) -> list[float]:
     return out
 
 
-def _http_get_json(url: str, timeout: float = 4.5) -> dict | None:
+def _http_get_json(url: str, timeout: float = 3.2) -> Any:
     try:
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "Mozilla/5.0 (compatible; TriPisalDesk/21.0)",
+                "User-Agent": "Mozilla/5.0 (compatible; TriPisalDesk/22.0)",
                 "Accept": "application/json",
             },
         )
@@ -116,15 +127,63 @@ def _http_get_json(url: str, timeout: float = 4.5) -> dict | None:
         return None
 
 
-def _build_payload_from_candles(candles: list[dict], tf: str, source_name: str) -> dict | None:
-    """Computes full EMA20/50, RSI, ATR, VWAP, POC from raw OHLCV candles when upstream is slow/blocked."""
+def _sanitize_candles(raw_candles: list[dict], tf: str) -> list[dict]:
+    """លាងសម្អាតទៀន៖ តម្រៀបតាមពេល, លុបស្ទួន, កែ High/Low និងភ្ជាប់ចន្លោះដាច់ឱ្យស្អាតដូច MT5"""
+    by_ts: dict[int, dict] = {}
+    for c in raw_candles or []:
+        t = int(_sf(c.get("time"), 0))
+        o = _sf(c.get("open"), 0.0)
+        h = _sf(c.get("high"), 0.0)
+        l = _sf(c.get("low"), 0.0)
+        cl = _sf(c.get("close"), 0.0)
+        v = max(0.01, _sf(c.get("volume"), 1.0))
+        if t <= 0 or cl <= 1000 or o <= 1000:
+            continue
+        hi = max(o, h, l, cl)
+        lo = min(o, h if h > 0 else cl, l if l > 0 else cl, cl)
+        by_ts[t] = {
+            "time": t,
+            "open": round(o, 2),
+            "high": round(hi, 2),
+            "low": round(lo, 2),
+            "close": round(cl, 2),
+            "volume": round(v, 3),
+        }
+
+    ordered = [by_ts[k] for k in sorted(by_ts.keys())][-100:]
+    if len(ordered) < 2:
+        return ordered
+
+    # ភ្ជាប់តម្លៃ Open ទៅ Close ទៀនមុន បើជាទៀនស្ទើរតែសំប៉ែតឬលោតចន្លោះតូចៗ
+    for i in range(1, len(ordered)):
+        prev_c = ordered[i - 1]["close"]
+        cur = ordered[i]
+        gap = abs(cur["open"] - prev_c)
+        if 0.0 < gap <= 12.0 and abs(cur["high"] - cur["low"]) < 0.05:
+            cur["open"] = prev_c
+            cur["high"] = round(max(cur["open"], cur["high"], cur["close"]), 2)
+            cur["low"] = round(min(cur["open"], cur["low"], cur["close"]), 2)
+    return ordered
+
+
+def _is_candle_quality_good(candles: list[dict]) -> bool:
+    """ពិនិត្យថាទៀនមានគុណភាពល្អ (មិនមែនសុទ្ធតែសញ្ញា '-' សំប៉ែតដូច Kraken)"""
+    if not candles or len(candles) < 20:
+        return False
+    tail = candles[-25:]
+    flat_cnt = sum(1 for c in tail if abs(_sf(c.get("high")) - _sf(c.get("low"))) < 0.06)
+    return (flat_cnt / len(tail)) <= 0.35
+
+
+def _build_payload_from_candles(raw_candles: list[dict], tf: str, source_name: str) -> dict | None:
+    """គណនា EMA20/50, RSI, ATR, VWAP, POC, OB Zones ពេញលេញពីទៀន OHLCV ផ្ទាល់"""
+    candles = _sanitize_candles(raw_candles, tf)
     if len(candles) < 25:
         return None
-    candles = candles[-100:]
+
     closes = [c["close"] for c in candles]
     highs = [c["high"] for c in candles]
     lows = [c["low"] for c in candles]
-    vols = [max(0.01, c["volume"]) for c in candles]
 
     e20 = _ema_series(closes, 20)
     e50 = _ema_series(closes, 50)
@@ -142,34 +201,71 @@ def _build_payload_from_candles(candles: list[dict], tf: str, source_name: str) 
     rsi = 100.0 - (100.0 / (1.0 + (ag / max(1e-6, al))))
 
     # ATR (14)
-    trs = []
-    for i in range(1, len(candles)):
-        tr = max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1]))
-        trs.append(tr)
-    atr = sum(trs[-14:]) / max(1, len(trs[-14:]))
+    trs = [
+        max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1]))
+        for i in range(1, len(candles))
+    ]
+    atr = max(0.8, sum(trs[-14:]) / max(1, len(trs[-14:])))
 
-    # VWAP (last 36 bars)
+    # VWAP & Volume Profile POC (last 40 bars)
     pv_sum, v_sum = 0.0, 0.0
-    for c in candles[-36:]:
+    buckets: dict[int, float] = {}
+    for c in candles[-40:]:
         tp = (c["high"] + c["low"] + c["close"]) / 3.0
         v = max(0.01, c["volume"])
         pv_sum += tp * v
         v_sum += v
+        bkey = int(round(tp * 2.0))
+        buckets[bkey] = buckets.get(bkey, 0.0) + v
     vwap = pv_sum / max(0.01, v_sum)
+    poc = (max(buckets.items(), key=lambda x: x[1])[0] / 2.0) if buckets else vwap
+
+    # CVD proxy from candle body pressure
+    buy_v, tot_v = 0.0, 0.0
+    for c in candles[-10:]:
+        rng = max(0.05, c["high"] - c["low"])
+        wt = max(0.01, c["volume"])
+        buy_v += max(0.0, min(1.0, (c["close"] - c["low"]) / rng)) * wt
+        tot_v += wt
+    cvd_pct = int(round((buy_v / max(0.01, tot_v)) * 100.0))
+
+    # Detect Clean Bullish & Bearish Order Blocks
+    demand_blocks, supply_blocks = [], []
+    for i in range(len(candles) - 3, max(2, len(candles) - 32), -1):
+        c_ob = candles[i]
+        c_next = candles[i + 1]
+        if not demand_blocks and c_ob["close"] < c_ob["open"] and (c_next["close"] - c_next["open"]) >= atr * 0.65:
+            if c_ob["low"] < closes[-1]:
+                demand_blocks.append({"label": "OB", "top": c_ob["open"], "bottom": c_ob["low"]})
+        if not supply_blocks and c_ob["close"] > c_ob["open"] and (c_next["open"] - c_next["close"]) >= atr * 0.65:
+            if c_ob["high"] > closes[-1]:
+                supply_blocks.append({"label": "OB", "top": c_ob["high"], "bottom": c_ob["open"]})
+        if demand_blocks and supply_blocks:
+            break
 
     price = closes[-1]
     prev_c = closes[-2]
     chg = price - prev_c
     chg_pct = (chg / max(1.0, prev_c)) * 100.0
-    spread = round(max(0.20, min(0.65, atr * 0.14)), 2)
+    spread = round(max(0.20, min(0.55, atr * 0.12)), 2)
 
-    # Simple SMC bias
-    smc_bias = "BULLISH" if price > e20[-1] > e50[-1] else ("BEARISH" if price < e20[-1] < e50[-1] else "NEUTRAL")
+    smc_bias = "BULLISH" if price > e20[-1] >= e50[-1] else ("BEARISH" if price < e20[-1] <= e50[-1] else "NEUTRAL")
     side = "BUY" if smc_bias == "BULLISH" else ("SELL" if smc_bias == "BEARISH" else "NONE")
+
+    # Session label by UTC hour
+    hr = datetime.now(timezone.utc).hour
+    if 12 <= hr < 16:
+        sess_name = "London + NY Overlap"
+    elif 7 <= hr < 12:
+        sess_name = "London Session"
+    elif 16 <= hr < 21:
+        sess_name = "New York Session"
+    else:
+        sess_name = "Asian Session"
 
     return {
         "source": source_name,
-        "session": {"name": "Live Global Gold"},
+        "session": {"name": sess_name},
         "price": round(price, 2),
         "bid": round(price, 2),
         "ask": round(price + spread, 2),
@@ -177,68 +273,134 @@ def _build_payload_from_candles(candles: list[dict], tf: str, source_name: str) 
         "change": round(chg, 2),
         "change_pct": round(chg_pct, 2),
         "rsi": round(rsi, 1),
-        "atr": round(max(0.8, atr), 2),
+        "atr": round(atr, 2),
         "ema20": round(e20[-1], 2),
         "ema50": round(e50[-1], 2),
         "ema20_line": ema20_line,
         "ema50_line": ema50_line,
         "candles": candles,
-        "quant": {"vwap": round(vwap, 2), "poc": round(vwap, 2), "cvd_pct": 50, "squeeze_state": "NONE"},
-        "smc": {"bias": smc_bias, "demand_blocks": [], "supply_blocks": []},
+        "inst_levels": {
+            "pdh": round(max(highs[-48:]), 2),
+            "pdl": round(min(lows[-48:]), 2),
+            "asian_high": 0.0,
+            "asian_low": 0.0,
+        },
+        "quant": {"vwap": round(vwap, 2), "poc": round(poc, 2), "cvd_pct": cvd_pct, "squeeze_state": "NONE"},
+        "smc": {"bias": smc_bias, "demand_blocks": demand_blocks, "supply_blocks": supply_blocks},
         "mtf": {"aligned": side if side != "NONE" else "MIXED", "timeframes": []},
         "smt": {"signal": "NONE"},
         "brain": {
             "can_trade": False,
             "side": side,
             "grade": "B+" if side != "NONE" else "WATCH",
-            "confidence_score": 60 if side != "NONE" else 40,
-            "score_breakdown": {"candidate_side": side, "buy_pts": 55 if side == "BUY" else 20, "sell_pts": 55 if side == "SELL" else 20},
+            "confidence_score": 60 if side != "NONE" else 42,
+            "score_breakdown": {
+                "candidate_side": side,
+                "buy_pts": 58 if side == "BUY" else 22,
+                "sell_pts": 58 if side == "SELL" else 22,
+            },
         },
     }
 
 
-def _fetch_public_gold_fallback_sync(tf: str) -> dict | None:
-    """Render-Proof Fallback: Kraken (US-friendly, never geo-blocked) -> OKX XAUT-USDT."""
-    # 1) Kraken PAXG/USD (works 100% on Render US/EU/SG)
+def _fetch_fast_public_gold_sync(tf: str) -> dict | None:
+    """
+    ប្រភពទៀនមាសគុណភាពខ្ពស់ & មិនជាប់ Geo-Block លើ Render US/EU/SG៖
+    1) Binance Vision CDN (PAXGUSDT) — ទៀនពេញរលូនលឿនបំផុត
+    2) OKX (XAUT-USDT) — Liquidity ខ្ពស់ខ្លាំង
+    3) Bybit (XAUTUSDT) — Backup ទី ៣
+    4) Kraken (PAXGUSD) — Emergency ចុងក្រោយបង្អស់
+    """
+    # 1) Binance Vision Official Public Market Data CDN (Never Geo-Blocked on Render)
+    b_iv = BINANCE_IV.get(tf, "5m")
+    b_data = _http_get_json(
+        f"https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval={b_iv}&limit=100",
+        timeout=3.2,
+    )
+    if isinstance(b_data, list) and len(b_data) >= 25:
+        candles = [
+            {
+                "time": int(_sf(row[0]) / 1000),
+                "open": _sf(row[1]),
+                "high": _sf(row[2]),
+                "low": _sf(row[3]),
+                "close": _sf(row[4]),
+                "volume": _sf(row[5], 1.0),
+            }
+            for row in b_data[-100:]
+        ]
+        built = _build_payload_from_candles(candles, tf, "Binance Gold Spot (Live)")
+        if built and _is_candle_quality_good(built["candles"]):
+            return built
+
+    # 2) OKX XAUT-USDT
+    bar = OKX_BAR.get(tf, "5m")
+    o_data = _http_get_json(
+        f"https://www.okx.com/api/v5/market/candles?instId=XAUT-USDT&bar={bar}&limit=100",
+        timeout=3.2,
+    )
+    if isinstance(o_data, dict) and isinstance(o_data.get("data"), list) and len(o_data["data"]) >= 25:
+        rows = list(reversed(o_data["data"]))
+        candles = [
+            {
+                "time": int(_sf(row[0]) / 1000),
+                "open": _sf(row[1]),
+                "high": _sf(row[2]),
+                "low": _sf(row[3]),
+                "close": _sf(row[4]),
+                "volume": _sf(row[5], 1.0),
+            }
+            for row in rows[-100:]
+        ]
+        built = _build_payload_from_candles(candles, tf, "OKX Gold XAUT (Live)")
+        if built and _is_candle_quality_good(built["candles"]):
+            return built
+
+    # 3) Bybit XAUTUSDT
+    by_iv = BYBIT_IV.get(tf, "5")
+    by_data = _http_get_json(
+        f"https://api.bybit.com/v5/market/kline?category=spot&symbol=XAUTUSDT&interval={by_iv}&limit=100",
+        timeout=3.2,
+    )
+    if isinstance(by_data, dict):
+        blist = ((by_data.get("result") or {}).get("list")) or []
+        if len(blist) >= 25:
+            rows = list(reversed(blist))
+            candles = [
+                {
+                    "time": int(_sf(row[0]) / 1000),
+                    "open": _sf(row[1]),
+                    "high": _sf(row[2]),
+                    "low": _sf(row[3]),
+                    "close": _sf(row[4]),
+                    "volume": _sf(row[5], 1.0),
+                }
+                for row in rows[-100:]
+            ]
+            built = _build_payload_from_candles(candles, tf, "Bybit Gold XAUT (Live)")
+            if built and _is_candle_quality_good(built["candles"]):
+                return built
+
+    # 4) Kraken PAXG/USD (Last resort only)
     k_iv = KRAKEN_IV.get(tf, 5)
-    k_data = _http_get_json(f"https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval={k_iv}", timeout=4.5)
-    if k_data and isinstance(k_data.get("result"), dict):
+    k_data = _http_get_json(f"https://api.kraken.com/0/public/OHLC?pair=PAXGUSD&interval={k_iv}", timeout=3.5)
+    if isinstance(k_data, dict) and isinstance(k_data.get("result"), dict):
         for val in k_data["result"].values():
             if isinstance(val, list) and len(val) >= 25:
                 candles = [
                     {
                         "time": int(_sf(row[0])),
-                        "open": round(_sf(row[1]), 2),
-                        "high": round(_sf(row[2]), 2),
-                        "low": round(_sf(row[3]), 2),
-                        "close": round(_sf(row[4]), 2),
-                        "volume": round(_sf(row[6], 1.0), 3),
+                        "open": _sf(row[1]),
+                        "high": _sf(row[2]),
+                        "low": _sf(row[3]),
+                        "close": _sf(row[4]),
+                        "volume": _sf(row[6], 1.0),
                     }
                     for row in val[-100:]
                 ]
-                built = _build_payload_from_candles(candles, tf, "Kraken PAXG/USD (Fallback)")
+                built = _build_payload_from_candles(candles, tf, "Kraken PAXG (Backup)")
                 if built:
                     return built
-
-    # 2) OKX XAUT-USDT Backup
-    bar = OKX_BAR.get(tf, "5m")
-    o_data = _http_get_json(f"https://www.okx.com/api/v5/market/candles?instId=XAUT-USDT&bar={bar}&limit=100", timeout=4.5)
-    if o_data and isinstance(o_data.get("data"), list) and len(o_data["data"]) >= 25:
-        rows = list(reversed(o_data["data"]))
-        candles = [
-            {
-                "time": int(_sf(row[0]) / 1000),
-                "open": round(_sf(row[1]), 2),
-                "high": round(_sf(row[2]), 2),
-                "low": round(_sf(row[3]), 2),
-                "close": round(_sf(row[4]), 2),
-                "volume": round(_sf(row[5], 1.0), 3),
-            }
-            for row in rows[-100:]
-        ]
-        built = _build_payload_from_candles(candles, tf, "OKX XAUT/USDT (Fallback)")
-        if built:
-            return built
 
     return None
 
@@ -262,74 +424,170 @@ def _find_market_endpoint(fastapi_app):
     return _cached_market_endpoint
 
 
-async def _run_market_fetch_once(request: Request, tf: str, timeout_sec: float = 9.5) -> dict | None:
-    """Tries internal V8/SMC market endpoint first; falls back instantly to Kraken/OKX if slow or failing on Render."""
-    endpoint = _find_market_endpoint(request.app)
-    if endpoint is not None:
-        sig = inspect.signature(endpoint)
-        kwargs: dict[str, Any] = {}
-        for name, param in sig.parameters.items():
-            if name in ("interval", "tf", "timeframe"):
-                kwargs[name] = tf
-            elif name == "request":
-                kwargs[name] = request
-            elif param.default is not inspect.Parameter.empty:
-                dv = param.default
-                kwargs[name] = dv.default if isinstance(dv, Param) else dv
+def _merge_clean_candles_into_internal(internal_data: dict, fast_data: dict | None, tf: str) -> dict:
+    """បើទៀនពីប្រភពដើមស្អាតប្រើដើម តែបើទៀនដើមដាច់ៗ/សំប៉ែត យកទៀនស្អាតពី Binance/OKX មកជំនួស"""
+    clean_int = _sanitize_candles(internal_data.get("candles") or [], tf)
+    if _is_candle_quality_good(clean_int):
+        internal_data["candles"] = clean_int
+        return internal_data
+    if fast_data and _is_candle_quality_good(fast_data.get("candles") or []):
+        # Calibrate fast candles to internal real spot price so chart matches MT5 price
+        int_px = _sf(internal_data.get("bid") or internal_data.get("price"), 0.0)
+        fast_px = _sf(fast_data.get("price"), 0.0)
+        offset = (int_px - fast_px) if (int_px > 1000 and fast_px > 1000 and abs(int_px - fast_px) <= 35.0) else 0.0
+        fixed_candles = [
+            {
+                "time": c["time"],
+                "open": round(c["open"] + offset, 2),
+                "high": round(c["high"] + offset, 2),
+                "low": round(c["low"] + offset, 2),
+                "close": round(c["close"] + offset, 2),
+                "volume": c["volume"],
+            }
+            for c in fast_data["candles"]
+        ]
+        internal_data["candles"] = fixed_candles
+        internal_data["ema20_line"] = [
+            {"time": x["time"], "value": round(x["value"] + offset, 2)} for x in fast_data.get("ema20_line") or []
+        ]
+        internal_data["ema50_line"] = [
+            {"time": x["time"], "value": round(x["value"] + offset, 2)} for x in fast_data.get("ema50_line") or []
+        ]
+    return internal_data
+
+
+def _trigger_fast_bg_refresh(tf: str) -> None:
+    """Single-Flight Fast Refresh: មិនបង្កើត Thread ជាន់គ្នាឡើយ"""
+    with _mem_lock:
+        if tf in _in_flight_fast:
+            return
+        _in_flight_fast.add(tf)
+
+    def _job():
         try:
-            coro = endpoint(**kwargs) if inspect.iscoroutinefunction(endpoint) else asyncio.to_thread(endpoint, **kwargs)
-            res = await asyncio.wait_for(coro, timeout=timeout_sec)
-            parsed = json.loads(res.body.decode("utf-8")) if hasattr(res, "body") else (res if isinstance(res, dict) else None)
-            if isinstance(parsed, dict) and parsed.get("candles") and _sf(parsed.get("bid") or parsed.get("price")) > 1000:
-                return parsed
-        except Exception:
-            pass
+            res = _fetch_fast_public_gold_sync(tf)
+            if res:
+                with _mem_lock:
+                    existing = _tf_cache.get(tf)
+                    # បើមាន V8 brain ក្នុង Cache រួចហើយ រក្សា brain/mtf/macro ទុក ហើយអាប់ដេតតែទៀន+តម្លៃថ្មី
+                    if existing and existing[1].get("brain") and existing[1].get("source") != res.get("source"):
+                        merged = dict(existing[1])
+                        merged["candles"] = res["candles"]
+                        merged["ema20_line"] = res["ema20_line"]
+                        merged["ema50_line"] = res["ema50_line"]
+                        merged["ema20"] = res["ema20"]
+                        merged["ema50"] = res["ema50"]
+                        merged["rsi"] = res["rsi"]
+                        merged["atr"] = res["atr"]
+                        merged["price"] = res["price"]
+                        merged["bid"] = res["bid"]
+                        merged["ask"] = res["ask"]
+                        merged["change"] = res["change"]
+                        merged["change_pct"] = res["change_pct"]
+                        _tf_cache[tf] = (time.monotonic(), merged)
+                    else:
+                        _tf_cache[tf] = (time.monotonic(), res)
+        finally:
+            with _mem_lock:
+                _in_flight_fast.discard(tf)
 
-    # Automatic Render-Proof Fallback so charts NEVER stay black!
-    fb = await asyncio.to_thread(_fetch_public_gold_fallback_sync, tf)
-    return fb
+    _fast_pool.submit(_job)
 
 
-async def _bg_refresh_tf(request: Request, tf: str) -> None:
-    if tf in _bg_refreshing:
+def _trigger_internal_bg_refresh(request: Request, tf: str) -> None:
+    """Single-Flight Internal V8 Refresh: រត់តែ 1 Worker គត់ ការពារកុំឱ្យ Render គាំង CPU/RAM"""
+    global _internal_fail_until
+    now_m = time.monotonic()
+    if now_m < _internal_fail_until:
         return
-    _bg_refreshing.add(tf)
-    try:
-        data = await _run_market_fetch_once(request, tf, timeout_sec=10.0)
-        if data:
-            _tf_cache[tf] = (time.monotonic(), data)
-    except Exception:
-        pass
-    finally:
-        _bg_refreshing.discard(tf)
+    endpoint = _find_market_endpoint(request.app)
+    if endpoint is None:
+        return
+
+    with _mem_lock:
+        if tf in _in_flight_internal:
+            return
+        _in_flight_internal.add(tf)
+
+    sig = inspect.signature(endpoint)
+    kwargs: dict[str, Any] = {}
+    for name, param in sig.parameters.items():
+        if name in ("interval", "tf", "timeframe"):
+            kwargs[name] = tf
+        elif name == "request":
+            kwargs[name] = request
+        elif param.default is not inspect.Parameter.empty:
+            dv = param.default
+            kwargs[name] = dv.default if isinstance(dv, Param) else dv
+
+    if inspect.iscoroutinefunction(endpoint):
+        async def _async_job():
+            global _internal_fail_until
+            try:
+                res = await asyncio.wait_for(endpoint(**kwargs), timeout=8.0)
+                parsed = json.loads(res.body.decode("utf-8")) if hasattr(res, "body") else (res if isinstance(res, dict) else None)
+                if isinstance(parsed, dict) and _sf(parsed.get("bid") or parsed.get("price")) > 1000:
+                    fast_ref = _tf_cache.get(tf)[1] if tf in _tf_cache else None
+                    clean = _merge_clean_candles_into_internal(parsed, fast_ref, tf)
+                    with _mem_lock:
+                        _tf_cache[tf] = (time.monotonic(), clean)
+            except Exception:
+                _internal_fail_until = time.monotonic() + 20.0
+            finally:
+                with _mem_lock:
+                    _in_flight_internal.discard(tf)
+
+        asyncio.create_task(_async_job())
+    else:
+        def _sync_job():
+            global _internal_fail_until
+            try:
+                res = endpoint(**kwargs)
+                parsed = json.loads(res.body.decode("utf-8")) if hasattr(res, "body") else (res if isinstance(res, dict) else None)
+                if isinstance(parsed, dict) and _sf(parsed.get("bid") or parsed.get("price")) > 1000:
+                    with _mem_lock:
+                        fast_ref = _tf_cache.get(tf)[1] if tf in _tf_cache else None
+                    clean = _merge_clean_candles_into_internal(parsed, fast_ref, tf)
+                    with _mem_lock:
+                        _tf_cache[tf] = (time.monotonic(), clean)
+            except Exception:
+                _internal_fail_until = time.monotonic() + 20.0
+            finally:
+                with _mem_lock:
+                    _in_flight_internal.discard(tf)
+
+        _internal_pool.submit(_sync_job)
 
 
-async def _fetch_internal_market(request: Request, interval: str, ttl: float) -> dict | None:
+async def _fetch_market_render_safe(request: Request, interval: str, ttl: float) -> dict | None:
+    """
+    Non-blocking Stale-While-Revalidate៖
+    - បើមាន Cache ត្រឡប់ភ្លាម (<5ms) ហើយ Refresh នៅផ្ទៃក្រោយ (Single-Flight មិនហៀរ Thread)
+    - ពេល Cold Start លើ Render៖ ទាញទៀនលឿនពី Binance Vision/OKX ភ្លាម (<1s) ហើយឱ្យ V8 Brain Sync តាមក្រោយ
+    """
     tf = interval if interval in VALID_TFS else "5m"
-    now_mono = time.monotonic()
-    cached = _tf_cache.get(tf)
-
-    # Stale-While-Revalidate: return cached data immediately (<15ms) and refresh in background!
-    if cached:
-        age = now_mono - cached[0]
-        if age < ttl:
-            return cached[1]
-        if age < 90.0:
-            asyncio.create_task(_bg_refresh_tf(request, tf))
-            return cached[1]
-
-    lock = _tf_fetch_locks.setdefault(tf, asyncio.Lock())
-    async with lock:
+    now_m = time.monotonic()
+    with _mem_lock:
         cached = _tf_cache.get(tf)
-        if cached and (time.monotonic() - cached[0]) < ttl:
-            return cached[1]
 
-        # Cold start on Render: race internal endpoint (up to 6.5s) against quick fallback if needed
-        parsed = await _run_market_fetch_once(request, tf, timeout_sec=6.5)
-        if parsed:
-            _tf_cache[tf] = (time.monotonic(), parsed)
-            return parsed
-        return cached[1] if cached else None
+    if cached:
+        age = now_m - cached[0]
+        if age >= ttl:
+            _trigger_fast_bg_refresh(tf)
+            _trigger_internal_bg_refresh(request, tf)
+        return cached[1]
+
+    # Cold Start: Fetch crisp candles fast so Render NEVER hangs or times out!
+    loop = asyncio.get_running_loop()
+    fast_data = await loop.run_in_executor(_fast_pool, _fetch_fast_public_gold_sync, tf)
+    if fast_data:
+        with _mem_lock:
+            _tf_cache[tf] = (time.monotonic(), fast_data)
+        # Kick off V8 Brain enrichment in background without blocking the first chart paint
+        _trigger_internal_bg_refresh(request, tf)
+        return fast_data
+
+    return None
 
 
 def _compute_quant_metrics(payload: dict, atr: float, vwap: float) -> dict:
@@ -989,13 +1247,14 @@ async def get_reaksmey_snapshot(
     tf1 = tf1.lower() if tf1.lower() in VALID_TFS else "5m"
     tf2 = tf2.lower() if tf2.lower() in VALID_TFS else "15m"
 
+    # TTL 5s for TF1 & 12s for TF2 (Render CPU-friendly; Frontend WebSocket updates 100ms ticks live)
     if tf2 == tf1:
-        data1 = await _fetch_internal_market(request, tf1, ttl=2.0)
+        data1 = await _fetch_market_render_safe(request, tf1, ttl=5.0)
         data2 = data1
     else:
         data1, data2 = await asyncio.gather(
-            _fetch_internal_market(request, tf1, ttl=2.0),
-            _fetch_internal_market(request, tf2, ttl=5.0),
+            _fetch_market_render_safe(request, tf1, ttl=5.0),
+            _fetch_market_render_safe(request, tf2, ttl=12.0),
         )
         data2 = data2 or data1
 
