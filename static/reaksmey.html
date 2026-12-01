@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070514" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>TRI PISAL • SECOND BRAIN (100 AI Nodes • V19)</title>
+  <title>TRI PISAL • SECOND BRAIN (100 AI Nodes • V21)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root { --border: rgba(139, 92, 246, 0.24); }
@@ -30,7 +30,7 @@
     }
     .pillar-chip {
       background: rgba(11, 8, 28, 0.92); border: 1px solid rgba(139, 92, 246, 0.26);
-      transition: border-color .2s, transform .14s, background .2s;
+      transition: border-color .2s, transform .14s;
     }
     .pillar-chip:active { transform: scale(0.97); }
     .pillar-pass { border-color: rgba(34, 197, 94, 0.62); box-shadow: 0 0 14px rgba(34, 197, 94, 0.14); }
@@ -39,12 +39,12 @@
 
     @keyframes blinkEye { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
     @keyframes bellRing { 0%, 100% { transform: rotate(0) scale(1); } 20% { transform: rotate(18deg) scale(1.18); } 45% { transform: rotate(-16deg) scale(1.12); } 70% { transform: rotate(10deg) scale(1.06); } }
-    @keyframes alertEnter { 0% { opacity: 0; transform: translateY(-18px) scale(0.94); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes alertEnter { 0% { opacity: 0; transform: translateY(-14px) scale(0.94); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
     @keyframes orbFloat { 0%, 100% { transform: translate(-50%, -50%) translateY(0px); } 50% { transform: translate(-50%, -50%) translateY(-5px); } }
 
     .bot-eye { transform-origin: center; animation: blinkEye 4.2s infinite; }
     .bell-ring { animation: bellRing 0.55s ease-in-out; }
-    .alert-enter { animation: alertEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .alert-enter { animation: alertEnter 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
     .torus-orb-float { animation: orbFloat 3.6s ease-in-out infinite; }
 
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -88,7 +88,7 @@
       <span class="ml-1.5 font-black text-white/95 tracking-wider text-[10.5px] truncate">TRI PISAL</span>
     </div>
     <div class="hidden md:block text-violet-300/75 font-semibold tracking-wide truncate px-2">
-      tri-pisal • second brain neural desk • 100 brains • XAU/USD • V19
+      tri-pisal • second brain neural desk • 100 brains • XAU/USD • V21
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <button id="btnSoundToggle" type="button" title="បើក/បិទសំឡេង" class="px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold text-slate-300 inline-flex items-center gap-1 transition">
@@ -106,27 +106,27 @@
   </div>
 
   <!-- Notification History Drawer -->
-  <div id="notifDrawer" class="hidden fixed top-11 right-2 sm:right-4 z-[96] w-[min(94vw,380px)] max-h-[76vh] rounded-2xl bg-[#0b0720]/97 backdrop-blur-2xl border border-violet-400/45 shadow-[0_24px_70px_rgba(0,0,0,0.92)] flex flex-col overflow-hidden">
-    <div class="px-3.5 py-2.5 bg-gradient-to-r from-violet-950/90 via-[#150e36] to-sky-950/70 border-b border-violet-400/25 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span class="text-xs font-black text-white">ប្រវត្តិសារត្រៀម &amp; សញ្ញា AI</span>
-        <span id="notifTotalCount" class="px-1.5 py-0.5 rounded bg-white/10 text-[9.5px] font-bold text-violet-200 tabular">0</span>
+  <div id="notifDrawer" class="hidden fixed top-11 right-2 sm:right-4 z-[96] w-[min(92vw,340px)] max-h-[72vh] rounded-2xl bg-[#0b0720]/97 backdrop-blur-2xl border border-violet-400/45 shadow-[0_24px_70px_rgba(0,0,0,0.92)] flex flex-col overflow-hidden">
+    <div class="px-3 py-2 bg-gradient-to-r from-violet-950/90 via-[#150e36] to-sky-950/70 border-b border-violet-400/25 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span class="text-[11px] font-black text-white">ប្រវត្តិសារ AI</span>
+        <span id="notifTotalCount" class="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold text-violet-200 tabular">0</span>
       </div>
       <div class="flex items-center gap-1.5">
-        <button id="btnClearNotifs" type="button" class="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-rose-500/25 text-[10px] font-bold text-slate-300 transition">សម្អាត</button>
+        <button id="btnClearNotifs" type="button" class="px-2 py-0.5 rounded-lg bg-white/5 hover:bg-rose-500/25 text-[9.5px] font-bold text-slate-300 transition">សម្អាត</button>
         <button id="btnCloseNotifs" type="button" class="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
     </div>
-    <div id="notifHistoryList" class="p-2.5 space-y-2 overflow-y-auto max-h-[64vh] text-[11px]">
-      <div class="text-slate-500 text-center py-8">មិនទាន់មានសារជូនដំណឹងទេ • 100 Brains កំពុងតាមដានទីផ្សារ</div>
+    <div id="notifHistoryList" class="p-2 space-y-1.5 overflow-y-auto max-h-[60vh] text-[10.5px]">
+      <div class="text-slate-500 text-center py-6">មិនទាន់មានសារទេ</div>
     </div>
   </div>
 
-  <!-- Smart Interactive Alert Container -->
-  <div id="smartAlertStack" class="fixed top-12 right-2 sm:right-4 z-[95] w-[min(94vw,375px)] space-y-2 pointer-events-none"></div>
+  <!-- Compact Smart Alert Container (Small & Clean — Only BUY / SELL / PREPARE) -->
+  <div id="smartAlertStack" class="fixed top-12 right-2 sm:right-3 z-[95] w-[min(86vw,295px)] space-y-1.5 pointer-events-none"></div>
 
   <!-- Main Workspace -->
   <div class="max-w-[1380px] mx-auto px-2 sm:px-4 pt-2.5 space-y-2.5">
@@ -149,7 +149,7 @@
               <h1 class="text-base sm:text-xl font-black tracking-tight text-white leading-none">TRI PISAL</h1>
               <span class="text-sm sm:text-lg font-extrabold bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 bg-clip-text text-transparent leading-none">Second Brain</span>
             </div>
-            <span class="lg:hidden inline-flex items-center gap-1 text-[10px] font-black text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>LIVE</span>
+            <span id="mobFeedDot" class="lg:hidden inline-flex items-center gap-1 text-[10px] font-black text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>LIVE</span>
           </div>
           <div class="flex items-center gap-1.5 mt-1.5 flex-wrap text-[10.5px]">
             <span id="hdrRegimeBadge" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 font-black">REGIME: SYNC</span>
@@ -165,10 +165,10 @@
         </div>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <span id="hdrBannerTag" class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-200 shrink-0">100 BRAINS</span>
-            <span id="hdrBannerTitle" class="text-[11.5px] font-black text-white truncate">កំពុងវិភាគទីផ្សារ XAU/USD ផ្ទាល់...</span>
+            <span id="hdrBannerTag" class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-200 shrink-0">SYNCING</span>
+            <span id="hdrBannerTitle" class="text-[11.5px] font-black text-white truncate">កំពុងភ្ជាប់ទិន្នន័យមាស XAU/USD...</span>
           </div>
-          <div id="hdrBannerSub" class="text-[10px] text-slate-300/85 truncate mt-0.5">100 Neural Micro-Brains • Anti-Top-Buy Shield • Zero-Chase MT5</div>
+          <div id="hdrBannerSub" class="text-[10px] text-slate-300/85 truncate mt-0.5">100 Neural Micro-Brains • Reversal &amp; Trend Sniper</div>
         </div>
       </div>
 
@@ -176,7 +176,7 @@
         <div class="hidden lg:flex items-center gap-2 text-[11px]">
           <span class="inline-flex items-center gap-1.5 font-black text-emerald-400">
             <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span></span>
-            <span id="hdrFeedStatus">LIVE 3X WS</span>
+            <span id="hdrFeedStatus">CONNECTING</span>
           </span>
           <span id="hdrClock" class="text-slate-400 font-semibold tabular">--:--:--</span>
         </div>
@@ -225,7 +225,7 @@
         </div>
         <div id="c1Wrap" class="relative w-full h-[270px] sm:h-[318px]">
           <canvas id="chartCanvas1" class="chart-canvas"></canvas>
-          <div id="c1StatusPill" class="pointer-events-none absolute left-2 bottom-7 px-2.5 py-1 rounded-lg bg-[#09061a]/90 border border-violet-400/35 text-[10px] font-black text-violet-200 tracking-wide">WAITING FOR 5M CONFIRM</div>
+          <div id="c1StatusPill" class="pointer-events-none absolute left-2 bottom-7 px-2.5 py-1 rounded-lg bg-[#09061a]/90 border border-violet-400/35 text-[10px] font-black text-violet-200 tracking-wide">SYNCING LIVE FEED...</div>
         </div>
       </div>
 
@@ -264,9 +264,8 @@
       </div>
     </section>
 
-    <!-- 3. SECOND BRAIN • 3D TORUS NEURAL MATRIX (100 MICRO-BRAINS) — REPLACES OLD AGENT LAYOUT -->
+    <!-- 3. SECOND BRAIN • 3D TORUS NEURAL MATRIX (100 MICRO-BRAINS) -->
     <section class="second-brain-stage rounded-2xl p-3 sm:p-4 space-y-3 overflow-hidden">
-      <!-- Top HUD Row (Matches Reference Image 1 Style) -->
       <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] tracking-widest uppercase">
         <div class="flex items-center gap-2">
           <span class="w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_10px_#fcd34d]"></span>
@@ -279,11 +278,9 @@
         </div>
       </div>
 
-      <!-- 3D Wireframe Torus Stage -->
-      <div id="torusWrap" class="relative w-full h-[290px] sm:h-[360px] rounded-xl overflow-hidden bg-[#060410]/85 border border-violet-500/20">
+      <div id="torusWrap" class="relative w-full h-[280px] sm:h-[350px] rounded-xl overflow-hidden bg-[#060410]/85 border border-violet-500/20">
         <canvas id="torusCanvas" class="w-full h-full block"></canvas>
 
-        <!-- Corner Telemetry Overlay (Like Reference Image 1) -->
         <div class="pointer-events-none absolute top-3 left-3.5 space-y-0.5 text-[10px] tracking-wider uppercase tabular">
           <div class="text-slate-400 font-bold">NETWORK LINKS</div>
           <div id="sbNetLinks" class="text-sm font-black text-amber-200">434</div>
@@ -295,56 +292,41 @@
           <div id="sbAntiChaseTag" class="text-[9.5px] text-sky-300 font-bold">ANTI-CHASE ARMED</div>
         </div>
 
-        <!-- Floating 3D Center AI Orb -->
         <div class="pointer-events-none torus-orb-float absolute left-1/2 top-1/2 flex flex-col items-center">
           <div id="torusOrbGlow" class="absolute -inset-4 rounded-full bg-violet-500/25 blur-xl transition-colors duration-300"></div>
-          <div id="torusOrbCore" class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-[#ffffff] via-[#dbeafe] to-[#94a3b8] shadow-[0_0_35px_rgba(255,255,255,0.35),inset_-6px_-8px_16px_rgba(15,23,42,0.45)] flex items-center justify-center border border-white/80">
+          <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-[#ffffff] via-[#dbeafe] to-[#94a3b8] shadow-[0_0_35px_rgba(255,255,255,0.35),inset_-6px_-8px_16px_rgba(15,23,42,0.45)] flex items-center justify-center border border-white/80">
             <div class="flex items-center gap-2.5 sm:gap-3 -rotate-6">
-              <span id="torusEyeL" class="w-2 h-4 sm:w-2.5 sm:h-5 rounded-full bg-[#09061b] bot-eye block"></span>
-              <span id="torusEyeR" class="w-2 h-4 sm:w-2.5 sm:h-5 rounded-full bg-[#09061b] bot-eye block"></span>
+              <span class="w-2 h-4 sm:w-2.5 sm:h-5 rounded-full bg-[#09061b] bot-eye block"></span>
+              <span class="w-2 h-4 sm:w-2.5 sm:h-5 rounded-full bg-[#09061b] bot-eye block"></span>
             </div>
           </div>
           <div id="torusStateText" class="mt-2 px-3 py-0.5 rounded-full bg-black/75 border border-violet-400/45 text-[10px] sm:text-[11px] font-black tracking-widest text-white uppercase shadow-lg">MONITORING</div>
           <div id="torusPlanMini" class="mt-1 text-[9.5px] font-bold text-slate-300/90 tabular bg-black/55 px-2 py-0.5 rounded">Entry -- • SL -- • TP1 --</div>
         </div>
 
-        <!-- Orbiting Quadrant Node Badges (SCOUT, RECALL, EXECUTE, RISK) -->
-        <div class="pointer-events-none absolute left-[8%] sm:left-[18%] top-[44%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">
-          SCOUT <span id="nodeScoutVal" class="text-sky-300 ml-1">--</span>
-        </div>
-        <div class="pointer-events-none absolute right-[8%] sm:right-[18%] top-[40%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">
-          RECALL <span id="nodeRecallVal" class="text-violet-300 ml-1">--</span>
-        </div>
-        <div class="pointer-events-none absolute left-[10%] sm:left-[20%] bottom-[14%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">
-          EXECUTE <span id="nodeExecVal" class="text-emerald-300 ml-1">--</span>
-        </div>
-        <div class="pointer-events-none absolute right-[10%] sm:right-[20%] bottom-[14%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">
-          RISK <span id="nodeRiskVal" class="text-amber-300 ml-1">--</span>
-        </div>
+        <div class="pointer-events-none absolute left-[8%] sm:left-[18%] top-[44%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">SCOUT <span id="nodeScoutVal" class="text-sky-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute right-[8%] sm:right-[18%] top-[40%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">RECALL <span id="nodeRecallVal" class="text-violet-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute left-[10%] sm:left-[20%] bottom-[14%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">EXECUTE <span id="nodeExecVal" class="text-emerald-300 ml-1">--</span></div>
+        <div class="pointer-events-none absolute right-[10%] sm:right-[20%] bottom-[14%] px-2 py-0.5 rounded bg-black/70 border border-white/15 text-[9px] sm:text-[10px] font-black tracking-widest text-slate-200 uppercase">RISK <span id="nodeRiskVal" class="text-amber-300 ml-1">--</span></div>
       </div>
 
-      <!-- 10 Institutional Pillars (10 × 10 = 100 Micro-Brains) Interactive Matrix -->
       <div id="pillarsGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[10px]"></div>
-
-      <!-- Selected Pillar 10-Micro-Brain Inspector -->
-      <div id="pillarInspector" class="rounded-xl bg-black/50 border border-violet-400/25 p-2.5 text-[10px] text-slate-300">
-        ចុចលើក្រុមខួរក្បាលណាមួយខាងលើ (10 ក្រុម × 10 ខួរក្បាល = 100 Brains) ដើម្បីមើលការគណនាលម្អិត
-      </div>
+      <div id="pillarInspector" class="rounded-xl bg-black/50 border border-violet-400/25 p-2.5 text-[10px] text-slate-300">ចុចលើក្រុមខួរក្បាលណាមួយខាងលើ (10 ក្រុម × 10 = 100 Brains) ដើម្បីមើលលម្អិត</div>
     </section>
 
     <!-- 4. REAL-MARKET AI DECISION & PREPARE BRIEFING -->
     <section class="desk-card rounded-2xl p-3 sm:p-4 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="text-xs font-black text-violet-200 tracking-wider uppercase">AI DECISION &amp; PREPARE • ផែនការចូលផ្សារពិត MT5</span>
-          <span id="decActionPill" class="px-2.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 text-[10.5px] font-black text-violet-200">WAIT CONFIRM</span>
-          <span id="decStructurePill" class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-slate-300">Structure: --</span>
+          <span class="text-xs font-black text-violet-200 tracking-wider uppercase">AI DECISION &amp; PREPARE • MT5</span>
+          <span id="decActionPill" class="px-2.5 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 text-[10.5px] font-black text-violet-200">WAIT</span>
+          <span id="decStructurePill" class="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-bold text-slate-300">--</span>
         </div>
         <div class="flex items-center gap-2 text-[10.5px] tabular">
-          <span id="decDistPx" class="text-slate-400 font-semibold">ចម្ងាយពី Entry: --</span>
+          <span id="decDistPx" class="text-slate-400 font-semibold">Entry: --</span>
           <button id="btnCopyPlanMain" type="button" class="px-2.5 py-1 rounded-lg bg-violet-600/85 hover:bg-violet-500 text-white text-[10px] font-black inline-flex items-center gap-1 active:scale-95 transition">
             <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            <span>Copy ផែនការ MT5</span>
+            <span>Copy MT5</span>
           </button>
         </div>
       </div>
@@ -353,7 +335,7 @@
         <div class="flex items-center justify-between gap-2 text-[10.5px]">
           <div class="flex items-center gap-2 min-w-0">
             <span id="prepStageTag" class="px-2 py-0.5 rounded-md bg-violet-500/25 text-violet-200 text-[9.5px] font-black uppercase shrink-0">WATCH</span>
-            <span id="prepTitle" class="font-black text-white truncate">កំពុងតាមដានលក្ខខណ្ឌ 100 Brains...</span>
+            <span id="prepTitle" class="font-black text-white truncate">កំពុងតាមដាន 100 Brains...</span>
           </div>
           <span id="prepReadinessPct" class="font-black text-sky-300 tabular shrink-0">0%</span>
         </div>
@@ -364,15 +346,15 @@
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
         <div class="lg:col-span-7 rounded-xl bg-black/40 border border-white/10 p-2.5 flex flex-col justify-between space-y-2.5">
           <div>
-            <div id="decHeadline" class="text-xs sm:text-sm font-black text-white">កំពុងវិភាគរចនាសម្ព័ន្ធទីផ្សារ...</div>
-            <div id="decSummary" class="text-[11px] text-slate-300/90 mt-1 leading-relaxed">ប្រព័ន្ធ 100 Brains នឹងផ្ដល់សញ្ញាច្បាស់តែពេលតម្លៃនៅក្នុងតំបន់ល្អ និងគ្មានហានិភ័យទិញលើកំពូល</div>
+            <div id="decHeadline" class="text-xs sm:text-sm font-black text-white">កំពុងវិភាគទីផ្សារ...</div>
+            <div id="decSummary" class="text-[11px] text-slate-300/90 mt-1 leading-relaxed">100 Brains កំពុងស្កេនរកចំណុច Reversal និង Trend ច្បាស់</div>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-center tabular">
-            <button type="button" data-copy-field="entry" class="rounded-lg bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-amber-200/80">ENTRY ZONE</div><div id="decEntry" class="text-xs font-black text-amber-300 mt-0.5">--</div></button>
-            <button type="button" data-copy-field="sl" class="rounded-lg bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-rose-200/80">STOP LOSS</div><div id="decSl" class="text-xs font-black text-rose-300 mt-0.5">--</div></button>
-            <button type="button" data-copy-field="tp1" class="rounded-lg bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-emerald-200/80">TP 1 (SAFE)</div><div id="decTp1" class="text-xs font-black text-emerald-300 mt-0.5">--</div></button>
-            <button type="button" data-copy-field="tp2" class="rounded-lg bg-sky-500/12 hover:bg-sky-500/22 border border-sky-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-sky-200/80">TP 2 (RUN)</div><div id="decTp2" class="text-xs font-black text-sky-300 mt-0.5">--</div></button>
-            <button type="button" data-copy-field="tp3" class="col-span-2 sm:col-span-1 rounded-lg bg-violet-500/12 hover:bg-violet-500/22 border border-violet-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-violet-200/80">TP 3 (SWING)</div><div id="decTp3" class="text-xs font-black text-violet-200 mt-0.5">--</div></button>
+            <button type="button" data-copy-field="entry" class="rounded-lg bg-amber-500/12 hover:bg-amber-500/22 border border-amber-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-amber-200/80">ENTRY</div><div id="decEntry" class="text-xs font-black text-amber-300 mt-0.5">--</div></button>
+            <button type="button" data-copy-field="sl" class="rounded-lg bg-rose-500/12 hover:bg-rose-500/22 border border-rose-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-rose-200/80">SL</div><div id="decSl" class="text-xs font-black text-rose-300 mt-0.5">--</div></button>
+            <button type="button" data-copy-field="tp1" class="rounded-lg bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-emerald-200/80">TP 1</div><div id="decTp1" class="text-xs font-black text-emerald-300 mt-0.5">--</div></button>
+            <button type="button" data-copy-field="tp2" class="rounded-lg bg-sky-500/12 hover:bg-sky-500/22 border border-sky-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-sky-200/80">TP 2</div><div id="decTp2" class="text-xs font-black text-sky-300 mt-0.5">--</div></button>
+            <button type="button" data-copy-field="tp3" class="col-span-2 sm:col-span-1 rounded-lg bg-violet-500/12 hover:bg-violet-500/22 border border-violet-400/35 py-1.5 px-1.5 active:scale-95 transition"><div class="text-[8.5px] font-bold text-violet-200/80">TP 3</div><div id="decTp3" class="text-xs font-black text-violet-200 mt-0.5">--</div></button>
           </div>
         </div>
         <div class="lg:col-span-5 rounded-xl bg-black/40 border border-white/10 p-2.5 flex flex-col justify-between space-y-2">
@@ -439,7 +421,7 @@
             <div class="flex items-center gap-1.5 min-w-0"><span id="sbVerdictIcon" class="shrink-0 text-sky-300"></span><div id="sbVerdictTitle" class="text-xs font-black text-sky-100 truncate">កំពុងវិភាគ 100 Brains...</div></div>
             <span id="sbPassPill" class="px-1.5 py-0.5 rounded-md bg-violet-500/25 border border-violet-300/35 text-violet-100 text-[9.5px] font-black tabular shrink-0">0/100</span>
           </div>
-          <div id="sbVerdictSub" class="text-[10px] text-slate-300/90 leading-snug">រង់ចាំសញ្ញាស្អាត និងគ្មានហានិភ័យទិញលើកំពូល</div>
+          <div id="sbVerdictSub" class="text-[10px] text-slate-300/90 leading-snug">រង់ចាំសញ្ញាស្អាត</div>
         </div>
 
         <div class="space-y-1">
@@ -451,7 +433,7 @@
         </div>
 
         <div class="rounded-xl bg-black/45 border border-white/10 p-2 space-y-1.5">
-          <div class="flex items-center justify-between text-[9.5px] tabular"><span class="font-bold text-violet-200">ផែនការ MT5 (ចុចដើម្បី Copy)</span><span id="sbRrNet" class="font-black text-emerald-300">R:R --</span></div>
+          <div class="flex items-center justify-between text-[9.5px] tabular"><span class="font-bold text-violet-200">ផែនការ MT5</span><span id="sbRrNet" class="font-black text-emerald-300">R:R --</span></div>
           <div class="grid grid-cols-4 gap-1 text-center tabular">
             <button type="button" data-copy-field="entry" class="rounded-lg bg-amber-500/12 hover:bg-amber-500/24 border border-amber-300/35 py-1 px-1 active:scale-95 transition"><div class="text-[8px] font-bold text-amber-200/85">ENTRY</div><div id="sbPlanEntry" class="text-[10.5px] font-black text-amber-200">--</div></button>
             <button type="button" data-copy-field="sl" class="rounded-lg bg-rose-500/14 hover:bg-rose-500/25 border border-rose-300/35 py-1 px-1 active:scale-95 transition"><div class="text-[8px] font-bold text-rose-200/85">SL</div><div id="sbPlanSl" class="text-[10.5px] font-black text-rose-200">--</div></button>
@@ -460,7 +442,7 @@
           </div>
           <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10">
             <div class="flex items-center gap-1 text-[10px]"><span class="text-slate-400 font-bold">Lot:</span><input id="sbLotInput" type="number" step="0.01" min="0.01" max="5.00" value="0.05" class="w-14 bg-black/55 border border-violet-400/40 rounded-lg px-1.5 py-1 text-center text-[11px] font-black text-white tabular focus:outline-none focus:border-violet-300" /></div>
-            <button id="sbBtnCopyAll" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg bg-violet-600/85 hover:bg-violet-500 text-[10px] font-black text-white inline-flex items-center justify-center gap-1 active:scale-95 transition"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy លេខ MT5</span></button>
+            <button id="sbBtnCopyAll" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg bg-violet-600/85 hover:bg-violet-500 text-[10px] font-black text-white inline-flex items-center justify-center gap-1 active:scale-95 transition"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy MT5</span></button>
           </div>
         </div>
       </div>
@@ -483,13 +465,13 @@
     };
 
     const TF_SEC = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
-    const NOTIF_KEY = 'tripisal_ai_notifs_v19';
+    const NOTIF_KEY = 'tripisal_ai_notifs_v21';
+    const ALLOWED_ALERT_STAGES = new Set(['BUY', 'SELL', 'PREPARE_BUY', 'PREPARE_SELL']);
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     const fmtUsd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const smoothExp = (cur, target, speed, dt) => (!Number.isFinite(cur) || cur === 0) ? target : (!Number.isFinite(target) ? cur : (Math.abs(target - cur) < 1e-4 ? target : cur + (target - cur) * (1 - Math.exp(-speed * dt))));
 
-    // 3D Torus Particles (100 glowing neural nodes flowing along the 3D torus)
     const TORUS_PARTICLES = Array.from({ length: 100 }, (_, i) => ({
       u: (i / 100) * Math.PI * 2,
       v: ((i * 7) % 100) / 100 * Math.PI * 2,
@@ -502,7 +484,7 @@
       bid: 0, ask: 0, livePx: 0, spread: 0.25, tickDir: 0, lastTickFlashTs: 0,
       paxgRef: 0, paxgBasis: null, xautRef: 0, xautBasis: null, bybitRef: 0, bybitBasis: null, lastWsTickTs: 0,
       lotSize: 0.05, soundOn: true, aiOpen: true, aiMin: window.innerWidth < 1024, notifOpen: false,
-      isFetching: false, selectedPillarId: '', lastAlertIdShown: '', unreadCount: 0, notifHistory: [], pxFlashTimer: null,
+      isFetching: false, failCount: 0, selectedPillarId: '', lastAlertIdShown: '', unreadCount: 0, notifHistory: [], pxFlashTimer: null,
       sig: { pillars: '', board: '', feed: '', veto: '', checklist: '', prep: '' },
       canvasBox: {
         chartCanvas1: { w: 0, h: 0, dpr: 1, ctx: null },
@@ -516,9 +498,9 @@
       },
     };
 
-    /* 1. NOTIFICATIONS & FLY-TO-BELL */
-    function loadNotifs() { try { const p = JSON.parse(localStorage.getItem(NOTIF_KEY) || '[]'); if (Array.isArray(p)) state.notifHistory = p.slice(0, 40); } catch {} renderNotifDrawer(); }
-    const saveNotifs = () => { try { localStorage.setItem(NOTIF_KEY, JSON.stringify(state.notifHistory.slice(0, 40))); } catch {} };
+    /* 1. COMPACT SMART ALERTS (ONLY BUY / SELL / PREPARE) & BELL DRAWER */
+    function loadNotifs() { try { const p = JSON.parse(localStorage.getItem(NOTIF_KEY) || '[]'); if (Array.isArray(p)) state.notifHistory = p.slice(0, 35); } catch {} renderNotifDrawer(); }
+    const saveNotifs = () => { try { localStorage.setItem(NOTIF_KEY, JSON.stringify(state.notifHistory.slice(0, 35))); } catch {} };
     function updateNotifBadge() {
       if ($('notifTotalCount')) $('notifTotalCount').textContent = String(state.notifHistory.length);
       const b = $('notifBadge'); if (!b) return;
@@ -532,14 +514,13 @@
         const br = bell.getBoundingClientRect(), sx = rect.left + rect.width / 2, sy = rect.top + rect.height / 2, ex = br.left + br.width / 2, ey = br.top + br.height / 2;
         const col = stage === 'BUY' ? '#34d399' : stage === 'SELL' ? '#fb7185' : stage === 'PREPARE_BUY' ? '#38bdf8' : '#fbbf24';
         const orb = document.createElement('div');
-        orb.style.cssText = `position:fixed;left:${sx - 10}px;top:${sy - 10}px;width:20px;height:20px;border-radius:999px;background:${col};box-shadow:0 0 18px ${col};z-index:120;pointer-events:none;display:flex;align-items:center;justify-content:center;`;
-        orb.innerHTML = '<div style="width:7px;height:7px;border-radius:999px;background:#fff;"></div>';
+        orb.style.cssText = `position:fixed;left:${sx - 8}px;top:${sy - 8}px;width:16px;height:16px;border-radius:999px;background:${col};box-shadow:0 0 14px ${col};z-index:120;pointer-events:none;`;
         document.body.appendChild(orb);
-        const cx = (sx + ex) / 2 + 40, cy = Math.min(sy, ey) - 45, t0 = performance.now();
+        const cx = (sx + ex) / 2 + 30, cy = Math.min(sy, ey) - 35, t0 = performance.now();
         const step = (now) => {
-          const p = Math.min(1, (now - t0) / 480), e = 1 - Math.pow(1 - p, 3), inv = 1 - e;
-          orb.style.left = `${inv * inv * sx + 2 * inv * e * cx + e * e * ex - 10}px`;
-          orb.style.top = `${inv * inv * sy + 2 * inv * e * cy + e * e * ey - 10}px`;
+          const p = Math.min(1, (now - t0) / 420), e = 1 - Math.pow(1 - p, 3), inv = 1 - e;
+          orb.style.left = `${inv * inv * sx + 2 * inv * e * cx + e * e * ex - 8}px`;
+          orb.style.top = `${inv * inv * sy + 2 * inv * e * cy + e * e * ey - 8}px`;
           orb.style.transform = `scale(${1 - e * 0.65})`; orb.style.opacity = String(1 - e * 0.25);
           if (p < 1) requestAnimationFrame(step); else { orb.remove(); ringBell(); updateNotifBadge(); }
         };
@@ -550,47 +531,59 @@
     function renderNotifDrawer() {
       const wrap = $('notifHistoryList'); if (!wrap) return;
       updateNotifBadge();
-      if (!state.notifHistory.length) { wrap.innerHTML = '<div class="text-slate-500 text-center py-8">មិនទាន់មានសារជូនដំណឹងទេ • 100 Brains កំពុងតាមដានទីផ្សារ</div>'; return; }
+      if (!state.notifHistory.length) { wrap.innerHTML = '<div class="text-slate-500 text-center py-6">មិនទាន់មានសារទេ</div>'; return; }
       wrap.innerHTML = state.notifHistory.map((a) => {
         const isB = a.stage === 'BUY' || a.stage === 'PREPARE_BUY';
         const tc = a.stage === 'BUY' ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/45' : a.stage === 'SELL' ? 'bg-rose-500/25 text-rose-300 border-rose-400/45' : isB ? 'bg-sky-500/25 text-sky-200 border-sky-400/45' : 'bg-amber-500/25 text-amber-200 border-amber-400/45';
-        const rs = (a.why_km || []).slice(0, 3).map((r) => `<li class="text-slate-300/90 leading-snug">• ${esc(r)}</li>`).join('');
-        return `<div class="rounded-xl bg-black/45 border border-white/10 p-2.5 space-y-1.5">
-          <div class="flex items-center justify-between gap-2"><span class="px-2 py-0.5 rounded-md border text-[9px] font-black uppercase ${tc}">${esc(a.badge_km || a.stage)}</span><span class="text-[9.5px] text-slate-400 tabular">${esc(a.time || '--')} • ${esc((a.tf || '5m').toUpperCase())}</span></div>
-          <div class="text-[11.5px] font-black text-white leading-snug">${esc(a.title_km)}</div>
-          ${rs ? `<ul class="space-y-0.5 text-[10px]">${rs}</ul>` : ''}
-          ${a.entry ? `<div class="pt-1.5 border-t border-white/10 flex items-center justify-between gap-2 text-[9.5px] tabular"><span class="text-slate-300">E <b class="text-amber-300">$${Number(a.entry).toFixed(2)}</b> • SL <b class="text-rose-300">$${Number(a.sl || 0).toFixed(2)}</b> • TP1 <b class="text-emerald-300">$${Number(a.tp1 || 0).toFixed(2)}</b></span><button type="button" onclick="copyAlertPlan('${esc(a.id)}')" class="px-2 py-0.5 rounded bg-violet-500/25 hover:bg-violet-500/45 text-violet-100 font-bold shrink-0">Copy</button></div>` : ''}
+        const shortWhy = (a.why_km && a.why_km[0]) ? a.why_km[0] : a.title_km;
+        return `<div class="rounded-xl bg-black/45 border border-white/10 p-2 space-y-1">
+          <div class="flex items-center justify-between gap-2"><span class="px-1.5 py-0.5 rounded border text-[8.5px] font-black uppercase ${tc}">${esc(a.badge_km || a.stage)}</span><span class="text-[9px] text-slate-400 tabular">${esc(a.time || '--')} • ${esc((a.tf || '5m').toUpperCase())}</span></div>
+          <div class="text-[10.5px] font-bold text-slate-100 leading-snug line-clamp-2">${esc(shortWhy)}</div>
+          ${a.entry ? `<div class="pt-1 border-t border-white/10 flex items-center justify-between gap-2 text-[9.5px] tabular"><span class="text-slate-300">E <b class="text-amber-300">$${Number(a.entry).toFixed(2)}</b> • SL <b class="text-rose-300">$${Number(a.sl || 0).toFixed(2)}</b> • TP <b class="text-emerald-300">$${Number(a.tp1 || 0).toFixed(2)}</b></span><button type="button" onclick="copyAlertPlan('${esc(a.id)}')" class="px-2 py-0.5 rounded bg-violet-500/25 hover:bg-violet-500/45 text-violet-100 font-bold shrink-0">Copy</button></div>` : ''}
         </div>`;
       }).join('');
     }
-    window.copyAlertPlan = (id) => { const a = state.notifHistory.find((x) => x.id === id); if (a?.entry) copyText(`XAU/USD ${(a.stage === 'SELL' || a.stage === 'PREPARE_SELL') ? 'SELL' : 'BUY'} | Entry ${Number(a.entry).toFixed(2)} | SL ${Number(a.sl).toFixed(2)} | TP1 ${Number(a.tp1).toFixed(2)}`, 'បាន Copy ផែនការពីប្រវត្តិសារ!'); };
+    window.copyAlertPlan = (id) => { const a = state.notifHistory.find((x) => x.id === id); if (a?.entry) copyText(`XAU/USD ${(a.stage === 'SELL' || a.stage === 'PREPARE_SELL') ? 'SELL' : 'BUY'} | Entry ${Number(a.entry).toFixed(2)} | SL ${Number(a.sl).toFixed(2)} | TP1 ${Number(a.tp1).toFixed(2)}`, 'បាន Copy លេខ MT5!'); };
 
     function spawnSmartAlert(al) {
-      if (!al?.id) return;
-      if (!state.notifHistory.some((x) => x.id === al.id)) { state.notifHistory.unshift(al); if (state.notifHistory.length > 40) state.notifHistory.length = 40; if (!state.notifOpen) state.unreadCount += 1; saveNotifs(); renderNotifDrawer(); }
+      if (!al?.id || !ALLOWED_ALERT_STAGES.has(al.stage)) return;
+      if (!state.notifHistory.some((x) => x.id === al.id)) { state.notifHistory.unshift(al); if (state.notifHistory.length > 35) state.notifHistory.length = 35; if (!state.notifOpen) state.unreadCount += 1; saveNotifs(); renderNotifDrawer(); }
       const stack = $('smartAlertStack'); if (!stack) return;
-      while (stack.children.length >= 2) stack.lastElementChild.remove();
+      // Keep only 1 compact alert on screen so chart is never blocked
+      while (stack.children.length >= 1) stack.lastElementChild.remove();
+
       const isB = al.stage === 'BUY' || al.stage === 'PREPARE_BUY', isP = al.stage === 'PREPARE_BUY' || al.stage === 'PREPARE_SELL';
-      const bCls = al.stage === 'BUY' ? 'border-emerald-400/75 shadow-[0_18px_50px_rgba(16,185,129,0.25)]' : al.stage === 'SELL' ? 'border-rose-400/75 shadow-[0_18px_50px_rgba(244,63,94,0.25)]' : isB ? 'border-sky-400/75 shadow-[0_18px_50px_rgba(56,189,248,0.25)]' : 'border-amber-400/75 shadow-[0_18px_50px_rgba(245,158,11,0.25)]';
+      const bCls = al.stage === 'BUY' ? 'border-emerald-400/80 shadow-[0_12px_34px_rgba(16,185,129,0.28)]' : al.stage === 'SELL' ? 'border-rose-400/80 shadow-[0_12px_34px_rgba(244,63,94,0.28)]' : isB ? 'border-sky-400/80 shadow-[0_12px_34px_rgba(56,189,248,0.25)]' : 'border-amber-400/80 shadow-[0_12px_34px_rgba(245,158,11,0.25)]';
       const pCls = al.stage === 'BUY' ? 'bg-emerald-400 text-[#03150e]' : al.stage === 'SELL' ? 'bg-rose-500 text-white' : isB ? 'bg-sky-400 text-[#03131c]' : 'bg-amber-400 text-[#1c1103]';
       const barCls = al.stage === 'BUY' ? 'bg-emerald-400' : al.stage === 'SELL' ? 'bg-rose-400' : isB ? 'bg-sky-400' : 'bg-amber-400';
+      const shortReason = (al.why_km && al.why_km[0]) ? al.why_km[0] : al.title_km;
 
       const card = document.createElement('div');
-      card.className = `smart-alert-card alert-enter pointer-events-auto rounded-2xl bg-[#0d0824]/96 backdrop-blur-2xl border ${bCls} overflow-hidden`;
-      const rs = (al.why_km || []).slice(0, 3).map((r) => `<div class="flex items-start gap-1.5 text-[10.5px] text-slate-200/95 leading-snug"><span class="mt-0.5 text-emerald-400 shrink-0">${SVG_ICONS.check}</span><span>${esc(r)}</span></div>`).join('');
-      card.innerHTML = `<div class="p-3 space-y-2">
-        <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5 min-w-0"><span class="px-2 py-0.5 rounded-md text-[9.5px] font-black uppercase shrink-0 ${pCls}">${esc(al.badge_km || al.stage)}</span><span class="text-[9.5px] font-bold text-slate-400 tabular">${esc((al.tf || state.tf1).toUpperCase())} • ${esc(al.time || '')}</span></div><div class="flex items-center gap-1 shrink-0"><span data-pause class="hidden px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 text-[8.5px] font-black">ផ្អាក</span><button data-x type="button" class="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div></div>
-        <div class="text-xs font-black text-white leading-snug">${esc(al.title_km)}</div>
-        ${rs ? `<div class="rounded-xl bg-black/40 border border-white/10 p-2 space-y-1">${rs}</div>` : ''}
-        ${al.entry ? `<div class="flex items-center justify-between gap-2 text-[10px] tabular pt-0.5"><div class="text-slate-300">Entry <b class="text-amber-300">$${Number(al.entry).toFixed(2)}</b> • SL <b class="text-rose-300">$${Number(al.sl || 0).toFixed(2)}</b> • TP1 <b class="text-emerald-300">$${Number(al.tp1 || 0).toFixed(2)}</b></div><button data-cp type="button" class="px-2 py-0.5 rounded-md bg-violet-600/80 hover:bg-violet-500 text-white text-[9.5px] font-black shrink-0">Copy</button></div>` : ''}
-        <div class="flex items-center justify-between text-[9px] text-slate-400"><span>ចុចលើសារដើម្បីផ្អាក • អូសចោលដើម្បីបិទ</span><span>${isP ? 'ត្រៀមមុនចូល' : 'សញ្ញាច្បាស់'}</span></div>
-      </div><div class="w-full h-1 bg-white/10 overflow-hidden"><div data-bar class="h-full ${barCls}" style="width:100%"></div></div>`;
+      card.className = `smart-alert-card alert-enter pointer-events-auto rounded-xl bg-[#0d0824]/95 backdrop-blur-xl border ${bCls} overflow-hidden`;
+      card.innerHTML = `<div class="px-2.5 py-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${pCls}">${esc(al.badge_km || al.stage)}</span>
+            <span class="text-[9px] font-bold text-slate-400 tabular">${esc((al.tf || state.tf1).toUpperCase())} • ${esc(al.time || '')}</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <span data-pause class="hidden px-1 py-0.5 rounded bg-amber-500/25 text-amber-200 text-[8px] font-black">ផ្អាក</span>
+            <button data-x type="button" class="w-5 h-5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          </div>
+        </div>
+        <div class="text-[10.5px] font-bold text-white leading-snug line-clamp-2">${esc(shortReason)}</div>
+        ${al.entry ? `<div class="flex items-center justify-between gap-1.5 text-[9.5px] tabular pt-0.5 border-t border-white/10">
+          <div class="text-slate-300 truncate">E <b class="text-amber-300">$${Number(al.entry).toFixed(1)}</b> • SL <b class="text-rose-300">$${Number(al.sl || 0).toFixed(1)}</b> • TP <b class="text-emerald-300">$${Number(al.tp1 || 0).toFixed(1)}</b></div>
+          <button data-cp type="button" class="px-2 py-0.5 rounded bg-violet-600/85 hover:bg-violet-500 text-white text-[9px] font-black shrink-0">Copy</button>
+        </div>` : ''}
+      </div><div class="w-full h-0.5 bg-white/10 overflow-hidden"><div data-bar class="h-full ${barCls}" style="width:100%"></div></div>`;
+
       stack.prepend(card);
       playChime(isP ? 'prep' : (isB ? 'buy' : 'sell'));
 
-      let closed = false, paused = false, rem = isP ? 10500 : 12000, lastT = performance.now();
+      let closed = false, paused = false, rem = isP ? 7500 : 9500, lastT = performance.now();
       const DUR = rem, bar = card.querySelector('[data-bar]'), pPill = card.querySelector('[data-pause]');
-      const dismiss = (fly = true) => { if (closed) return; closed = true; const rect = card.getBoundingClientRect(); card.style.opacity = '0'; card.style.transform = 'scale(0.86) translateY(-10px)'; if (fly) flyAlertToBell(rect, al.stage); setTimeout(() => card.remove(), 220); };
+      const dismiss = (fly = true) => { if (closed) return; closed = true; const rect = card.getBoundingClientRect(); card.style.opacity = '0'; card.style.transform = 'scale(0.86) translateY(-8px)'; if (fly) flyAlertToBell(rect, al.stage); setTimeout(() => card.remove(), 200); };
       const tick = (now) => { if (closed) return; const d = Math.min(100, now - lastT); lastT = now; if (!paused) { rem -= d; if (bar) bar.style.width = `${Math.max(0, (rem / DUR) * 100)}%`; if (rem <= 0) { dismiss(true); return; } } requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
       card.querySelector('[data-x]')?.addEventListener('click', (e) => { e.stopPropagation(); dismiss(true); });
@@ -598,8 +591,8 @@
 
       let sw = false, sx = 0, sy = 0, dx = 0, dy = 0, pid = null, mv = false;
       card.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; sw = true; mv = false; pid = e.pointerId; sx = e.clientX; sy = e.clientY; dx = 0; dy = 0; card.classList.add('is-swiping'); try { card.setPointerCapture(pid); } catch {} });
-      card.addEventListener('pointermove', (e) => { if (!sw || e.pointerId !== pid) return; dx = e.clientX - sx; dy = e.clientY - sy; if (Math.abs(dx) > 6 || Math.abs(dy) > 6) mv = true; card.style.transform = `translate3d(${dx}px,${Math.min(20, dy)}px,0) rotate(${dx * 0.03}deg)`; card.style.opacity = String(Math.max(0.25, 1 - Math.hypot(dx, dy) / 220)); });
-      const endSw = (e) => { if (!sw || e.pointerId !== pid) return; sw = false; pid = null; card.classList.remove('is-swiping'); if (!mv) { paused = !paused; pPill?.classList.toggle('hidden', !paused); card.style.transform = ''; card.style.opacity = '1'; return; } if (Math.abs(dx) > 80 || dy < -55) dismiss(true); else { card.style.transform = ''; card.style.opacity = '1'; } };
+      card.addEventListener('pointermove', (e) => { if (!sw || e.pointerId !== pid) return; dx = e.clientX - sx; dy = e.clientY - sy; if (Math.abs(dx) > 6 || Math.abs(dy) > 6) mv = true; card.style.transform = `translate3d(${dx}px,${Math.min(16, dy)}px,0) rotate(${dx * 0.03}deg)`; card.style.opacity = String(Math.max(0.25, 1 - Math.hypot(dx, dy) / 200)); });
+      const endSw = (e) => { if (!sw || e.pointerId !== pid) return; sw = false; pid = null; card.classList.remove('is-swiping'); if (!mv) { paused = !paused; pPill?.classList.toggle('hidden', !paused); card.style.transform = ''; card.style.opacity = '1'; return; } if (Math.abs(dx) > 65 || dy < -45) dismiss(true); else { card.style.transform = ''; card.style.opacity = '1'; } };
       card.addEventListener('pointerup', endSw); card.addEventListener('pointercancel', endSw);
     }
 
@@ -612,12 +605,12 @@
       if (window.ResizeObserver) new ResizeObserver((es) => es.forEach((e) => sync(e.contentRect.width, e.contentRect.height))).observe(c.parentElement || c);
       else window.addEventListener('resize', () => { const rr = c.getBoundingClientRect(); sync(rr.width, rr.height); });
     }
-    function showToast(msg, tone = 'info') { const el = $('miniToast'); if (!el) return; el.textContent = msg; el.className = `fixed top-14 left-1/2 -translate-x-1/2 z-[110] px-3.5 py-2 rounded-xl bg-[#120b2e]/96 border text-xs font-black shadow-2xl ${tone === 'win' ? 'border-emerald-400/70 text-emerald-200' : tone === 'err' ? 'border-rose-400/70 text-rose-200' : 'border-violet-400/60 text-white'}`; clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 2400); }
+    function showToast(msg, tone = 'info') { const el = $('miniToast'); if (!el) return; el.textContent = msg; el.className = `fixed top-14 left-1/2 -translate-x-1/2 z-[110] px-3.5 py-2 rounded-xl bg-[#120b2e]/96 border text-xs font-black shadow-2xl ${tone === 'win' ? 'border-emerald-400/70 text-emerald-200' : tone === 'err' ? 'border-rose-400/70 text-rose-200' : 'border-violet-400/60 text-white'}`; clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 2200); }
     function playChime(type = 'buy') { if (!state.soundOn) return; try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const ctx = new AC(); (type === 'buy' ? [587.33, 880] : type === 'sell' ? [659.25, 440] : [523.25, 659.25]).forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + i * 0.1; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22); o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + 0.24); }); } catch {} }
     async function copyText(txt, label = 'បាន Copy លេខរួចរាល់!') { try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt); else { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } showToast(label, 'win'); } catch {} }
     function syncSoundIcon() { $('icoSoundSlot').innerHTML = state.soundOn ? SVG_ICONS.volOn : SVG_ICONS.volOff; $('lblSoundTxt').textContent = state.soundOn ? 'សំឡេង' : 'បិទ'; }
 
-    /* 3. 3-EXCHANGE LIVE GOLD WEBSOCKETS */
+    /* 3. 3-EXCHANGE LIVE GOLD WEBSOCKETS WITH AUTO-RECONNECT */
     function ingestQuote(src, px) {
       if (!Number.isFinite(px) || px <= 1000) return;
       if (src === 'binance') state.paxgRef = px; else if (src === 'okx') state.xautRef = px; else state.bybitRef = px;
@@ -627,7 +620,8 @@
       const est = +(px + basis).toFixed(2);
       if (Math.abs(est - state.bid) <= 15.0) { state.lastWsTickTs = Date.now(); if (est !== state.bid) applyLiveTickPrice(est); }
     }
-    function connectWsFeeds() {
+
+    function connectBinanceWs() {
       try {
         const ws = new WebSocket('wss://stream.binance.com:9443/stream?streams=paxgusdt@trade/paxgusdt@bookTicker/paxgusdt@depth20@100ms');
         ws.onmessage = (ev) => {
@@ -644,17 +638,28 @@
             } else { const pb = parseFloat(d.b || d.p || 0), pa = parseFloat(d.a || pb); if (pb > 1000) ingestQuote('binance', (pb + pa) * 0.5); }
           } catch {}
         };
-        ws.onclose = () => setTimeout(connectWsFeeds, 2200); ws.onerror = () => ws.close();
+        ws.onclose = () => setTimeout(connectBinanceWs, 3000);
+        ws.onerror = () => { try { ws.close(); } catch {} };
       } catch {}
+    }
+
+    function connectOkxWs() {
       try {
-        const okx = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
-        okx.onopen = () => okx.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'tickers', instId: 'XAUT-USDT' }, { channel: 'trades', instId: 'XAUT-USDT' }] }));
-        okx.onmessage = (ev) => { try { const it = JSON.parse(ev.data).data?.[0]; if (it) { const b = parseFloat(it.bidPx || it.px || it.last || 0), a = parseFloat(it.askPx || b); if (b > 1000) ingestQuote('okx', (b + a) * 0.5); } } catch {} };
+        const ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
+        ws.onopen = () => ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'tickers', instId: 'XAUT-USDT' }, { channel: 'trades', instId: 'XAUT-USDT' }] }));
+        ws.onmessage = (ev) => { try { const it = JSON.parse(ev.data).data?.[0]; if (it) { const b = parseFloat(it.bidPx || it.px || it.last || 0), a = parseFloat(it.askPx || b); if (b > 1000) ingestQuote('okx', (b + a) * 0.5); } } catch {} };
+        ws.onclose = () => setTimeout(connectOkxWs, 3500);
+        ws.onerror = () => { try { ws.close(); } catch {} };
       } catch {}
+    }
+
+    function connectBybitWs() {
       try {
-        const by = new WebSocket('wss://stream.bybit.com/v5/public/spot');
-        by.onopen = () => by.send(JSON.stringify({ op: 'subscribe', args: ['tickers.XAUTUSDT'] }));
-        by.onmessage = (ev) => { try { const px = parseFloat(JSON.parse(ev.data).data?.lastPrice || 0); if (px > 1000) ingestQuote('bybit', px); } catch {} };
+        const ws = new WebSocket('wss://stream.bybit.com/v5/public/spot');
+        ws.onopen = () => ws.send(JSON.stringify({ op: 'subscribe', args: ['tickers.XAUTUSDT'] }));
+        ws.onmessage = (ev) => { try { const px = parseFloat(JSON.parse(ev.data).data?.lastPrice || 0); if (px > 1000) ingestQuote('bybit', px); } catch {} };
+        ws.onclose = () => setTimeout(connectBybitWs, 4500);
+        ws.onerror = () => { try { ws.close(); } catch {} };
       } catch {}
     }
 
@@ -683,16 +688,18 @@
       patchCandles(state.bid);
     }
 
-    /* 4. FETCH SNAPSHOT */
+    /* 4. RENDER-PROOF FETCH SNAPSHOT (15S TIMEOUT + COLD-START STATUS) */
     async function fetchSnapshot() {
-      if (state.isFetching) return;
+      if (state.isFetching || document.hidden) return;
       state.isFetching = true;
-      const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 4500);
+      const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 15000);
       try {
         const res = await fetch(`/api/reaksmey/snapshot?tf1=${encodeURIComponent(state.tf1)}&tf2=${encodeURIComponent(state.tf2)}&bid_pct=${state.bidPct}&ask_pct=${state.askPct}`, { cache: 'no-store', signal: ctrl.signal });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (!data?.ok) return;
+        if (!data?.ok) throw new Error('Empty payload');
+
+        state.failCount = 0;
         state.weekendClosed = Boolean(data.weekend_closed);
         const sBid = Number(data.bid || data.price || 0);
         state.spread = Math.max(0.05, Number(data.spread || 0.25));
@@ -707,8 +714,20 @@
         if (finalBid > 1000) applyLiveTickPrice(finalBid);
         renderAll(data);
         const al = data.consensus?.alert;
-        if (al?.id && al.id !== state.lastAlertIdShown) { state.lastAlertIdShown = al.id; spawnSmartAlert(al); }
-      } catch {} finally { clearTimeout(tid); state.isFetching = false; }
+        if (al?.id && ALLOWED_ALERT_STAGES.has(al.stage) && al.id !== state.lastAlertIdShown) {
+          state.lastAlertIdShown = al.id;
+          spawnSmartAlert(al);
+        }
+      } catch {
+        state.failCount += 1;
+        if (!state.snap) {
+          $('hdrFeedStatus').textContent = 'WAKING SERVER...';
+          $('c1StatusPill').textContent = `WAKING SERVER (${state.failCount})...`;
+        }
+      } finally {
+        clearTimeout(tid);
+        state.isFetching = false;
+      }
     }
 
     /* 5. MASTER DOM RENDER */
@@ -736,18 +755,15 @@
       if ($('eyeR')) $('eyeR').setAttribute('fill', eyeCol);
 
       updateChartMeta('c1', data.chart1); updateChartMeta('c2', data.chart2);
-      renderSecondBrainHud(cons);
-      renderDecision(cons); renderAiBox(cons);
+      renderSecondBrainHud(cons); renderDecision(cons); renderAiBox(cons);
       renderBoard(data); renderFeed(desk.feed_logs || data.signal_logs || []); renderVetoes(desk.veto_counts || data.veto_counts || {});
     }
 
     function renderSecondBrainHud(cons) {
-      const m100 = cons.matrix100 || {};
-      const pillars = m100.pillars || cons.agents || [];
+      const m100 = cons.matrix100 || {}, pillars = m100.pillars || cons.agents || [];
       const pass100 = Number(m100.pass_count ?? (Number(cons.passes_count || 0) * 10));
       const veto100 = Number(m100.veto_count ?? (cons.vetoes || []).length);
-      const buy100 = Number(m100.buy_brains ?? cons.buy_pts ?? 0);
-      const sell100 = Number(m100.sell_brains ?? cons.sell_pts ?? 0);
+      const buy100 = Number(m100.buy_brains ?? cons.buy_pts ?? 0), sell100 = Number(m100.sell_brains ?? cons.sell_pts ?? 0);
 
       $('sbVoteRatio').textContent = `${pass100} / 100 PASS`;
       $('sbNetLinks').textContent = String(320 + pass100 * 3);
@@ -758,35 +774,25 @@
       $('sbRoutingState').className = `text-xs font-black ${cons.verdict === 'LONG' ? 'text-emerald-300' : cons.verdict === 'SHORT' || cons.verdict === 'VETO' ? 'text-rose-300' : 'text-sky-300'}`;
       $('sbAntiChaseTag').textContent = m100.chase_guard_km || 'ANTI-CHASE ARMED';
 
-      // Center 3D Orb & Quadrant Nodes
       const isL = cons.verdict === 'LONG', isS = cons.verdict === 'SHORT', isV = cons.verdict === 'VETO', isP = cons.stage === 'PREPARE_BUY' || cons.stage === 'PREPARE_SELL';
       $('torusOrbGlow').className = `absolute -inset-4 rounded-full blur-xl transition-colors duration-300 ${isL ? 'bg-emerald-500/45' : isS ? 'bg-rose-500/45' : isP ? 'bg-amber-400/40' : isV ? 'bg-rose-600/35' : 'bg-violet-500/25'}`;
-      $('torusStateText').textContent = isL ? `BUY NOW • ${pass100}/100` : isS ? `SELL NOW • ${pass100}/100` : isP ? `${cons.stage === 'PREPARE_BUY' ? 'PREP BUY' : 'PREP SELL'} • ${pass100}%` : isV ? 'VETO BLOCKED' : 'MONITORING';
+      $('torusStateText').textContent = isL ? `BUY • ${pass100}/100` : isS ? `SELL • ${pass100}/100` : isP ? `${cons.stage === 'PREPARE_BUY' ? 'PREP BUY' : 'PREP SELL'} • ${pass100}%` : isV ? 'VETO BLOCKED' : 'MONITORING';
       const p = cons.plan || {};
-      $('torusPlanMini').textContent = p.entry ? `Entry $${Number(p.entry).toFixed(2)} • SL $${Number(p.sl).toFixed(2)} • TP1 $${Number(p.tp || p.tp1).toFixed(2)}` : 'Waiting for Pullback / Clean Zone';
+      $('torusPlanMini').textContent = p.entry ? `Entry $${Number(p.entry).toFixed(2)} • SL $${Number(p.sl).toFixed(2)} • TP1 $${Number(p.tp || p.tp1).toFixed(2)}` : 'Scanning...';
 
       const q = m100.quadrants || {};
       $('nodeScoutVal').textContent = q.scout || `${buy100}/${sell100}`;
       $('nodeRecallVal').textContent = q.recall || `${cons.confluence_pct ?? 0}%`;
-      $('nodeExecVal').textContent = q.execute || (cons.decision?.action_code || 'WAIT');
+      $('nodeExecVal').textContent = q.execute || 'WAIT';
       $('nodeRiskVal').textContent = q.risk || (veto100 > 0 ? `${veto100} VETO` : 'CLEAR');
 
-      // 10 Pillars Grid (each represents 10 real micro-brains = 100 Brains)
       const pSig = JSON.stringify(pillars.map((x) => [x.id, x.state, x.pass_10])) + '|' + state.selectedPillarId;
       if (state.sig.pillars !== pSig) {
         state.sig.pillars = pSig;
         $('pillarsGrid').innerHTML = pillars.map((pl) => {
-          const st = pl.state || 'WAIT';
-          const cls = st === 'PASS' ? 'pillar-pass' : st === 'VETO' ? 'pillar-veto' : st === 'WARN' ? 'pillar-warn' : '';
+          const st = pl.state || 'WAIT', cls = st === 'PASS' ? 'pillar-pass' : st === 'VETO' ? 'pillar-veto' : st === 'WARN' ? 'pillar-warn' : '';
           const bCol = st === 'PASS' ? 'text-emerald-300' : st === 'VETO' ? 'text-rose-400' : st === 'WARN' ? 'text-amber-300' : 'text-violet-300';
-          const scoreTxt = pl.pass_10 !== undefined ? `${pl.pass_10}/10` : st;
-          return `<button type="button" onclick="inspectPillar('${esc(pl.id)}')" class="pillar-chip ${cls} ${state.selectedPillarId === pl.id ? 'ring-1 ring-white/70' : ''} rounded-xl px-2.5 py-1.5 text-left">
-            <div class="flex items-center justify-between gap-1">
-              <span class="font-black text-white truncate">${esc(pl.id)}</span>
-              <span class="font-black tabular ${bCol} shrink-0">${esc(scoreTxt)}</span>
-            </div>
-            <div class="text-[9px] text-slate-400 truncate mt-0.5">${esc(pl.short || pl.msg)}</div>
-          </button>`;
+          return `<button type="button" onclick="inspectPillar('${esc(pl.id)}')" class="pillar-chip ${cls} ${state.selectedPillarId === pl.id ? 'ring-1 ring-white/70' : ''} rounded-xl px-2.5 py-1.5 text-left"><div class="flex items-center justify-between gap-1"><span class="font-black text-white truncate">${esc(pl.id)}</span><span class="font-black tabular ${bCol} shrink-0">${esc(pl.pass_10 !== undefined ? `${pl.pass_10}/10` : st)}</span></div><div class="text-[9px] text-slate-400 truncate mt-0.5">${esc(pl.short || pl.msg)}</div></button>`;
         }).join('');
       }
       if (state.selectedPillarId) renderPillarDetail(pillars.find((x) => x.id === state.selectedPillarId));
@@ -795,10 +801,8 @@
     function renderPillarDetail(pl) {
       if (!pl) return;
       const nodes = Array.isArray(pl.nodes) ? pl.nodes : [];
-      const chips = nodes.length
-        ? `<div class="grid grid-cols-2 sm:grid-cols-5 gap-1 mt-1.5">${nodes.map((n) => `<div class="rounded-md px-2 py-1 border text-[9px] flex items-center justify-between gap-1 ${n.st === 'PASS' ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200' : n.st === 'VETO' ? 'bg-rose-500/18 border-rose-400/50 text-rose-200' : 'bg-white/5 border-white/10 text-slate-400'}"><span class="truncate font-bold">${esc(n.name)}</span><b class="shrink-0">${esc(n.st)}</b></div>`).join('')}</div>`
-        : '';
-      $('pillarInspector').innerHTML = `<div class="flex items-center justify-between gap-2"><b class="text-white">${esc(pl.id)} (${pl.pass_10 ?? '--'}/10 Micro-Brains):</b><span class="text-violet-300">${esc(pl.msg)}</span></div>${chips}`;
+      const chips = nodes.length ? `<div class="grid grid-cols-2 sm:grid-cols-5 gap-1 mt-1.5">${nodes.map((n) => `<div class="rounded-md px-2 py-1 border text-[9px] flex items-center justify-between gap-1 ${n.st === 'PASS' ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200' : n.st === 'VETO' ? 'bg-rose-500/18 border-rose-400/50 text-rose-200' : 'bg-white/5 border-white/10 text-slate-400'}"><span class="truncate font-bold">${esc(n.name)}</span><b class="shrink-0">${esc(n.st)}</b></div>`).join('')}</div>` : '';
+      $('pillarInspector').innerHTML = `<div class="flex items-center justify-between gap-2"><b class="text-white">${esc(pl.id)} (${pl.pass_10 ?? '--'}/10):</b><span class="text-violet-300">${esc(pl.msg)}</span></div>${chips}`;
     }
     window.inspectPillar = (id) => { state.selectedPillarId = id; const ps = state.snap?.consensus?.matrix100?.pillars || state.snap?.consensus?.agents || []; renderPillarDetail(ps.find((x) => x.id === id)); };
 
@@ -810,11 +814,8 @@
       ce.className = `text-[10px] font-bold tabular hidden sm:inline ${ch.change >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
       $(`${pf}Rsi`).textContent = ch.rsi; $(`${pf}Atr`).textContent = `$${ch.atr}`;
       if ($(`${pf}VwapVal`) && !state.anim[pf].hover.active) $(`${pf}VwapVal`).textContent = ch.vwap > 0 ? `$${ch.vwap.toFixed(1)}` : '--';
-      if (pf === 'c1') {
-        $('c1Cvd').textContent = `${ch.cvd_pct ?? 50}%`;
-        $('c1Cvd').className = ch.cvd_pct >= 56 ? 'text-emerald-300' : ch.cvd_pct <= 44 ? 'text-rose-300' : 'text-slate-200';
-        $('c1Squeeze').classList.toggle('hidden', ch.squeeze_state !== 'FIRING' && ch.squeeze_state !== 'ON');
-      } else $('c2Poc').textContent = ch.poc > 0 ? `$${ch.poc.toFixed(1)}` : '--';
+      if (pf === 'c1') { $('c1Cvd').textContent = `${ch.cvd_pct ?? 50}%`; $('c1Cvd').className = ch.cvd_pct >= 56 ? 'text-emerald-300' : ch.cvd_pct <= 44 ? 'text-rose-300' : 'text-slate-200'; $('c1Squeeze').classList.toggle('hidden', ch.squeeze_state !== 'FIRING' && ch.squeeze_state !== 'ON'); }
+      else $('c2Poc').textContent = ch.poc > 0 ? `$${ch.poc.toFixed(1)}` : '--';
       const pill = $(`${pf}StatusPill`), cons = state.snap?.consensus || {};
       if (pf === 'c1' && (cons.verdict === 'LONG' || cons.verdict === 'SHORT')) {
         pill.textContent = `100 BRAINS: ${cons.verdict === 'LONG' ? 'BUY' : 'SELL'} (${cons.grade})`;
@@ -843,12 +844,12 @@
       $('prepBox').className = `rounded-xl border p-2.5 space-y-2 ${isPB ? 'bg-sky-950/35 border-sky-400/50' : isPS ? 'bg-amber-950/35 border-amber-400/50' : isL ? 'bg-emerald-950/35 border-emerald-400/50' : isS ? 'bg-rose-950/35 border-rose-400/50' : 'bg-black/40 border-violet-400/25'}`;
 
       const rs = Array.isArray(prep.why_km) ? prep.why_km : [], pSig = JSON.stringify(rs);
-      if (state.sig.prep !== pSig) { state.sig.prep = pSig; $('prepReasonsList').innerHTML = rs.length ? rs.map((r) => `<div class="rounded-lg bg-white/5 border border-white/10 px-2 py-1.5 flex items-start gap-1.5 text-slate-200"><span class="mt-0.5 text-sky-300 shrink-0">${SVG_ICONS.zap}</span><span class="leading-snug">${esc(r)}</span></div>`).join('') : '<div class="col-span-full text-slate-400">រង់ចាំ 100 Brains ស្របគ្នាក្នុងតំបន់ល្អ (មិនដេញកំពូល)</div>'; }
+      if (state.sig.prep !== pSig) { state.sig.prep = pSig; $('prepReasonsList').innerHTML = rs.length ? rs.map((r) => `<div class="rounded-lg bg-white/5 border border-white/10 px-2 py-1.5 flex items-start gap-1.5 text-slate-200"><span class="mt-0.5 text-sky-300 shrink-0">${SVG_ICONS.zap}</span><span class="leading-snug">${esc(r)}</span></div>`).join('') : '<div class="col-span-full text-slate-400">រង់ចាំ 100 Brains បញ្ជាក់</div>'; }
 
       const eP = Number(plan.entry || 0), slP = Number(plan.sl || 0), t1 = Number(plan.tp || plan.tp1 || 0), t2 = Number(plan.tp2 || 0), t3 = Number(plan.tp3 || (t2 > 0 && eP > 0 ? eP + (t2 - eP) * 1.45 : 0));
       $('decEntry').textContent = eP > 0 ? `$${eP.toFixed(2)}` : '--'; $('decSl').textContent = slP > 0 ? `$${slP.toFixed(2)}` : '--';
       $('decTp1').textContent = t1 > 0 ? `$${t1.toFixed(2)}` : '--'; $('decTp2').textContent = t2 > 0 ? `$${t2.toFixed(2)}` : '--'; $('decTp3').textContent = t3 > 0 ? `$${t3.toFixed(2)}` : '--';
-      $('decDistPx').textContent = (eP > 0 && state.bid > 1000) ? (Math.abs(state.bid - eP) <= 1.2 ? `នៅក្នុងតំបន់ Entry ($${Math.abs(state.bid - eP).toFixed(2)})` : `ចម្ងាយពី Entry: $${Math.abs(state.bid - eP).toFixed(2)}`) : 'ចម្ងាយពី Entry: --';
+      $('decDistPx').textContent = (eP > 0 && state.bid > 1000) ? `ΔEntry: $${Math.abs(state.bid - eP).toFixed(2)}` : 'Entry: --';
 
       const list = Array.isArray(dec.checklist) ? dec.checklist : [], ok = list.filter((x) => x.ok).length;
       $('decCheckCount').textContent = `${ok}/${list.length || 8} PASS`;
@@ -857,119 +858,73 @@
       if (state.sig.checklist !== cSig) { state.sig.checklist = cSig; $('decChecklist').innerHTML = list.map((it) => `<div class="rounded-lg px-2 py-1.5 border flex items-center justify-between gap-1.5 ${it.ok ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}"><span class="font-bold truncate">${esc(it.label)}</span><span class="shrink-0 ${it.ok ? 'text-emerald-400' : 'text-slate-500'}">${it.ok ? SVG_ICONS.check : SVG_ICONS.x}</span></div>`).join(''); }
     }
 
-    /* 6. 60-120FPS 3D WIREFRAME TORUS + CANDLESTICK CANVAS ENGINE */
+    /* 6. 60-120FPS 3D WIREFRAME TORUS + CANDLESTICKS */
     function drawSecondBrainTorus(dt, now) {
-      const box = state.canvasBox.torusCanvas;
-      if (!box.ctx || !box.w || !box.h) return;
+      const box = state.canvasBox.torusCanvas; if (!box.ctx || !box.w || !box.h) return;
       const ctx = box.ctx; ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
-      const W = box.w, H = box.h, cx = W / 2, cy = H / 2;
-      ctx.clearRect(0, 0, W, H);
-
-      const cons = state.snap?.consensus || {};
-      const isL = cons.verdict === 'LONG', isS = cons.verdict === 'SHORT', isV = cons.verdict === 'VETO', isP = cons.stage === 'PREPARE_BUY' || cons.stage === 'PREPARE_SELL';
+      const W = box.w, H = box.h, cx = W / 2, cy = H / 2; ctx.clearRect(0, 0, W, H);
+      const cons = state.snap?.consensus || {}, isL = cons.verdict === 'LONG', isS = cons.verdict === 'SHORT', isV = cons.verdict === 'VETO', isP = cons.stage === 'PREPARE_BUY' || cons.stage === 'PREPARE_SELL';
       const wireRgb = isL ? '52, 211, 153' : isS ? '251, 113, 133' : isP ? '251, 191, 36' : isV ? '244, 63, 94' : '214, 192, 165';
       const glowRgb = isL ? '16, 185, 129' : isS ? '244, 63, 94' : isP ? '56, 189, 248' : '167, 139, 250';
 
       state.anim.torusRot += dt * (isL || isS ? 0.42 : 0.26);
       const rotY = state.anim.torusRot, rotX = 0.78 + Math.sin(now * 0.0005) * 0.08;
       const cosY = Math.cos(rotY), sinY = Math.sin(rotY), cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-
-      const R = Math.min(W * 0.31, H * 0.44);
-      const r = R * 0.48;
-      const fov = Math.max(W, H) * 1.15;
-
+      const R = Math.min(W * 0.31, H * 0.44), r = R * 0.48, fov = Math.max(W, H) * 1.15;
       const proj = (u, v) => {
-        const x0 = (R + r * Math.cos(v)) * Math.cos(u);
-        const y0 = r * Math.sin(v);
-        const z0 = (R + r * Math.cos(v)) * Math.sin(u);
-        const x1 = x0 * cosY - z0 * sinY;
-        const z1 = x0 * sinY + z0 * cosY;
-        const y2 = y0 * cosX - z1 * sinX;
-        const z2 = y0 * sinX + z1 * cosX;
+        const x0 = (R + r * Math.cos(v)) * Math.cos(u), y0 = r * Math.sin(v), z0 = (R + r * Math.cos(v)) * Math.sin(u);
+        const x1 = x0 * cosY - z0 * sinY, z1 = x0 * sinY + z0 * cosY, y2 = y0 * cosX - z1 * sinX, z2 = y0 * sinX + z1 * cosX;
         const sc = fov / (fov + z2 + R * 1.4);
         return { x: cx + x1 * sc, y: cy + y2 * sc * 0.92, z: z2, sc };
       };
 
-      // Draw Torus Meridian Rings (latitude & longitude mesh like Reference Image 1)
       ctx.lineWidth = 0.75;
-      const U_STEPS = 34, V_STEPS = 16;
-      for (let iu = 0; iu < U_STEPS; iu++) {
-        const u = (iu / U_STEPS) * Math.PI * 2;
-        ctx.beginPath();
-        let avgZ = 0;
-        for (let iv = 0; iv <= V_STEPS; iv++) {
-          const p = proj(u, (iv / V_STEPS) * Math.PI * 2);
-          avgZ += p.z;
-          if (iv === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-        }
-        const depth = Math.max(0.08, Math.min(0.42, 0.24 - (avgZ / (V_STEPS + 1)) / (R * 4.5)));
-        ctx.strokeStyle = `rgba(${wireRgb}, ${depth.toFixed(3)})`;
-        ctx.stroke();
+      const U_S = 32, V_S = 14;
+      for (let iu = 0; iu < U_S; iu++) {
+        const u = (iu / U_S) * Math.PI * 2; ctx.beginPath(); let avgZ = 0;
+        for (let iv = 0; iv <= V_S; iv++) { const p = proj(u, (iv / V_S) * Math.PI * 2); avgZ += p.z; if (iv === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+        ctx.strokeStyle = `rgba(${wireRgb}, ${Math.max(0.08, Math.min(0.42, 0.24 - (avgZ / (V_S + 1)) / (R * 4.5))).toFixed(3)})`; ctx.stroke();
       }
-      for (let iv = 0; iv < V_STEPS; iv += 2) {
-        const v = (iv / V_STEPS) * Math.PI * 2;
-        ctx.beginPath();
-        for (let iu = 0; iu <= U_STEPS; iu++) {
-          const p = proj((iu / U_STEPS) * Math.PI * 2, v);
-          if (iu === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-        }
-        ctx.strokeStyle = `rgba(${wireRgb}, 0.16)`;
-        ctx.stroke();
+      for (let iv = 0; iv < V_S; iv += 2) {
+        const v = (iv / V_S) * Math.PI * 2; ctx.beginPath();
+        for (let iu = 0; iu <= U_S; iu++) { const p = proj((iu / U_S) * Math.PI * 2, v); if (iu === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
+        ctx.strokeStyle = `rgba(${wireRgb}, 0.16)`; ctx.stroke();
       }
 
-      // Draw 100 Glowing Micro-Brain Data Particles flowing along the Torus
       const pass100 = Number(cons.matrix100?.pass_count ?? 50);
       for (let i = 0; i < TORUS_PARTICLES.length; i++) {
-        const pt = TORUS_PARTICLES[i];
-        pt.u += dt * pt.su; pt.v += dt * pt.sv;
-        const p = proj(pt.u, pt.v);
-        const active = i < pass100;
-        const rad = (active ? 2.1 : 1.2) * p.sc;
-        ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
-        ctx.fillStyle = active ? `rgba(${glowRgb}, ${Math.min(0.95, 0.45 + p.sc * 0.5)})` : `rgba(255,255,255,0.22)`;
-        ctx.fill();
+        const pt = TORUS_PARTICLES[i]; pt.u += dt * pt.su; pt.v += dt * pt.sv;
+        const p = proj(pt.u, pt.v), act = i < pass100;
+        ctx.beginPath(); ctx.arc(p.x, p.y, (act ? 2.1 : 1.2) * p.sc, 0, Math.PI * 2);
+        ctx.fillStyle = act ? `rgba(${glowRgb}, ${Math.min(0.95, 0.45 + p.sc * 0.5)})` : 'rgba(255,255,255,0.22)'; ctx.fill();
       }
     }
 
     function render60FpsLoop(now) {
       try {
-        const dt = Math.min(0.05, Math.max(0.001, (now - state.anim.lastTs) / 1000));
-        state.anim.lastTs = now;
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0075);
-        drawSecondBrainTorus(dt, now);
-        if (state.snap) {
-          const p = state.snap.consensus?.plan || null, v = state.snap.consensus?.verdict || 'WAIT', st = state.snap.consensus?.stage || 'WATCH';
-          drawCandles('chartCanvas1', state.snap.chart1, p, v, st, 'c1', dt, pulse, now);
-          drawCandles('chartCanvas2', state.snap.chart2, p, v, st, 'c2', dt, pulse, now);
+        if (!document.hidden) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - state.anim.lastTs) / 1000));
+          state.anim.lastTs = now;
+          const pulse = 0.5 + 0.5 * Math.sin(now * 0.0075);
+          drawSecondBrainTorus(dt, now);
+          if (state.snap) {
+            const p = state.snap.consensus?.plan || null, v = state.snap.consensus?.verdict || 'WAIT', st = state.snap.consensus?.stage || 'WATCH';
+            drawCandles('chartCanvas1', state.snap.chart1, p, v, st, 'c1', dt, pulse, now);
+            drawCandles('chartCanvas2', state.snap.chart2, p, v, st, 'c2', dt, pulse, now);
+          }
         }
       } catch {}
       requestAnimationFrame(render60FpsLoop);
     }
 
-    function roundRect(ctx, x, y, w, h, r) {
-      const rr = Math.min(r, w / 2, h / 2);
-      ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.lineTo(x + w - rr, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
-      ctx.lineTo(x + w, y + h - rr); ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
-      ctx.lineTo(x + rr, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
-      ctx.lineTo(x, y + rr); ctx.quadraticCurveTo(x, y, x + rr, y); ctx.closePath();
-    }
-    function traceSpline(ctx, pts) {
-      if (!pts.length) return;
-      ctx.moveTo(pts[0].x, pts[0].y);
-      if (pts.length === 2) { ctx.lineTo(pts[1].x, pts[1].y); return; }
-      for (let i = 0; i < pts.length - 1; i++) {
-        const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-        ctx.bezierCurveTo(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6, p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6, p2.x, p2.y);
-      }
-    }
+    function roundRect(ctx, x, y, w, h, r) { const rr = Math.min(r, w / 2, h / 2); ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.lineTo(x + w - rr, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rr); ctx.lineTo(x + w, y + h - rr); ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h); ctx.lineTo(x + rr, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rr); ctx.lineTo(x, y + rr); ctx.quadraticCurveTo(x, y, x + rr, y); ctx.closePath(); }
+    function traceSpline(ctx, pts) { if (!pts.length) return; ctx.moveTo(pts[0].x, pts[0].y); if (pts.length === 2) { ctx.lineTo(pts[1].x, pts[1].y); return; } for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]; ctx.bezierCurveTo(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6, p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6, p2.x, p2.y); } }
 
     function drawCandles(id, ch, aiPlan, verdict, stage, key, dt, pulse, now) {
-      const box = state.canvasBox[id];
-      if (!box.ctx || !box.w || !box.h || !ch?.candles?.length) return;
+      const box = state.canvasBox[id]; if (!box.ctx || !box.w || !box.h || !ch?.candles?.length) return;
       const ctx = box.ctx; ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
       const W = box.w, H = box.h, padL = 6, padR = 62, padT = 10, padB = 20, plotW = W - padL - padR, plotH = H - padT - padB;
       ctx.clearRect(0, 0, W, H);
-
       const candles = ch.candles.slice(-(W < 420 ? 36 : 54)), a = state.anim[key];
       const tPx = Number(state.livePx || ch.price || candles[candles.length - 1].close);
       a.dispPx = smoothExp(a.dispPx, tPx, 38, dt);
@@ -1003,7 +958,7 @@
       if (key === 'c1' && aiPlan && (verdict === 'LONG' || verdict === 'SHORT' || stage === 'PREPARE_BUY' || stage === 'PREPARE_SELL')) {
         const isP = stage === 'PREPARE_BUY' || stage === 'PREPARE_SELL';
         const dL = (val, col, tag) => { if (!val || val < a.lo || val > a.hi) return; const y = yAt(val); ctx.strokeStyle = col; ctx.lineWidth = isP ? 1 : 1.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = col; ctx.font = '800 9px ui-sans-serif, system-ui'; ctx.textAlign = 'right'; ctx.fillText(`${tag} ${Number(val).toFixed(1)}`, W - padR - 4, y - 3); };
-        dL(aiPlan.entry, '#facc15', isP ? 'PULLBACK ENTRY' : 'ENTRY'); dL(aiPlan.sl, '#fb7185', 'SL'); dL(aiPlan.tp || aiPlan.tp1, '#34d399', 'TP1');
+        dL(aiPlan.entry, '#facc15', isP ? 'PREP' : 'ENTRY'); dL(aiPlan.sl, '#fb7185', 'SL'); dL(aiPlan.tp || aiPlan.tp1, '#34d399', 'TP1');
       }
 
       let lastX = padL;
@@ -1056,47 +1011,46 @@
       $('sbBidPx').textContent = state.bid > 0 ? state.bid.toFixed(2) : '----.--'; $('sbAskPx').textContent = state.ask > 0 ? state.ask.toFixed(2) : '----.--';
       $('sbMiniPx').textContent = state.bid > 0 ? `$${state.bid.toFixed(2)}` : '$----.--';
 
-      const pass100 = Number(cons.matrix100?.pass_count ?? (Number(cons.passes_count || 0) * 10));
-      const vt = Number(cons.matrix100?.veto_count ?? (cons.vetoes || []).length);
+      const pass100 = Number(cons.matrix100?.pass_count ?? (Number(cons.passes_count || 0) * 10)), vt = Number(cons.matrix100?.veto_count ?? (cons.vetoes || []).length);
       const dec = cons.decision || {}, prep = cons.prepare || {}, plan = cons.plan || {};
       const eP = Number(plan.entry || state.bid || 0), slP = Number(plan.sl || 0), t1 = Number(plan.tp || plan.tp1 || 0), t2 = Number(plan.tp2 || 0), lot = Math.max(0.01, parseFloat($('sbLotInput').value) || 0.05);
       $('sbPlanEntry').textContent = eP > 0 ? eP.toFixed(2) : '--'; $('sbPlanSl').textContent = slP > 0 ? slP.toFixed(2) : '--'; $('sbPlanTp1').textContent = t1 > 0 ? t1.toFixed(2) : '--'; $('sbPlanTp2').textContent = t2 > 0 ? t2.toFixed(2) : '--';
       if (eP > 0 && slP > 0 && t1 > 0) {
         const rd = Math.max(0.5, Math.abs(eP - slP)), rw = Math.max(0.5, Math.abs(t1 - eP)), rr = rw / rd;
         $('sbRrNet').textContent = `+$${Math.max(0, rw * lot * 100 - lot * 7).toFixed(1)} / -$${Math.max(0.1, rd * lot * 100 + lot * 7).toFixed(1)} (${rr.toFixed(1)}:1)`;
-        $('sbRrNet').className = rr >= 1.7 ? 'font-black text-emerald-300' : 'font-black text-amber-300';
+        $('sbRrNet').className = rr >= 1.5 ? 'font-black text-emerald-300' : 'font-black text-amber-300';
       } else $('sbRrNet').textContent = 'R:R --';
 
       const vc = $('sbVerdictCard'), vi = $('sbVerdictIcon'), vtEl = $('sbVerdictTitle'), vs = $('sbVerdictSub'), vp = $('sbPassPill'), mv = $('sbMiniVerdict');
       if (cons.verdict === 'LONG') {
         vc.className = 'rounded-xl bg-emerald-950/60 border border-emerald-400/75 p-2.5 space-y-1'; vi.innerHTML = SVG_ICONS.up; vi.className = 'shrink-0 text-emerald-300';
-        vtEl.className = 'text-xs font-black text-emerald-200 truncate'; vtEl.textContent = `គួរចូល BUY (${cons.grade} • ${pass100}/100)`;
+        vtEl.className = 'text-xs font-black text-emerald-200 truncate'; vtEl.textContent = `BUY (${cons.grade} • ${pass100}/100)`;
         vp.className = 'px-1.5 py-0.5 rounded-md bg-emerald-400 text-[#04140e] text-[9.5px] font-black tabular shrink-0'; vp.textContent = `${pass100}/100`;
-        vs.textContent = dec.summary_km || ''; $('sbBuyHint').textContent = `AI OK`; $('sbSellHint').textContent = 'បញ្ច្រាស';
+        vs.textContent = dec.summary_km || ''; $('sbBuyHint').textContent = 'AI OK'; $('sbSellHint').textContent = 'បញ្ច្រាស';
         mv.textContent = 'BUY'; mv.className = 'text-[9px] font-black text-emerald-400 uppercase';
       } else if (cons.verdict === 'SHORT') {
         vc.className = 'rounded-xl bg-rose-950/60 border border-rose-400/75 p-2.5 space-y-1'; vi.innerHTML = SVG_ICONS.down; vi.className = 'shrink-0 text-rose-300';
-        vtEl.className = 'text-xs font-black text-rose-200 truncate'; vtEl.textContent = `គួរចូល SELL (${cons.grade} • ${pass100}/100)`;
+        vtEl.className = 'text-xs font-black text-rose-200 truncate'; vtEl.textContent = `SELL (${cons.grade} • ${pass100}/100)`;
         vp.className = 'px-1.5 py-0.5 rounded-md bg-rose-500 text-white text-[9.5px] font-black tabular shrink-0'; vp.textContent = `${pass100}/100`;
-        vs.textContent = dec.summary_km || ''; $('sbSellHint').textContent = `AI OK`; $('sbBuyHint').textContent = 'បញ្ច្រាស';
+        vs.textContent = dec.summary_km || ''; $('sbSellHint').textContent = 'AI OK'; $('sbBuyHint').textContent = 'បញ្ច្រាស';
         mv.textContent = 'SELL'; mv.className = 'text-[9px] font-black text-rose-400 uppercase';
       } else if (cons.stage === 'PREPARE_BUY' || cons.stage === 'PREPARE_SELL') {
         const pb = cons.stage === 'PREPARE_BUY';
         vc.className = `rounded-xl p-2.5 space-y-1 border ${pb ? 'bg-sky-950/55 border-sky-400/70' : 'bg-amber-950/55 border-amber-400/70'}`;
         vi.innerHTML = SVG_ICONS.zap; vi.className = pb ? 'shrink-0 text-sky-300' : 'shrink-0 text-amber-300';
         vtEl.className = `text-xs font-black truncate ${pb ? 'text-sky-200' : 'text-amber-200'}`; vtEl.textContent = `${pb ? 'ត្រៀម BUY' : 'ត្រៀម SELL'} (${pass100}/100)`;
-        vp.className = `px-1.5 py-0.5 rounded-md text-[9.5px] font-black shrink-0 ${pb ? 'bg-sky-400 text-[#03131c]' : 'bg-amber-400 text-[#1c1103]'}`; vp.textContent = 'WAIT PULLBACK';
+        vp.className = `px-1.5 py-0.5 rounded-md text-[9.5px] font-black shrink-0 ${pb ? 'bg-sky-400 text-[#03131c]' : 'bg-amber-400 text-[#1c1103]'}`; vp.textContent = 'PREPARE';
         vs.textContent = prep.why_km?.[0] || dec.summary_km || ''; $('sbBuyHint').textContent = pb ? 'ត្រៀម' : 'MT5'; $('sbSellHint').textContent = !pb ? 'ត្រៀម' : 'MT5';
         mv.textContent = pb ? 'PREP BUY' : 'PREP SELL'; mv.className = `text-[9px] font-black uppercase ${pb ? 'text-sky-300' : 'text-amber-300'}`;
       } else if (cons.verdict === 'VETO') {
         vc.className = 'rounded-xl bg-rose-950/45 border border-rose-500/60 p-2.5 space-y-1'; vi.innerHTML = SVG_ICONS.ban; vi.className = 'shrink-0 text-rose-400';
-        vtEl.className = 'text-xs font-black text-rose-200 truncate'; vtEl.textContent = `ហាមចូល — ${cons.vetoes?.[0]?.id || 'SHIELD'} VETO`;
+        vtEl.className = 'text-xs font-black text-rose-200 truncate'; vtEl.textContent = `ហាមចូល — ${cons.vetoes?.[0]?.id || 'SHIELD'}`;
         vp.className = 'px-1.5 py-0.5 rounded-md bg-rose-500/30 text-rose-200 text-[9.5px] font-black shrink-0'; vp.textContent = `${vt} VETO`;
         vs.textContent = cons.vetoes?.[0]?.msg || dec.summary_km || ''; $('sbBuyHint').textContent = 'Veto'; $('sbSellHint').textContent = 'Veto';
         mv.textContent = 'VETO'; mv.className = 'text-[9px] font-black text-rose-400 uppercase';
       } else {
         vc.className = 'rounded-xl bg-black/45 border border-violet-400/30 p-2.5 space-y-1'; vi.innerHTML = SVG_ICONS.clock; vi.className = 'shrink-0 text-sky-300';
-        vtEl.className = 'text-xs font-black text-sky-200 truncate'; vtEl.textContent = `រង់ចាំបញ្ជាក់ (${pass100}/100)`;
+        vtEl.className = 'text-xs font-black text-sky-200 truncate'; vtEl.textContent = `រង់ចាំ (${pass100}/100)`;
         vp.className = 'px-1.5 py-0.5 rounded-md bg-violet-500/25 border border-violet-300/35 text-violet-100 text-[9.5px] font-black shrink-0'; vp.textContent = `${pass100}/100`;
         vs.textContent = dec.summary_km || ''; $('sbBuyHint').textContent = 'MT5'; $('sbSellHint').textContent = 'MT5';
         mv.textContent = 'WAIT'; mv.className = 'text-[9px] font-black text-sky-300 uppercase';
@@ -1158,10 +1112,11 @@
     syncSoundIcon(); loadNotifs(); setAiOpen(state.aiOpen); setAiMin(state.aiMin); initAiDrag();
     initCanvasObserver('chartCanvas1'); initCanvasObserver('chartCanvas2'); initCanvasObserver('torusCanvas');
     bindHover('chartCanvas1', 'c1'); bindHover('chartCanvas2', 'c2');
-    connectWsFeeds(); updateTimers(); fetchSnapshot();
+    connectBinanceWs(); connectOkxWs(); connectBybitWs();
+    updateTimers(); fetchSnapshot();
     requestAnimationFrame(render60FpsLoop);
     setInterval(updateTimers, 1000);
-    setInterval(fetchSnapshot, 1000);
+    setInterval(fetchSnapshot, 1200);
   </script>
 </body>
 </html>
