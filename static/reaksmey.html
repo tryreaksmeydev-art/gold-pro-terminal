@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070514" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>TRI PISAL • SECOND BRAIN (100 AI Nodes • V22)</title>
+  <title>TRI PISAL • SECOND BRAIN (100 AI Nodes • V24)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     :root { --border: rgba(139, 92, 246, 0.24); }
@@ -89,7 +89,7 @@
       <span class="font-black text-white/95 tracking-wider text-[10.5px] truncate hidden sm:inline">TRI PISAL</span>
     </div>
     <div class="hidden md:block text-violet-300/75 font-semibold tracking-wide truncate px-2">
-      tri-pisal • second brain neural desk • 100 brains • XAU/USD • V22
+      tri-pisal • second brain neural desk • 100 brains • XAU/USD • V24
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <button id="btnSoundToggle" type="button" title="បើក/បិទសំឡេង" class="px-2 py-1 rounded-md bg-white/5 hover:bg-white/10 text-[10px] font-bold text-slate-300 inline-flex items-center gap-1 transition">
@@ -150,7 +150,7 @@
               <h1 class="text-base sm:text-xl font-black tracking-tight text-white leading-none">TRI PISAL</h1>
               <span class="text-sm sm:text-lg font-extrabold bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 bg-clip-text text-transparent leading-none">Second Brain</span>
             </div>
-            <span id="mobFeedDot" class="lg:hidden inline-flex items-center gap-1 text-[10px] font-black text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>LIVE</span>
+            <span id="mobFeedDot" class="lg:hidden inline-flex items-center gap-1 text-[10px] font-black text-emerald-400"><span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>TURBO</span>
           </div>
           <div class="flex items-center gap-1.5 mt-1.5 flex-wrap text-[10.5px]">
             <span id="hdrRegimeBadge" class="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 font-black">REGIME: SYNC</span>
@@ -169,7 +169,7 @@
             <span id="hdrBannerTag" class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-violet-500/25 text-violet-200 shrink-0">SYNCING</span>
             <span id="hdrBannerTitle" class="text-[11.5px] font-black text-white truncate">កំពុងភ្ជាប់ទិន្នន័យមាស XAU/USD...</span>
           </div>
-          <div id="hdrBannerSub" class="text-[10px] text-slate-300/85 truncate mt-0.5">100 Neural Micro-Brains • Render-Safe Engine</div>
+          <div id="hdrBannerSub" class="text-[10px] text-slate-300/85 truncate mt-0.5">100 Neural Micro-Brains • Direct Turbo WS</div>
         </div>
       </div>
 
@@ -226,7 +226,7 @@
         </div>
         <div id="c1Wrap" class="relative w-full h-[265px] sm:h-[312px]">
           <canvas id="chartCanvas1" class="chart-canvas"></canvas>
-          <div id="c1StatusPill" class="pointer-events-none absolute left-2 bottom-7 px-2.5 py-1 rounded-lg bg-[#09061a]/90 border border-violet-400/35 text-[10px] font-black text-violet-200 tracking-wide">SYNCING LIVE FEED...</div>
+          <div id="c1StatusPill" class="pointer-events-none absolute left-2 bottom-7 px-2.5 py-1 rounded-lg bg-[#09061a]/90 border border-violet-400/35 text-[10px] font-black text-violet-200 tracking-wide">SYNCING TURBO WS...</div>
         </div>
       </div>
 
@@ -466,7 +466,7 @@
     };
 
     const TF_SEC = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
-    const NOTIF_KEY = 'tripisal_ai_notifs_v22';
+    const NOTIF_KEY = 'tripisal_ai_notifs_v24';
     const ALLOWED_ALERT_STAGES = new Set(['BUY', 'SELL', 'PREPARE_BUY', 'PREPARE_SELL']);
     const IS_MOBILE = window.innerWidth < 768;
 
@@ -474,6 +474,7 @@
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     const fmtUsd = (n) => `$${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const smoothExp = (cur, target, speed, dt) => (!Number.isFinite(cur) || cur === 0) ? target : (!Number.isFinite(target) ? cur : (Math.abs(target - cur) < 1e-4 ? target : cur + (target - cur) * (1 - Math.exp(-speed * dt))));
+    function isForexWeekendUTC() { const n = new Date(), d = n.getUTCDay(), h = n.getUTCHours(); return d === 6 || (d === 5 && h >= 22) || (d === 0 && h < 22); }
 
     const TORUS_PARTICLES = Array.from({ length: IS_MOBILE ? 64 : 100 }, (_, i) => ({
       u: (i / (IS_MOBILE ? 64 : 100)) * Math.PI * 2,
@@ -483,9 +484,11 @@
     }));
 
     const state = {
-      tf1: '5m', tf2: '15m', bidPct: 50, askPct: 50, snap: null, weekendClosed: false,
+      tf1: '5m', tf2: '15m', bidPct: 50, askPct: 50, snap: null, weekendClosed: isForexWeekendUTC(),
       bid: 0, ask: 0, livePx: 0, spread: 0.25, tickDir: 0, lastTickFlashTs: 0,
-      paxgRef: 0, paxgBasis: null, xautRef: 0, xautBasis: null, bybitRef: 0, bybitBasis: null, lastWsTickTs: 0,
+      // Exact Old-UI DirectFeed + ServerWS Calibration
+      serverWs: null, serverWsRetry: null, serverWsDelay: 2000, lastServerWsMsgTs: Date.now(), serverWsConnected: false,
+      directWs: null, directWsRetry: null, directSourceType: '', forexOffset: 0, lastRawPrice: 0, lastEmittedBid: 0, lastDirectTickTs: 0,
       lotSize: 0.05, soundOn: true, aiOpen: true, aiMin: window.innerWidth < 1024, notifOpen: false,
       isFetching: false, pollTimer: null, failCount: 0, selectedPillarId: '', lastAlertIdShown: '', unreadCount: 0, notifHistory: [], pxFlashTimer: null,
       sig: { pillars: '', board: '', feed: '', veto: '', checklist: '', prep: '' },
@@ -619,57 +622,212 @@
     async function copyText(txt, label = 'បាន Copy លេខរួចរាល់!') { try { if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt); else { const ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); } showToast(label, 'win'); } catch {} }
     function syncSoundIcon() { $('icoSoundSlot').innerHTML = state.soundOn ? SVG_ICONS.volOn : SVG_ICONS.volOff; $('lblSoundTxt').textContent = state.soundOn ? 'សំឡេង' : 'បិទ'; }
 
-    /* 3. 3-EXCHANGE LIVE GOLD WEBSOCKETS (100ms Ticks) */
-    function ingestQuote(src, px) {
-      if (!Number.isFinite(px) || px <= 1000) return;
-      if (src === 'binance') state.paxgRef = px; else if (src === 'okx') state.xautRef = px; else state.bybitRef = px;
-      if (state.weekendClosed || state.bid <= 1000) return;
-      const basis = src === 'binance' ? state.paxgBasis : src === 'okx' ? state.xautBasis : state.bybitBasis;
-      if (basis === null) return;
-      const est = +(px + basis).toFixed(2);
-      if (Math.abs(est - state.bid) <= 15.0) { state.lastWsTickTs = Date.now(); if (est !== state.bid) applyLiveTickPrice(est); }
+    /* =========================================================================
+       3. EXACT OLD-UI ENGINE: DIRECT FEED (data-stream.binance.vision / OKX)
+          + SERVER WEBSOCKET (/ws/gold/{tf1}) FOR 100% IDENTICAL SPEED & PRICE
+       ========================================================================= */
+    function setCalibration(offset, spread) {
+      if (typeof offset === 'number' && Number.isFinite(offset)) state.forexOffset = offset;
+      const sp = Number(spread);
+      if (Number.isFinite(sp) && sp > 0 && sp < 10) state.spread = sp;
     }
 
-    function connectBinanceWs() {
+    function recalibrateFromForex(forexBidPrice, spread) {
+      const px = Number(forexBidPrice);
+      if (Number.isFinite(px) && px > 1000 && state.lastRawPrice > 1000) {
+        const off = px - state.lastRawPrice;
+        if (Math.abs(off) < 120) state.forexOffset = off;
+      }
+      const sp = Number(spread);
+      if (Number.isFinite(sp) && sp > 0 && sp < 10) state.spread = sp;
+    }
+
+    function emitDirectOrderBook(bids, asks) {
+      if (isForexWeekendUTC() || !Array.isArray(bids) || !Array.isArray(asks)) return;
+      let bVol = 0, aVol = 0;
+      for (let i = 0; i < Math.min(5, bids.length); i++) bVol += parseFloat(bids[i][1]) || 0;
+      for (let i = 0; i < Math.min(5, asks.length); i++) aVol += parseFloat(asks[i][1]) || 0;
+      const tot = bVol + aVol;
+      if (tot <= 0) return;
+      const bp = Math.round((bVol / tot) * 100);
+      if (bp !== state.bidPct) {
+        state.bidPct = bp;
+        state.askPct = 100 - bp;
+        $('obBuyPct').textContent = `${bp}%`;
+        $('obSellPct').textContent = `${100 - bp}%`;
+        $('obBar').style.width = `${bp}%`;
+      }
+    }
+
+    function emitCalibratedDirect(rawBidPx) {
+      if (isForexWeekendUTC() || !Number.isFinite(rawBidPx) || rawBidPx <= 1000) return;
+      state.lastRawPrice = rawBidPx;
+      const bid = Math.round((rawBidPx + state.forexOffset) * 100) / 100;
+      if (state.lastEmittedBid > 1000 && Math.abs(bid - state.lastEmittedBid) > 25) return;
+      state.lastEmittedBid = bid;
+      state.lastDirectTickTs = Date.now();
+      applyLiveTickPrice(bid);
+    }
+
+    function stopDirectFeed() {
+      clearTimeout(state.directWsRetry);
+      state.directWsRetry = null;
+      if (state.directWs) {
+        state.directWs.onopen = null;
+        state.directWs.onmessage = null;
+        state.directWs.onclose = null;
+        state.directWs.onerror = null;
+        try { state.directWs.close(); } catch {}
+        state.directWs = null;
+      }
+    }
+
+    function startDirectFeed(sourceType) {
+      const target = sourceType === 'XAUT' ? 'XAUT' : 'PAXG';
+      if (isForexWeekendUTC()) {
+        stopDirectFeed();
+        state.bidPct = 50; state.askPct = 50;
+        return;
+      }
+      if (state.directWs && state.directSourceType === target) return;
+      state.directSourceType = target;
+      stopDirectFeed();
+      if (document.hidden || !navigator.onLine) return;
+
       try {
-        const ws = new WebSocket('wss://stream.binance.com:9443/stream?streams=paxgusdt@trade/paxgusdt@bookTicker/paxgusdt@depth20@100ms');
-        ws.onmessage = (ev) => {
-          try {
-            const m = JSON.parse(ev.data), st = m.stream || '', d = m.data || {};
-            if (st.includes('depth20')) {
-              const ba = d.bids || [], aa = d.asks || [], bs = ba.reduce((a, b) => a + parseFloat(b[1] || 0), 0), as = aa.reduce((a, b) => a + parseFloat(b[1] || 0), 0), tot = bs + as;
-              if (tot > 0) {
-                const bp = Math.round((bs / tot) * 100);
-                if (bp !== state.bidPct) { state.bidPct = bp; state.askPct = 100 - bp; $('obBuyPct').textContent = `${bp}%`; $('obSellPct').textContent = `${100 - bp}%`; $('obBar').style.width = `${bp}%`; }
-                const b0 = parseFloat(ba[0]?.[0] || 0), bq = parseFloat(ba[0]?.[1] || 0), a0 = parseFloat(aa[0]?.[0] || 0), aq = parseFloat(aa[0]?.[1] || 0);
-                if (b0 > 1000 && a0 > 1000 && (bq + aq) > 0) ingestQuote('binance', (b0 * aq + a0 * bq) / (bq + aq));
-              }
-            } else { const pb = parseFloat(d.b || d.p || 0), pa = parseFloat(d.a || pb); if (pb > 1000) ingestQuote('binance', (pb + pa) * 0.5); }
-          } catch {}
-        };
-        ws.onclose = () => setTimeout(connectBinanceWs, 4000);
-        ws.onerror = () => { try { ws.close(); } catch {} };
+        if (target === 'PAXG') {
+          // Exact Binance Vision CDN stream from directFeed.js (never geo-blocked!)
+          state.directWs = new WebSocket(
+            'wss://data-stream.binance.vision/stream?streams=paxgusdt@aggTrade/paxgusdt@bookTicker/paxgusdt@depth5@100ms'
+          );
+          state.directWs.onmessage = (e) => {
+            if (isForexWeekendUTC()) { stopDirectFeed(); return; }
+            try {
+              const p = JSON.parse(e.data), st = p?.stream || '', d = p?.data;
+              if (!d) return;
+              if (st.includes('depth5') && d.bids && d.asks) emitDirectOrderBook(d.bids, d.asks);
+              else if (d.b && d.a) { const bp = parseFloat(d.b); if (bp > 1000) emitCalibratedDirect(bp); }
+              else if (d.e === 'aggTrade') { const px = parseFloat(d.p); if (px > 1000) emitCalibratedDirect(px); }
+            } catch {}
+          };
+        } else {
+          state.directWs = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
+          state.directWs.onopen = () => {
+            try {
+              state.directWs?.send(JSON.stringify({
+                op: 'subscribe',
+                args: [
+                  { channel: 'tickers', instId: 'XAUT-USDT' },
+                  { channel: 'books5', instId: 'XAUT-USDT' },
+                ],
+              }));
+            } catch {}
+          };
+          state.directWs.onmessage = (e) => {
+            if (isForexWeekendUTC()) { stopDirectFeed(); return; }
+            try {
+              const p = JSON.parse(e.data), ch = p?.arg?.channel, it = p?.data?.[0];
+              if (!it) return;
+              if (ch === 'books5' && it.bids && it.asks) emitDirectOrderBook(it.bids, it.asks);
+              else if (it.bidPx || it.last) { const bp = parseFloat(it.bidPx || it.last); if (bp > 1000) emitCalibratedDirect(bp); }
+            } catch {}
+          };
+        }
+
+        if (state.directWs) {
+          state.directWs.onclose = () => {
+            state.directWs = null;
+            if (!isForexWeekendUTC() && !document.hidden && navigator.onLine && state.directSourceType) {
+              state.directWsRetry = setTimeout(() => startDirectFeed(state.directSourceType), 1200);
+            }
+          };
+          state.directWs.onerror = () => stopDirectFeed();
+        }
       } catch {}
     }
 
-    function connectOkxWs() {
-      try {
-        const ws = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
-        ws.onopen = () => ws.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'tickers', instId: 'XAUT-USDT' }, { channel: 'trades', instId: 'XAUT-USDT' }] }));
-        ws.onmessage = (ev) => { try { const it = JSON.parse(ev.data).data?.[0]; if (it) { const b = parseFloat(it.bidPx || it.px || it.last || 0), a = parseFloat(it.askPx || b); if (b > 1000) ingestQuote('okx', (b + a) * 0.5); } } catch {} };
-        ws.onclose = () => setTimeout(connectOkxWs, 4500);
-        ws.onerror = () => { try { ws.close(); } catch {} };
-      } catch {}
+    /* Server WebSocket (/ws/gold/{tf1}) — Exact same live socket as socketService.js */
+    function closeServerWs() {
+      clearTimeout(state.serverWsRetry);
+      state.serverWsRetry = null;
+      if (state.serverWs) {
+        state.serverWs.onopen = null;
+        state.serverWs.onmessage = null;
+        state.serverWs.onerror = null;
+        state.serverWs.onclose = null;
+        try { state.serverWs.close(); } catch {}
+        state.serverWs = null;
+      }
+      state.serverWsConnected = false;
     }
 
-    function connectBybitWs() {
-      try {
-        const ws = new WebSocket('wss://stream.bybit.com/v5/public/spot');
-        ws.onopen = () => ws.send(JSON.stringify({ op: 'subscribe', args: ['tickers.XAUTUSDT'] }));
-        ws.onmessage = (ev) => { try { const px = parseFloat(JSON.parse(ev.data).data?.lastPrice || 0); if (px > 1000) ingestQuote('bybit', px); } catch {} };
-        ws.onclose = () => setTimeout(connectBybitWs, 5500);
-        ws.onerror = () => { try { ws.close(); } catch {} };
-      } catch {}
+    function connectServerWs() {
+      closeServerWs();
+      if (document.hidden || !navigator.onLine) return;
+
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      state.lastServerWsMsgTs = Date.now();
+      const ws = new WebSocket(`${proto}//${location.host}/ws/gold/${state.tf1}`);
+      state.serverWs = ws;
+
+      ws.onopen = () => {
+        state.serverWsConnected = true;
+        state.serverWsDelay = 2000;
+        state.lastServerWsMsgTs = Date.now();
+        $('hdrFeedStatus').textContent = isForexWeekendUTC() ? 'WEEKEND CLOSED' : 'TURBO WS';
+      };
+
+      ws.onmessage = (ev) => {
+        state.lastServerWsMsgTs = Date.now();
+        try {
+          const msg = JSON.parse(ev.data);
+          if (!msg || msg.type === 'ping') return;
+
+          if (msg.type === 'full') {
+            if (msg.interval && msg.interval !== state.tf1) return;
+            setCalibration(msg.basis_offset, msg.spread);
+            startDirectFeed(msg.raw_feed === 'XAUT' ? 'XAUT' : 'PAXG');
+
+            const px = Number(msg.bid || msg.price || 0);
+            if (px > 1000) {
+              state.lastEmittedBid = px;
+              applyLiveTickPrice(px);
+            }
+            // Instant chart1 update straight from /ws/gold (identical speed to old UI!)
+            if (state.snap?.chart1 && Array.isArray(msg.candles) && msg.candles.length) {
+              const c1 = state.snap.chart1;
+              c1.candles = msg.candles.slice(-85);
+              if (Array.isArray(msg.ema20_line)) c1.ema20_line = msg.ema20_line.slice(-85);
+              if (Array.isArray(msg.ema50_line)) c1.ema50_line = msg.ema50_line.slice(-85);
+              if (msg.smc) c1.smc = msg.smc;
+              if (Number.isFinite(Number(msg.rsi))) c1.rsi = Number(msg.rsi);
+              if (Number.isFinite(Number(msg.atr))) c1.atr = Number(msg.atr);
+              if (Number.isFinite(Number(msg.change))) c1.change = Number(msg.change);
+              if (Number.isFinite(Number(msg.change_pct))) c1.change_pct = Number(msg.change_pct);
+              updateChartMeta('c1', c1);
+            }
+          } else if (msg.type === 'tick') {
+            const tickPx = Number(msg.price || msg.bid || 0);
+            if (Number.isFinite(tickPx) && tickPx > 1000) {
+              if (msg.is_forex) recalibrateFromForex(tickPx, msg.spread);
+              else if (Number(msg.spread) > 0 && Number(msg.spread) < 10) state.spread = Number(msg.spread);
+              state.lastEmittedBid = tickPx;
+              applyLiveTickPrice(tickPx);
+            }
+          }
+        } catch {}
+      };
+
+      ws.onerror = () => { try { ws.close(); } catch {} };
+      ws.onclose = () => {
+        state.serverWs = null;
+        state.serverWsConnected = false;
+        if (!document.hidden && navigator.onLine) {
+          $('hdrFeedStatus').textContent = 'SYNCING...';
+          state.serverWsRetry = setTimeout(connectServerWs, state.serverWsDelay);
+          state.serverWsDelay = Math.min(state.serverWsDelay * 1.5, 10000);
+        }
+      };
     }
 
     function patchCandles(px) {
@@ -683,7 +841,9 @@
           ch.candles.push({ time: barTs, open: last.close || px, high: Math.max(last.close || px, px), low: Math.min(last.close || px, px), close: px, volume: 1 });
           if (ch.candles.length > 90) ch.candles.shift();
         } else {
-          last.close = px; if (px > last.high) last.high = px; if (px < last.low) last.low = px;
+          last.close = px;
+          if (px > last.high) last.high = px;
+          if (px < last.low) last.low = px;
         }
       });
     }
@@ -691,17 +851,31 @@
     function applyLiveTickPrice(newBid) {
       if (!Number.isFinite(newBid) || newBid <= 1000) return;
       const up = state.bid > 0 && newBid > state.bid, dn = state.bid > 0 && newBid < state.bid;
-      state.bid = newBid; state.livePx = newBid; state.ask = +(newBid + state.spread).toFixed(2);
-      if (up) { state.tickDir = 1; state.lastTickFlashTs = performance.now(); } else if (dn) { state.tickDir = -1; state.lastTickFlashTs = performance.now(); }
+      state.bid = newBid;
+      state.livePx = newBid;
+      state.ask = +(newBid + state.spread).toFixed(2);
+      if (up) { state.tickDir = 1; state.lastTickFlashTs = performance.now(); }
+      else if (dn) { state.tickDir = -1; state.lastTickFlashTs = performance.now(); }
+
       const el = $('hdrGoldPx'); el.textContent = `XAU ${fmtUsd(state.bid)}`;
-      if (up || dn) { el.style.color = up ? '#34d399' : '#fb7185'; clearTimeout(state.pxFlashTimer); state.pxFlashTimer = setTimeout(() => { el.style.color = '#fcd34d'; }, 200); }
+      if (up || dn) {
+        el.style.color = up ? '#34d399' : '#fb7185';
+        clearTimeout(state.pxFlashTimer);
+        state.pxFlashTimer = setTimeout(() => { el.style.color = '#fcd34d'; }, 200);
+      }
       const bs = state.bid.toFixed(2), as = state.ask.toFixed(2);
-      $('hdrBidAsk').textContent = `B ${bs} / A ${as}`; $('sbBidPx').textContent = bs; $('sbAskPx').textContent = as; $('sbMiniPx').textContent = `$${bs}`;
-      $('c1Price').textContent = fmtUsd(state.bid); $('c2Price').textContent = fmtUsd(state.bid);
+      $('hdrBidAsk').textContent = `B ${bs} / A ${as}`;
+      $('hdrSpread').textContent = `Spd $${state.spread.toFixed(2)}`;
+      $('sbSpreadTxt').textContent = `Spread $${state.spread.toFixed(2)}`;
+      $('sbBidPx').textContent = bs;
+      $('sbAskPx').textContent = as;
+      $('sbMiniPx').textContent = `$${bs}`;
+      $('c1Price').textContent = fmtUsd(state.bid);
+      $('c2Price').textContent = fmtUsd(state.bid);
       patchCandles(state.bid);
     }
 
-    /* 4. RENDER-SAFE SEQUENTIAL POLLING (NEVER OVERLOADS SERVER) */
+    /* 4. 100-BRAIN SNAPSHOT POLL (Light 4s Sequential Poll — WS handles 100ms live ticks!) */
     function scheduleNextPoll(delayMs) {
       clearTimeout(state.pollTimer);
       state.pollTimer = setTimeout(() => fetchSnapshot(false), delayMs);
@@ -709,7 +883,7 @@
 
     async function fetchSnapshot(forceImmediate = false) {
       if (state.isFetching) return;
-      if (document.hidden && !forceImmediate) { scheduleNextPoll(4000); return; }
+      if (document.hidden && !forceImmediate) { scheduleNextPoll(5000); return; }
 
       state.isFetching = true;
       const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 14000);
@@ -724,17 +898,21 @@
 
         state.failCount = 0;
         state.weekendClosed = Boolean(data.weekend_closed);
+        setCalibration(data.basis_offset, data.spread);
+        startDirectFeed(data.raw_feed === 'XAUT' ? 'XAUT' : 'PAXG');
+
         const sBid = Number(data.bid || data.price || 0);
-        state.spread = Math.max(0.05, Number(data.spread || 0.25));
-        if (!state.weekendClosed && sBid > 1000) {
-          if (state.paxgRef > 1000) state.paxgBasis = state.paxgBasis === null ? (sBid - state.paxgRef) : (state.paxgBasis * 0.72 + (sBid - state.paxgRef) * 0.28);
-          if (state.xautRef > 1000) state.xautBasis = state.xautBasis === null ? (sBid - state.xautRef) : (state.xautBasis * 0.72 + (sBid - state.xautRef) * 0.28);
-          if (state.bybitRef > 1000) state.bybitBasis = state.bybitBasis === null ? (sBid - state.bybitRef) : (state.bybitBasis * 0.72 + (sBid - state.bybitRef) * 0.28);
-        }
-        const wsFresh = !state.weekendClosed && (Date.now() - state.lastWsTickTs < 2200);
-        const finalBid = (wsFresh && state.livePx > 1000 && Math.abs(state.livePx - sBid) <= 8.0) ? state.livePx : sBid;
+        const directFresh = !state.weekendClosed && (Date.now() - state.lastDirectTickTs < 2500);
         state.snap = data;
-        if (finalBid > 1000) applyLiveTickPrice(finalBid);
+
+        // Keep live 100ms DirectFeed price if fresh; otherwise apply exact server spot price
+        if (directFresh && state.livePx > 1000) {
+          patchCandles(state.livePx);
+        } else if (sBid > 1000) {
+          state.lastEmittedBid = sBid;
+          applyLiveTickPrice(sBid);
+        }
+
         renderAll(data);
 
         const al = data.consensus?.alert;
@@ -742,14 +920,15 @@
           state.lastAlertIdShown = al.id;
           spawnSmartAlert(al);
         }
-        scheduleNextPoll(3500); // Clean 3.5s Server Poll + 100ms WS Ticks = Ultra-Smooth on Render!
+        // Gentle 4s poll when WS is active (saves Render CPU!), 2.5s if WS disconnected
+        scheduleNextPoll(state.serverWsConnected ? 4000 : 2500);
       } catch {
         state.failCount += 1;
         if (!state.snap) {
-          $('hdrFeedStatus').textContent = 'WAKING RENDER...';
+          $('hdrFeedStatus').textContent = 'WAKING SERVER...';
           $('c1StatusPill').textContent = `កំពុងដាស់ Server (${state.failCount})...`;
         }
-        scheduleNextPoll(Math.min(8000, 2500 + state.failCount * 1000));
+        scheduleNextPoll(Math.min(7000, 2200 + state.failCount * 800));
       } finally {
         clearTimeout(tid);
         state.isFetching = false;
@@ -760,7 +939,7 @@
     function renderAll(data) {
       const cons = data.consensus || {}, dec = cons.decision || {}, desk = data.desk || {};
       $('hdrClock').textContent = data.server_time_kh || '--';
-      $('hdrFeedStatus').textContent = data.weekend_closed ? 'WEEKEND CLOSED' : 'LIVE 3X WS';
+      $('hdrFeedStatus').textContent = data.weekend_closed ? 'WEEKEND CLOSED' : (state.serverWsConnected ? 'TURBO WS' : 'LIVE SYNC');
       $('hdrGoldPx').textContent = `XAU ${fmtUsd(state.bid)}`;
       $('hdrSpread').textContent = `Spd $${state.spread.toFixed(2)}`;
       $('hdrSessionBadge').textContent = data.session || 'Live Market';
@@ -884,9 +1063,9 @@
       if (state.sig.checklist !== cSig) { state.sig.checklist = cSig; $('decChecklist').innerHTML = list.map((it) => `<div class="rounded-lg px-2 py-1.5 border flex items-center justify-between gap-1.5 ${it.ok ? 'bg-emerald-500/12 border-emerald-400/35 text-emerald-200' : 'bg-white/5 border-white/10 text-slate-400'}"><span class="font-bold truncate">${esc(it.label)}</span><span class="shrink-0 ${it.ok ? 'text-emerald-400' : 'text-slate-500'}">${it.ok ? SVG_ICONS.check : SVG_ICONS.x}</span></div>`).join(''); }
     }
 
-    /* 6. SILKY CANVAS LOOP (Mobile Battery-Smart Torus + Crisp MT5 Candlesticks) */
+    /* 6. SILKY CANVAS LOOP (3D TORUS + CRISP MT5 CANDLESTICKS) */
     function drawSecondBrainTorus(dt, now) {
-      if (IS_MOBILE && (now - state.anim.lastTorusTs) < 33) return; // Cap 30fps on mobile for zero lag
+      if (IS_MOBILE && (now - state.anim.lastTorusTs) < 33) return;
       state.anim.lastTorusTs = now;
       const box = state.canvasBox.torusCanvas; if (!box.ctx || !box.w || !box.h) return;
       const ctx = box.ctx; ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
@@ -1102,11 +1281,19 @@
       if (m.vix) rows.push(`<div class="rounded-lg bg-black/35 border border-white/10 px-2.5 py-1.5 flex items-center justify-between"><span class="text-slate-400 font-bold">VIX</span><b class="text-violet-300 tabular">${m.vix}</b></div>`);
       $('boardGrid').innerHTML = rows.join('');
     }
-    window.pickTf = (tf) => { state.tf1 = tf; syncTfBtns(); fetchSnapshot(true); };
+    function switchPrimaryTf(tf) {
+      if (!TF_SEC[tf] || tf === state.tf1) return;
+      state.tf1 = tf;
+      syncTfBtns();
+      connectServerWs();
+      fetchSnapshot(true);
+    }
+    window.pickTf = (tf) => switchPrimaryTf(tf);
+
     function renderFeed(logs) { const sig = JSON.stringify(logs || []); if (state.sig.feed === sig) return; state.sig.feed = sig; $('feedList').innerHTML = (logs || []).map((l) => `<div class="rounded-lg bg-black/30 border border-white/5 px-2.5 py-1.5"><div class="flex items-center justify-between text-[9.5px]"><b class="${l.tone === 'win' ? 'text-emerald-300' : l.tone === 'veto' || l.tone === 'loss' ? 'text-rose-300' : l.tone === 'prep' ? 'text-amber-300' : 'text-violet-200'}">${esc(l.agent)}</b><span class="text-slate-500 tabular">${esc(l.time)}</span></div><div class="text-slate-300 leading-snug mt-0.5">${esc(l.text)}</div></div>`).join(''); }
     function renderVetoes(counts) { const sig = JSON.stringify(counts || {}); if (state.sig.veto === sig) return; state.sig.veto = sig; const es = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...es.map((e) => e[1])); $('vetoList').innerHTML = es.map(([n, c]) => `<div class="space-y-0.5"><div class="flex items-center justify-between text-[10.5px] tabular"><span class="font-bold text-slate-200">${esc(n)}</span><span class="font-black ${c > 0 ? 'text-rose-400' : 'text-slate-500'}">${c}</span></div><div class="w-full h-1 rounded-full bg-white/5 overflow-hidden"><div class="h-full bg-gradient-to-r from-violet-500 to-rose-500" style="width:${Math.round((c / mx) * 100)}%"></div></div></div>`).join(''); }
 
-    /* 8. DRAG, DRAWER & EVENTS */
+    /* 8. DRAG, DRAWER, WATCHDOG & LIFECYCLE */
     function clampAiBox() { const box = $('aiBox'); if (!box || box.classList.contains('hidden') || !box.style.left || !box.style.top) return; box.style.left = `${Math.max(8, Math.min(Math.max(8, window.innerWidth - box.offsetWidth - 8), parseFloat(box.style.left) || 8))}px`; box.style.top = `${Math.max(46, Math.min(Math.max(46, window.innerHeight - box.offsetHeight - 8), parseFloat(box.style.top) || 46))}px`; }
     function setAiOpen(v) { state.aiOpen = Boolean(v); $('aiBox').classList.toggle('hidden', !state.aiOpen); if (state.aiOpen) requestAnimationFrame(clampAiBox); }
     function setAiMin(v) { state.aiMin = Boolean(v); $('aiBox').classList.toggle('is-minimized', state.aiMin); $('aiBoxBody').classList.toggle('hidden', state.aiMin); $('sbMinIco').innerHTML = state.aiMin ? '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>' : '<line x1="5" y1="12" x2="19" y2="12"/>'; requestAnimationFrame(clampAiBox); }
@@ -1124,7 +1311,7 @@
     function updateTimers() { const f = (tf) => { const s = TF_SEC[tf] || 300, r = s - (Math.floor(Date.now() / 1000) % s), h = Math.floor(r / 3600), m = Math.floor((r % 3600) / 60), sc = r % 60; return h > 0 ? `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(sc).padStart(2, '0')}`; }; $('c1Timer').textContent = f(state.tf1); $('c2Timer').textContent = f(state.tf2); }
     function syncTfBtns() { document.querySelectorAll('.c1-tf').forEach((b) => { b.className = b.dataset.c1Tf === state.tf1 ? 'c1-tf px-1.5 py-0.5 rounded font-bold bg-violet-600 text-white' : 'c1-tf px-1.5 py-0.5 rounded font-bold text-slate-400 hover:text-white'; }); document.querySelectorAll('.c2-tf').forEach((b) => { b.className = b.dataset.c2Tf === state.tf2 ? 'c2-tf px-1.5 py-0.5 rounded font-bold bg-violet-600 text-white' : 'c2-tf px-1.5 py-0.5 rounded font-bold text-slate-400 hover:text-white'; }); }
 
-    document.querySelectorAll('.c1-tf').forEach((b) => b.addEventListener('click', () => { state.tf1 = b.dataset.c1Tf; syncTfBtns(); fetchSnapshot(true); }));
+    document.querySelectorAll('.c1-tf').forEach((b) => b.addEventListener('click', () => switchPrimaryTf(b.dataset.c1Tf)));
     document.querySelectorAll('.c2-tf').forEach((b) => b.addEventListener('click', () => { state.tf2 = b.dataset.c2Tf; syncTfBtns(); fetchSnapshot(true); }));
     $('sbLotInput').addEventListener('input', () => { state.lotSize = Math.max(0.01, Math.min(5.0, parseFloat($('sbLotInput').value) || 0.05)); if (state.snap?.consensus) renderAiBox(state.snap.consensus); });
     $('btnSoundToggle').addEventListener('click', () => { state.soundOn = !state.soundOn; syncSoundIcon(); });
@@ -1141,13 +1328,34 @@
     $('btnCopyPlanMain').addEventListener('click', copyFullPlan);
     document.querySelectorAll('[data-copy-field]').forEach((b) => b.addEventListener('click', () => { const p = state.snap?.consensus?.plan || {}, k = b.dataset.copyField, v = k === 'tp1' ? (p.tp || p.tp1) : k === 'tp3' ? (p.tp3 || (p.tp2 && p.entry ? p.entry + (p.tp2 - p.entry) * 1.45 : 0)) : p[k]; if (v) copyText(Number(v).toFixed(2), `Copy ${k.toUpperCase()}: $${Number(v).toFixed(2)}`); }));
     window.addEventListener('resize', () => { clearTimeout(window._rsz); window._rsz = setTimeout(clampAiBox, 80); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { state.anim.lastTs = performance.now(); fetchSnapshot(true); } });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopDirectFeed();
+        closeServerWs();
+      } else {
+        state.anim.lastTs = performance.now();
+        connectServerWs();
+        if (state.directSourceType) startDirectFeed(state.directSourceType);
+        fetchSnapshot(true);
+      }
+    });
+    window.addEventListener('online', () => { connectServerWs(); if (state.directSourceType) startDirectFeed(state.directSourceType); fetchSnapshot(true); });
+    window.addEventListener('offline', () => { stopDirectFeed(); closeServerWs(); $('hdrFeedStatus').textContent = 'OFFLINE'; });
+
+    // Watchdog 35s (Exact same as socketService.js)
+    setInterval(() => {
+      if (!document.hidden && navigator.onLine && state.serverWs && state.serverWs.readyState === WebSocket.OPEN && Date.now() - state.lastServerWsMsgTs > 35000) {
+        connectServerWs();
+      }
+    }, 10000);
 
     // Boot
     syncSoundIcon(); loadNotifs(); setAiOpen(state.aiOpen); setAiMin(state.aiMin); initAiDrag();
     initCanvasObserver('chartCanvas1'); initCanvasObserver('chartCanvas2'); initCanvasObserver('torusCanvas');
     bindHover('chartCanvas1', 'c1'); bindHover('chartCanvas2', 'c2');
-    connectBinanceWs(); connectOkxWs(); connectBybitWs();
+    connectServerWs();
+    startDirectFeed('PAXG');
     updateTimers(); fetchSnapshot(true);
     requestAnimationFrame(render60FpsLoop);
     setInterval(updateTimers, 1000);
