@@ -3,285 +3,354 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#070b13" />
+  <meta name="theme-color" content="#070514" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="TRI PISAL XAU" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="format-detection" content="telephone=no" />
-  <title>TRI PISAL • Gold XAU/USD Pro Terminal (V10.6)</title>
+  <title>TRI PISAL | Gold XAU/USD Pro Terminal (V24)</title>
 
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
 
-  <link rel="stylesheet" href="/static/css/base.css?v=11.1" />
-  <script type="module" src="/static/js/pages/mainPage.js?v=12.6"></script>
-  <link rel="stylesheet" href="/static/css/components.css?v=10.7" />
+  <link rel="stylesheet" href="/static/css/base.css?v=12.0" />
+  <link rel="stylesheet" href="/static/css/components.css?v=12.0" />
+  <script type="module" src="/static/js/pages/mainPage.js?v=13.0"></script>
+
+  <style>
+    :root {
+      --tp-border: rgba(139, 92, 246, 0.22);
+      --tp-surface: rgba(14, 11, 32, 0.92);
+      --tp-surface-deep: rgba(8, 6, 20, 0.96);
+    }
+    html, body {
+      background: radial-gradient(circle at 50% -12%, #1b1144 0%, #090618 45%, #05030d 100%) !important;
+      color: #e2e8f0;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    .glass, .desk-card {
+      background: linear-gradient(180deg, var(--tp-surface) 0%, var(--tp-surface-deep) 100%) !important;
+      border: 1px solid var(--tp-border) !important;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.50), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+      contain: layout style;
+    }
+    .app-header {
+      background: rgba(7, 5, 20, 0.92) !important;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(139, 92, 246, 0.20) !important;
+    }
+    .tf-btn.active {
+      background: linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%) !important;
+      color: #ffffff !important;
+      font-weight: 800;
+      box-shadow: 0 2px 10px rgba(124, 58, 237, 0.35);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.30); border-radius: 99px; }
+  </style>
 </head>
-<body class="flex flex-col">
+<body class="flex flex-col min-h-screen">
 
   <!-- Offline Banner -->
-  <div id="offlineBar" class="hidden bg-rose-600 text-white text-center text-[11px] font-semibold py-1.5 px-3">
-    គ្មានការភ្ជាប់អ៊ីនធឺណិត — កំពុងបង្ហាញទិន្នន័យចុងក្រោយពីអង្គចងចាំទូរស័ព្ទ
+  <div id="offlineBar" class="hidden bg-rose-600/95 text-white text-center text-[11px] font-semibold py-1.5 px-3">
+    គ្មានការភ្ជាប់អ៊ីនធឺណិត — កំពុងបង្ហាញទិន្នន័យចុងក្រោយពីអង្គចងចាំឧបករណ៍
   </div>
 
-  <!-- Sticky Header -->
-  <header class="app-header sticky top-0 z-30 glass border-b border-white/10 pb-2">
-    <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-yellow-300 via-amber-500 to-yellow-700 p-[1.5px] shadow-lg shadow-yellow-500/20 shrink-0">
-          <div class="w-full h-full rounded-[10px] bg-[#090e1a] flex items-center justify-center">
+  <!-- Sticky Eye-Care Header -->
+  <header class="app-header sticky top-0 z-30 px-3 sm:px-4 py-2">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-violet-400/40 via-amber-400/50 to-indigo-700/60 p-[1.5px] shadow-lg shadow-violet-900/30 shrink-0">
+          <div class="w-full h-full rounded-[10px] bg-[#09061a] flex items-center justify-center">
             <svg viewBox="0 0 40 40" class="w-6 h-6 sm:w-7 sm:h-7" fill="none">
-              <defs><linearGradient id="tpGold" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop stop-color="#FEF08A"/><stop offset=".5" stop-color="#FACC15"/><stop offset="1" stop-color="#B45309"/></linearGradient></defs>
-              <polygon points="20,3 35,11.5 35,28.5 20,37 5,28.5 5,11.5" stroke="url(#tpGold)" stroke-width="2" fill="rgba(250,204,21,.08)"/>
+              <defs>
+                <linearGradient id="tpGold" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FEF08A"/>
+                  <stop offset=".5" stop-color="#FACC15"/>
+                  <stop offset="1" stop-color="#B45309"/>
+                </linearGradient>
+              </defs>
+              <polygon points="20,3 35,11.5 35,28.5 20,37 5,28.5 5,11.5" stroke="url(#tpGold)" stroke-width="2" fill="rgba(250,204,21,.07)"/>
               <text x="20" y="24.5" text-anchor="middle" fill="url(#tpGold)" font-family="system-ui,sans-serif" font-weight="900" font-size="14" letter-spacing="-0.5">TP</text>
             </svg>
           </div>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5 flex-nowrap">
-            <span class="text-xs sm:text-sm font-black tracking-wide brand-text whitespace-nowrap">TRI PISAL</span>
-            <span class="relative flex h-2 w-2 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span id="wsDot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span></span>
-            <span id="wsStatus" class="hidden sm:inline-block text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20 shrink-0">TURBO</span>
-            <span id="feedBadge" class="hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 font-semibold border border-sky-500/20 shrink-0">FOREX</span>
-            <button id="wakeLockBtn" type="button" title="រក្សាអេក្រង់កុំឱ្យរលត់ (Screen Wake Lock)" class="flex items-center gap-1 text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-lg bg-amber-400/15 text-amber-300 border border-amber-400/35 font-bold active:scale-95 transition shrink-0 whitespace-nowrap">
+            <span class="text-xs sm:text-sm font-black tracking-wide text-white whitespace-nowrap">TRI PISAL</span>
+            <span class="hidden sm:inline text-xs font-extrabold bg-gradient-to-r from-sky-400 via-violet-400 to-fuchsia-400 bg-clip-text text-transparent">Neural Desk</span>
+            <span class="relative flex h-2 w-2 shrink-0">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-70"></span>
+              <span id="wsDot" class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span id="wsStatus" class="hidden sm:inline-block text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold border border-emerald-500/25 shrink-0">TURBO</span>
+            <span id="feedBadge" class="hidden md:inline-block text-[9px] px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-200 font-semibold border border-violet-400/25 shrink-0">FOREX</span>
+            <button id="wakeLockBtn" type="button" title="រក្សាអេក្រង់កុំឱ្យរលត់ (Screen Wake Lock)" class="flex items-center gap-1 text-[9px] sm:text-[10px] px-2 py-0.5 rounded-lg bg-amber-400/12 text-amber-200 border border-amber-400/30 font-bold active:scale-95 transition shrink-0 whitespace-nowrap">
               <i data-lucide="sun" class="w-3 h-3 shrink-0"></i>
               <span id="wakeLockText" class="hidden sm:inline">Stay On</span>
             </button>
           </div>
-          <div class="flex items-center gap-1 mt-0.5 text-[10px] sm:text-[11px] text-gray-400 truncate">
-            <span class="text-yellow-400/90 font-bold">XAU/USD</span><span>•</span>
+          <div class="flex items-center gap-1.5 mt-0.5 text-[10px] sm:text-[11px] text-slate-400 truncate">
+            <span class="text-amber-300/90 font-bold">XAU/USD</span>
+            <span class="text-slate-600">|</span>
             <span id="dataSource" class="truncate">កំពុងភ្ជាប់ Turbo...</span>
           </div>
         </div>
       </div>
-      <div class="text-right shrink-0 min-w-[104px]">
+
+      <div class="text-right shrink-0 min-w-[108px]">
         <div id="livePrice" class="text-lg sm:text-2xl font-black tracking-tight tabular-nums text-white transition-colors duration-75 leading-tight">----.--</div>
-        <div id="priceChange" class="text-[10.5px] sm:text-xs font-semibold tabular-nums text-gray-400">--</div>
-        <div id="bidAskText" class="text-[9px] sm:text-[10px] text-gray-400 tabular-nums">Bid -- • Ask --</div>
+        <div id="priceChange" class="text-[10.5px] sm:text-xs font-semibold tabular-nums text-slate-400">--</div>
+        <div id="bidAskText" class="text-[9px] sm:text-[10px] text-slate-400 tabular-nums">Bid -- | Ask --</div>
       </div>
     </div>
   </header>
 
-  <!-- Clickable Live Opportunity Pill -->
-  <div id="liveOppPill" style="bottom: calc(1rem + env(safe-area-inset-bottom));" class="hidden fixed left-1/2 -translate-x-1/2 z-[94] max-w-[calc(100vw-24px)] flex items-center rounded-full bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400 text-[#061018] shadow-[0_10px_30px_rgba(16,185,129,.5)] border border-white/50 overflow-hidden">
-    <button id="liveOppJumpBtn" type="button" class="flex items-center gap-2 pl-3.5 pr-2 py-2 text-[11px] font-black whitespace-nowrap active:scale-95 transition min-w-0">
-      <span class="w-2 h-2 rounded-full bg-[#061018] animate-ping shrink-0"></span>
-      <span id="liveOppText" class="truncate">ឱកាសថ្មី! ចុចមើលវិភាគ</span>
-      <span class="px-1.5 py-0.5 rounded-full bg-black/20 text-[9.5px] shrink-0">មើលភ្លាម</span>
-    </button>
-    <button id="liveOppCloseBtn" type="button" aria-label="បិទ" class="px-2.5 py-2 border-l border-black/15 hover:bg-black/15 active:scale-95 transition shrink-0">
+  <!-- Hidden Opportunity Pill (Retained for DOM Compatibility, Managed by ToastManager) -->
+  <div id="liveOppPill" class="hidden fixed left-1/2 -translate-x-1/2 z-[94]">
+    <button id="liveOppJumpBtn" type="button"><span id="liveOppText"></span></button>
+    <button id="liveOppCloseBtn" type="button" aria-label="បិទ"></button>
+  </div>
+
+  <!-- Price Alert Toast -->
+  <div id="alertToast" style="top: calc(4.2rem + env(safe-area-inset-top));" class="hidden fixed right-4 w-[min(92vw,350px)] z-[10040] bg-[#16102f]/96 backdrop-blur-xl text-amber-100 rounded-2xl p-3 shadow-2xl border border-amber-400/50 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+        <i data-lucide="bell-ring" class="w-4 h-4"></i>
+      </div>
+      <div class="min-w-0">
+        <div class="text-[10.5px] font-black uppercase text-amber-300">ដល់តម្លៃគោលដៅហើយ</div>
+        <div id="alertToastMsg" class="text-xs font-semibold text-white truncate">--</div>
+      </div>
+    </div>
+    <button id="alertToastCloseBtn" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 shrink-0">
       <i data-lucide="x" class="w-3.5 h-3.5"></i>
     </button>
   </div>
 
-  <!-- Price Alert Toast -->
-  <div id="alertToast" style="top: calc(4.5rem + env(safe-area-inset-top));" class="hidden fixed left-3 right-3 sm:left-auto sm:right-4 sm:w-96 z-[95] bg-yellow-400 text-[#080c14] rounded-2xl p-3.5 shadow-2xl border-2 border-white flex items-center justify-between gap-3">
-    <div class="flex items-center gap-2.5">
-      <i data-lucide="bell-ring" class="w-5 h-5 shrink-0"></i>
-      <div><div class="text-xs font-black uppercase">ដល់តម្លៃគោលដៅហើយ!</div><div id="alertToastMsg" class="text-xs font-semibold">--</div></div>
-    </div>
-    <button id="alertToastCloseBtn" type="button" class="p-1.5 rounded-lg bg-black/15"><i data-lucide="x" class="w-4 h-4"></i></button>
-  </div>
-
-  <!-- Sniper AI Signal & Exit Guardian Popup -->
-  <div id="aiSignalToast" style="bottom: calc(1rem + env(safe-area-inset-bottom));" class="hidden fixed left-3 right-3 sm:left-auto sm:right-4 sm:w-[360px] z-[96] rounded-2xl bg-[#0b1324]/95 backdrop-blur-xl border border-white/15 border-l-4 border-l-sky-400 shadow-[0_18px_48px_rgba(0,0,0,.85)] p-3.5 space-y-2.5">
+  <!-- Standard Single-Slot AI Signal & Exit Guardian Toast (Bottom-Right) -->
+  <div id="aiSignalToast" style="bottom: calc(1rem + env(safe-area-inset-bottom)); right: 16px;" class="hidden fixed w-[min(92vw,348px)] z-[10050] rounded-2xl bg-[#0c0820]/96 backdrop-blur-xl border border-violet-400/30 border-l-4 border-l-sky-400 shadow-[0_18px_48px_rgba(0,0,0,.85)] p-3 space-y-2">
     <div class="flex items-start justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
         <span id="sigToastBadge" class="shrink-0 text-[10px] px-2 py-0.5 rounded-lg font-black bg-sky-500/25 text-sky-300">SNIPER</span>
         <div id="sigToastTitle" class="text-xs font-black text-white leading-snug truncate">--</div>
       </div>
-      <button id="sigToastCloseBtn" type="button" title="បិទសារ" class="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-gray-300 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      <button id="sigToastCloseBtn" type="button" title="បិទសារ" class="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 shrink-0">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
     </div>
-    <div id="sigToastGrid" class="hidden grid grid-cols-4 gap-1.5 bg-black/40 border border-white/10 rounded-xl p-2 text-center tabular-nums">
-      <div><div class="text-[8.5px] text-gray-400">Entry</div><div id="stEntry" class="text-[11px] font-black text-white">--</div></div>
-      <div><div class="text-[8.5px] text-rose-400">SL (ឈប់ខាត)</div><div id="stSl" class="text-[11px] font-black text-rose-400">--</div></div>
+    <div id="sigToastGrid" class="hidden grid grid-cols-4 gap-1.5 bg-black/45 border border-white/10 rounded-xl p-2 text-center tabular-nums">
+      <div><div class="text-[8.5px] text-slate-400">Entry</div><div id="stEntry" class="text-[11px] font-black text-white">--</div></div>
+      <div><div class="text-[8.5px] text-rose-400">SL</div><div id="stSl" class="text-[11px] font-black text-rose-400">--</div></div>
       <div><div class="text-[8.5px] text-emerald-400">TP 1</div><div id="stTp1" class="text-[11px] font-black text-emerald-400">--</div></div>
       <div><div class="text-[8.5px] text-sky-300">TP 2</div><div id="stTp2" class="text-[11px] font-black text-sky-300">--</div></div>
     </div>
-    <div id="sigToastBody" class="text-[11px] text-gray-200 leading-relaxed">--</div>
+    <div id="sigToastBody" class="text-[11px] text-slate-200 leading-relaxed">--</div>
     <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
-      <button id="sigToastTrackBtn" type="button" class="hidden flex-1 py-1.5 px-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#070b13] text-[10.5px] font-black active:scale-95 transition">+ ដាក់តាមដានលើក្រាហ្វិក</button>
-      <button id="sigToastDismissBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-gray-200 transition">យល់ព្រម / បិទ</button>
+      <button id="sigToastTrackBtn" type="button" class="hidden flex-1 py-1.5 px-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-[10.5px] font-black active:scale-95 transition">ដាក់តាមដានលើក្រាហ្វិក</button>
+      <button id="sigToastDismissBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[10.5px] font-bold text-slate-200 transition">បិទ</button>
     </div>
   </div>
 
   <!-- Main Workspace -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-3 space-y-3">
+  <main class="flex-1 max-w-6xl w-full mx-auto px-2.5 sm:px-4 py-2.5 space-y-2.5">
 
-    <!-- USD News Bar -->
-    <div id="newsBanner" class="glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-      <div class="flex items-start gap-2 min-w-0">
-        <i data-lucide="calendar-clock" class="w-4 h-4 text-sky-400 shrink-0 mt-0.5"></i>
-        <div class="min-w-0">
-          <div id="newsText" class="text-gray-200 leading-snug">កំពុងពិនិត្យប្រតិទិនព័ត៌មានសេដ្ឋកិច្ច USD...</div>
-          <div id="newsSubTime" class="text-[10px] text-gray-400 tabular-nums mt-0.5">--</div>
+    <!-- Compact USD News Bar -->
+    <div id="newsBanner" class="desk-card rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 min-w-0">
+        <i data-lucide="calendar-clock" class="w-4 h-4 text-violet-400 shrink-0"></i>
+        <div class="min-w-0 flex flex-wrap items-center gap-x-2">
+          <div id="newsText" class="text-slate-200 font-medium leading-snug truncate">កំពុងពិនិត្យប្រតិទិនព័ត៌មានសេដ្ឋកិច្ច USD...</div>
+          <div id="newsSubTime" class="text-[10px] text-slate-400 tabular-nums">--</div>
         </div>
       </div>
-      <span id="newsBadge" class="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-300 font-bold border border-white/10">USD NEWS</span>
+      <span id="newsBadge" class="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-200 font-bold border border-violet-400/25">USD NEWS</span>
     </div>
 
-    <!-- Timeframe & 1-Row Swipeable Control Chips -->
+    <!-- Timeframe & Clean 1-Row Control Chips -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-      <div class="flex flex-nowrap bg-[#0f172a] p-1 rounded-xl border border-white/10 gap-1 overflow-x-auto no-scrollbar shrink-0">
-        <button type="button" data-tf="1m" class="tf-btn px-2.5 py-1.5 text-xs rounded-lg text-gray-300 transition shrink-0">1m</button>
-        <button type="button" data-tf="5m" class="tf-btn px-2.5 py-1.5 text-xs rounded-lg text-gray-300 transition shrink-0">5m</button>
-        <button type="button" data-tf="15m" class="tf-btn px-2.5 py-1.5 text-xs rounded-lg text-gray-300 transition shrink-0">15m</button>
-        <button type="button" data-tf="1h" class="tf-btn px-2.5 py-1.5 text-xs rounded-lg text-gray-300 transition shrink-0">1H</button>
-        <button type="button" data-tf="4h" class="tf-btn px-2.5 py-1.5 text-xs rounded-lg text-gray-300 transition shrink-0">4H</button>
-        <button type="button" data-tf="1d" class="tf-btn px-2.5 py-1.5 text-xs rounded-lg text-gray-300 transition shrink-0">1D</button>
+      <div class="flex flex-nowrap bg-[#0c0820] p-1 rounded-xl border border-violet-500/20 gap-1 overflow-x-auto no-scrollbar shrink-0">
+        <button type="button" data-tf="1m" class="tf-btn px-2.5 py-1 text-xs rounded-lg text-slate-300 hover:text-white transition shrink-0">1m</button>
+        <button type="button" data-tf="5m" class="tf-btn px-2.5 py-1 text-xs rounded-lg text-slate-300 hover:text-white transition shrink-0">5m</button>
+        <button type="button" data-tf="15m" class="tf-btn px-2.5 py-1 text-xs rounded-lg text-slate-300 hover:text-white transition shrink-0">15m</button>
+        <button type="button" data-tf="1h" class="tf-btn px-2.5 py-1 text-xs rounded-lg text-slate-300 hover:text-white transition shrink-0">1H</button>
+        <button type="button" data-tf="4h" class="tf-btn px-2.5 py-1 text-xs rounded-lg text-slate-300 hover:text-white transition shrink-0">4H</button>
+        <button type="button" data-tf="1d" class="tf-btn px-2.5 py-1 text-xs rounded-lg text-slate-300 hover:text-white transition shrink-0">1D</button>
       </div>
       <div class="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full sm:w-auto">
-        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0f172a]/90 border border-white/10 text-[11px] text-gray-200 font-medium cursor-pointer select-none"><input id="chkSignals" type="checkbox" checked class="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>BUY/SELL</span></label>
-        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0f172a]/90 border border-white/10 text-[11px] text-gray-200 font-medium cursor-pointer select-none"><input id="chkZones" type="checkbox" checked class="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>OB/SMC</span></label>
-        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0f172a]/90 border border-white/10 text-[11px] text-gray-200 font-medium cursor-pointer select-none"><input id="chkSlTp" type="checkbox" checked class="accent-sky-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>V10 HUD</span></label>
-        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cyan-500/10 border border-cyan-400/35 text-[11px] text-cyan-200 font-bold cursor-pointer select-none"><input id="chkScanner" type="checkbox" class="accent-cyan-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>AI Radar</span></label>
-        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-[11px] text-emerald-200 font-bold cursor-pointer select-none"><input id="chkAudit" type="checkbox" class="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>ស្ថិតិ AI</span></label>
-        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-yellow-500/10 border border-yellow-500/35 text-[11px] text-yellow-200 font-bold cursor-pointer select-none"><input id="chkAI" type="checkbox" class="accent-yellow-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>បង្ហាញ AI</span></label>
+        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0c0820]/90 border border-white/10 text-[11px] text-slate-200 font-medium cursor-pointer select-none"><input id="chkSignals" type="checkbox" checked class="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>BUY/SELL</span></label>
+        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0c0820]/90 border border-white/10 text-[11px] text-slate-200 font-medium cursor-pointer select-none"><input id="chkZones" type="checkbox" checked class="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>OB/SMC</span></label>
+        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#0c0820]/90 border border-white/10 text-[11px] text-slate-200 font-medium cursor-pointer select-none"><input id="chkSlTp" type="checkbox" checked class="accent-sky-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>V10 HUD</span></label>
+        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-violet-500/12 border border-violet-400/35 text-[11px] text-violet-200 font-bold cursor-pointer select-none"><input id="chkScanner" type="checkbox" class="accent-violet-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>AI Radar</span></label>
+        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-[11px] text-emerald-200 font-bold cursor-pointer select-none"><input id="chkAudit" type="checkbox" class="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>ស្ថិតិ AI</span></label>
+        <label class="shrink-0 whitespace-nowrap flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-200 font-bold cursor-pointer select-none"><input id="chkAI" type="checkbox" class="accent-amber-400 w-3.5 h-3.5 rounded cursor-pointer" /><span>បង្ហាញ AI</span></label>
       </div>
     </div>
 
-    <!-- PRO CHART CARD -->
-    <div id="chartCard" class="relative glass rounded-2xl overflow-hidden shadow-2xl">
-      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-white/10 bg-[#0b1120]/90 text-[11px] text-gray-400">
-        <div class="flex items-center gap-2.5 flex-wrap">
-          <div id="fsLiveInfo" class="hidden items-center gap-2 pr-2 border-r border-white/10"><span class="text-xs font-black brand-text">TRI PISAL</span><span id="fsPrice" class="text-xs font-black text-white tabular-nums">--</span></div>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-sky-400 rounded"></span>EMA 20</span>
-          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-amber-400 rounded"></span>EMA 50</span>
-          <button id="toggleInstBtn" type="button" class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/25 text-[10px] font-semibold transition">PDH/Asian: OFF</button>
+    <!-- PRO EYE-CARE CHART CARD (Single-Row Unified Toolbar — No Cluttered TP/SL Row!) -->
+    <div id="chartCard" class="relative desk-card rounded-2xl overflow-hidden shadow-2xl">
+      <!-- Unified Single-Row Pro Chart Toolbar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-violet-500/20 bg-[#0b081c]/95 text-[11px] text-slate-400">
+        <!-- Left: Indicators + Active Position Pills (Only visible when tracking) -->
+        <div class="flex items-center gap-2 flex-wrap min-w-0">
+          <div id="fsLiveInfo" class="hidden items-center gap-2 pr-2 border-r border-white/10">
+            <span class="text-xs font-black text-white">TRI PISAL</span>
+            <span id="fsPrice" class="text-xs font-black text-amber-300 tabular-nums">--</span>
+          </div>
+          <span class="flex items-center gap-1 text-[10.5px] text-slate-300"><span class="w-2.5 h-0.5 bg-sky-400 rounded"></span>EMA 20</span>
+          <span class="flex items-center gap-1 text-[10.5px] text-slate-300"><span class="w-2.5 h-0.5 bg-amber-400 rounded"></span>EMA 50</span>
+          <button id="toggleInstBtn" type="button" class="px-2 py-0.5 rounded-lg bg-violet-500/12 hover:bg-violet-500/22 text-violet-200 border border-violet-400/25 text-[10px] font-semibold transition">PDH/Asian: OFF</button>
+
+          <!-- Compact Active TP/SL Pills (Auto-hidden when empty, zero clutter) -->
+          <div id="tpSlSlotBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+
           <div id="fsTfBar" class="hidden items-center gap-1">
-            <button type="button" data-tf="1m" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-gray-300">1m</button>
-            <button type="button" data-tf="5m" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-gray-300">5m</button>
-            <button type="button" data-tf="15m" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-gray-300">15m</button>
-            <button type="button" data-tf="1h" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-gray-300">1H</button>
-            <button type="button" data-tf="4h" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-gray-300">4H</button>
-            <button type="button" data-tf="1d" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-gray-300">1D</button>
+            <button type="button" data-tf="1m" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-slate-300">1m</button>
+            <button type="button" data-tf="5m" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-slate-300">5m</button>
+            <button type="button" data-tf="15m" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-slate-300">15m</button>
+            <button type="button" data-tf="1h" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-slate-300">1H</button>
+            <button type="button" data-tf="4h" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-slate-300">4H</button>
+            <button type="button" data-tf="1d" class="tf-btn px-2 py-0.5 text-[10px] rounded bg-white/5 text-slate-300">1D</button>
           </div>
         </div>
-        <div class="flex items-center gap-1.5">
-          <div class="hidden sm:flex items-center gap-1 text-[10px] text-gray-400 font-medium"><i data-lucide="clock" class="w-3 h-3 text-yellow-500/80"></i><span id="sessionText">Session</span></div>
-          <button id="btnOpenSignalPopup" type="button" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/30 text-[10px] font-bold active:scale-95 transition"><i data-lucide="bell" class="w-3 h-3"></i><span class="hidden sm:inline">សារ AI</span></button>
-          <button id="btnResetChart" type="button" class="flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/15 text-gray-200 border border-white/10 text-[10px] font-medium active:scale-95 transition"><i data-lucide="crosshair" class="w-3 h-3"></i><span class="hidden sm:inline">តម្រឹម</span></button>
-          <button id="fsBtn" type="button" class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-yellow-400/15 hover:bg-yellow-400/25 text-yellow-300 border border-yellow-400/35 text-[10px] font-bold active:scale-95 transition">
-            <span id="fsIconEnter" class="flex items-center gap-1"><i data-lucide="maximize" class="w-3.5 h-3.5"></i><span>ពេញអេក្រង់</span></span>
-            <span id="fsIconExit" class="hidden items-center gap-1"><i data-lucide="minimize" class="w-3.5 h-3.5"></i><span>បិទពេញអេក្រង់</span></span>
+
+        <!-- Right: Session + Compact Action Controls -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="hidden md:flex items-center gap-1 text-[10px] text-slate-400 font-medium pr-1 border-r border-white/10">
+            <i data-lucide="clock" class="w-3 h-3 text-violet-400"></i>
+            <span id="sessionText">Session</span>
+          </div>
+          <button id="btnAddTpSl" type="button" title="កំណត់ ឬតាមដាន TP / SL លើក្រាហ្វិក" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-300 border border-emerald-400/25 text-[10px] font-bold active:scale-95 transition">
+            <i data-lucide="target" class="w-3 h-3"></i>
+            <span>TP/SL</span>
+          </button>
+          <button id="btnOpenSignalPopup" type="button" title="បើកសារ AI ចុងក្រោយ" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/12 hover:bg-sky-500/22 text-sky-300 border border-sky-400/25 text-[10px] font-bold active:scale-95 transition">
+            <i data-lucide="bell" class="w-3 h-3"></i>
+            <span class="hidden sm:inline">សារ AI</span>
+          </button>
+          <button id="btnResetChart" type="button" title="តម្រឹមក្រាហ្វិក" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/12 text-slate-200 border border-white/10 text-[10px] font-medium active:scale-95 transition">
+            <i data-lucide="crosshair" class="w-3 h-3"></i>
+            <span class="hidden sm:inline">តម្រឹម</span>
+          </button>
+          <button id="fsBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 text-violet-200 border border-violet-400/35 text-[10px] font-bold active:scale-95 transition">
+            <span id="fsIconEnter" class="flex items-center gap-1"><i data-lucide="maximize" class="w-3 h-3"></i><span>ពេញអេក្រង់</span></span>
+            <span id="fsIconExit" class="hidden items-center gap-1"><i data-lucide="minimize" class="w-3 h-3"></i><span>បិទ</span></span>
           </button>
         </div>
       </div>
 
-      <!-- 3-Slot TP/SL Tracker Bar -->
-      <div class="flex items-center justify-between gap-1.5 px-3 py-1.5 border-b border-white/10 bg-[#080d18]/95 overflow-x-auto no-scrollbar">
-        <div class="flex items-center gap-1.5 shrink-0">
-          <span class="text-[10px] font-bold text-gray-400 flex items-center gap-1 mr-0.5"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i><span class="hidden sm:inline">តាមដាន TP/SL:</span></span>
-          <div id="tpSlSlotBar" class="flex items-center gap-1.5"></div>
+      <!-- Spacious Chart Stage (Extra Vertical Comfort for Long Viewing Hours) -->
+      <div id="chartStage" class="relative w-full overflow-hidden bg-[#070512]">
+        <div id="chart" class="w-full h-[510px] sm:h-[620px]"></div>
+        <div class="pointer-events-none select-none absolute inset-0 flex items-center justify-center pr-16 opacity-[0.035]">
+          <span class="text-3xl sm:text-5xl font-black tracking-[0.25em] text-violet-300">TRI PISAL</span>
         </div>
-        <button id="btnAddTpSl" type="button" class="shrink-0 flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold active:scale-95 transition"><i data-lucide="plus" class="w-3 h-3"></i><span>បន្ថែម TP/SL</span></button>
-      </div>
-
-      <!-- Chart Stage -->
-      <div id="chartStage" class="relative w-full overflow-hidden">
-        <div id="chart" class="w-full h-[480px] sm:h-[580px]"></div>
-        <div class="pointer-events-none select-none absolute inset-0 flex items-center justify-center pr-16 opacity-[0.04]"><span class="text-3xl sm:text-5xl font-black tracking-[0.25em] text-yellow-300">TRI PISAL</span></div>
         <canvas id="signalCanvas" class="pointer-events-none absolute inset-0 z-10"></canvas>
-        <div id="axisLivePill" class="hidden bg-[#00a87e] text-white"><div id="pillPrice" class="text-[11px] font-black tabular-nums tracking-tight">----.--</div><div id="pillTimer" class="text-[9.5px] font-bold tabular-nums opacity-95">--:--</div></div>
+        <div id="axisLivePill" class="hidden bg-[#00a87e] text-white">
+          <div id="pillPrice" class="text-[11px] font-black tabular-nums tracking-tight">----.--</div>
+          <div id="pillTimer" class="text-[9.5px] font-bold tabular-nums opacity-95">--:--</div>
+        </div>
 
-        <!-- Draggable & Collapsible V10.6 HUD (បើក/បិទតាមប៊ូតុង V10 HUD) -->
-        <div id="chartHud" style="top:8px;left:8px" class="absolute z-20 rounded-xl bg-[#070d19]/92 backdrop-blur-md border border-white/15 border-l-[3px] border-l-yellow-400 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(0,0,0,.75)] text-[10px]">
+        <!-- Draggable & Collapsible V10.6 HUD -->
+        <div id="chartHud" style="top:10px;left:10px" class="absolute z-20 rounded-xl bg-[#0a071a]/92 backdrop-blur-md border border-violet-400/25 border-l-[3px] border-l-violet-400 px-2.5 py-1.5 shadow-[0_10px_28px_rgba(0,0,0,.78)] text-[10px]">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 min-w-0">
-              <i data-lucide="grip-vertical" class="w-3 h-3 text-gray-500 shrink-0"></i>
-              <span id="hudDot" class="w-1.5 h-1.5 rounded-full bg-yellow-400 shrink-0"></span>
-              <span id="hudSide" class="text-[11px] font-black tracking-wide text-yellow-400">ត្រៀម</span>
-              <span id="hudGrade" class="text-[8.5px] px-1 py-0.5 rounded bg-white/10 text-gray-200 font-extrabold tabular-nums">V10</span>
+              <i data-lucide="grip-vertical" class="w-3 h-3 text-slate-500 shrink-0"></i>
+              <span id="hudDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"></span>
+              <span id="hudSide" class="text-[11px] font-black tracking-wide text-amber-300">ត្រៀម</span>
+              <span id="hudGrade" class="text-[8.5px] px-1 py-0.5 rounded bg-white/10 text-slate-200 font-extrabold tabular-nums">V10</span>
             </div>
-            <button id="hudToggleBtn" type="button" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 flex items-center justify-center shrink-0 transition"><i id="hudChevron" data-lucide="chevron-up" class="w-3 h-3"></i></button>
+            <button id="hudToggleBtn" type="button" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center shrink-0 transition">
+              <i id="hudChevron" data-lucide="chevron-up" class="w-3 h-3"></i>
+            </button>
           </div>
           <div id="hudMiniRow" class="hidden flex items-center gap-2 mt-1 pt-1 border-t border-white/10 text-[9.5px] tabular-nums whitespace-nowrap">
-            <span class="text-rose-400 font-bold">SL <span id="hudMiniSl">--</span></span><span class="text-gray-600">•</span><span class="text-emerald-400 font-bold">TP <span id="hudMiniTp">--</span></span>
+            <span class="text-rose-400 font-bold">SL <span id="hudMiniSl">--</span></span>
+            <span class="text-slate-600">|</span>
+            <span class="text-emerald-400 font-bold">TP <span id="hudMiniTp">--</span></span>
           </div>
           <div id="hudBody" class="mt-1.5 pt-1.5 border-t border-white/10 space-y-1 w-[178px] sm:w-[198px]">
-            <div class="flex items-center justify-between gap-1"><span class="text-gray-400">Entry</span><div class="flex items-center gap-1"><span id="hudEntry" class="font-black text-white tabular-nums">--</span><span id="hudEntryState" class="text-[8px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">ត្រៀមចូល</span></div></div>
-            <div class="flex items-center justify-between gap-1"><span class="text-gray-400">Stop Loss</span><span class="tabular-nums"><b id="hudSl" class="text-rose-400">--</b><span id="hudSlPips" class="text-[8.5px] text-rose-300/80 ml-0.5"></span></span></div>
-            <div class="flex items-center justify-between gap-1"><span class="text-gray-400">TP 1</span><span class="tabular-nums"><b id="hudTp" class="text-emerald-400">--</b><span id="hudTpPips" class="text-[8.5px] text-emerald-300/80 ml-0.5"></span></span></div>
-            <div class="flex items-center justify-between gap-1"><span class="text-gray-400">TP 2</span><span class="tabular-nums"><b id="hudTp2" class="text-emerald-300/90">--</b><span id="hudTp2Pips" class="text-[8.5px] text-emerald-300/70 ml-0.5"></span></span></div>
+            <div class="flex items-center justify-between gap-1"><span class="text-slate-400">Entry</span><div class="flex items-center gap-1"><span id="hudEntry" class="font-black text-white tabular-nums">--</span><span id="hudEntryState" class="text-[8px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-bold">ត្រៀមចូល</span></div></div>
+            <div class="flex items-center justify-between gap-1"><span class="text-slate-400">Stop Loss</span><span class="tabular-nums"><b id="hudSl" class="text-rose-400">--</b><span id="hudSlPips" class="text-[8.5px] text-rose-300/80 ml-0.5"></span></span></div>
+            <div class="flex items-center justify-between gap-1"><span class="text-slate-400">TP 1</span><span class="tabular-nums"><b id="hudTp" class="text-emerald-400">--</b><span id="hudTpPips" class="text-[8.5px] text-emerald-300/80 ml-0.5"></span></span></div>
+            <div class="flex items-center justify-between gap-1"><span class="text-slate-400">TP 2</span><span class="tabular-nums"><b id="hudTp2" class="text-emerald-300/90">--</b><span id="hudTp2Pips" class="text-[8.5px] text-emerald-300/70 ml-0.5"></span></span></div>
             <div class="pt-1 border-t border-white/10 space-y-1">
-              <div class="flex items-center justify-between text-[9px]"><span class="text-gray-400">R : R</span><span id="hudRr" class="font-black text-sky-300 tabular-nums">--</span></div>
-              <div class="w-full h-1 rounded-full bg-white/10 overflow-hidden"><div id="hudProgBar" class="h-full bg-sky-400 transition-all duration-200" style="width:50%"></div></div>
-              <div class="flex items-center justify-between text-[8px] text-gray-500 font-bold"><span>SL</span><span id="hudProgTxt" class="text-gray-300 tabular-nums">WAIT</span><span>TP1</span></div>
+              <div class="flex items-center justify-between text-[9px]"><span class="text-slate-400">R : R</span><span id="hudRr" class="font-black text-sky-300 tabular-nums">--</span></div>
+              <div class="w-full h-1 rounded-full bg-white/10 overflow-hidden"><div id="hudProgBar" class="h-full bg-violet-400 transition-all duration-200" style="width:50%"></div></div>
+              <div class="flex items-center justify-between text-[8px] text-slate-500 font-bold"><span>SL</span><span id="hudProgTxt" class="text-slate-300 tabular-nums">WAIT</span><span>TP1</span></div>
               <button type="button" id="hudReasonBox" class="w-full mt-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[9px] font-bold text-sky-300 text-center tabular-nums truncate transition">កំពុងវិភាគ...</button>
               <div id="hudExitShield" class="mt-1 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/25 text-[8.5px] leading-tight text-emerald-300 font-bold text-center">ប្រព័ន្ធការពារសកម្ម</div>
             </div>
           </div>
         </div>
 
-        <!-- Draggable & Resizable Animated AI Neural Radar (អូសសេរីពេញអេក្រង់ + 2-Col ទូរស័ព្ទផ្ដេក) -->
-        <div id="neuralScannerBox" style="top:8px;right:78px;width:292px" class="hidden absolute z-20 max-w-[calc(100%-16px)] rounded-2xl bg-[#060c18]/95 backdrop-blur-xl border border-cyan-400/40 shadow-[0_18px_45px_rgba(0,0,0,.9)] overflow-hidden text-[10px]">
-          <div class="relative h-0.5 w-full bg-cyan-950 overflow-hidden"><div class="scan-beam absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-cyan-300 to-transparent"></div></div>
-          <div class="flex items-center justify-between px-2.5 py-1.5 border-b border-white/10 bg-cyan-500/10">
+        <!-- Draggable & Resizable AI Neural Radar -->
+        <div id="neuralScannerBox" style="top:10px;right:78px;width:296px" class="hidden absolute z-20 max-w-[calc(100%-16px)] rounded-2xl bg-[#0a071c]/96 backdrop-blur-xl border border-violet-400/40 shadow-[0_18px_45px_rgba(0,0,0,.92)] overflow-hidden text-[10px]">
+          <div class="relative h-0.5 w-full bg-violet-950 overflow-hidden"><div class="scan-beam absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-violet-400 to-transparent"></div></div>
+          <div class="flex items-center justify-between px-2.5 py-1.5 border-b border-white/10 bg-violet-500/12">
             <div class="flex items-center gap-1.5">
-              <i data-lucide="grip-vertical" class="w-3 h-3 text-cyan-300/70"></i>
-              <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-cyan-400"></span></span>
-              <span class="text-[10px] font-black tracking-wider text-cyan-300 uppercase">AI NEURAL RADAR</span>
+              <i data-lucide="grip-vertical" class="w-3 h-3 text-violet-300/70"></i>
+              <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-violet-400"></span></span>
+              <span class="text-[10px] font-black tracking-wider text-violet-200 uppercase">AI NEURAL RADAR</span>
             </div>
-            <button id="btnCloseRadar" type="button" class="w-5 h-5 rounded-md bg-white/10 hover:bg-rose-500/30 text-gray-300 hover:text-white flex items-center justify-center transition"><i data-lucide="x" class="w-3 h-3"></i></button>
+            <button id="btnCloseRadar" type="button" class="w-5 h-5 rounded-md bg-white/10 hover:bg-rose-500/30 text-slate-300 hover:text-white flex items-center justify-center transition"><i data-lucide="x" class="w-3 h-3"></i></button>
           </div>
           <div class="p-2.5 space-y-1.5 max-h-[310px] sm:max-h-[370px] overflow-y-auto no-scrollbar">
             <div class="grid grid-cols-2 gap-1.5 text-[9px]">
-              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-gray-400 text-[8px]">ទីផ្សារផ្ទាល់ (Flow)</div><div id="nsFlow" class="font-black text-sky-300 tabular-nums">Buy 50%</div></div>
-              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-gray-400 text-[8px]">ខួរក្បាល 10Y (V8)</div><div id="nsBrain" class="font-black text-yellow-300 tabular-nums">Rank --%</div></div>
-              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-gray-400 text-[8px]">OB/SMC + MTF</div><div id="nsSmc" class="font-black text-emerald-300 truncate">--</div></div>
-              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-gray-400 text-[8px]">ព័ត៌មាន &amp; Macro</div><div id="nsNews" class="font-black text-amber-300 truncate">--</div></div>
+              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-slate-400 text-[8px]">ទីផ្សារផ្ទាល់ (Flow)</div><div id="nsFlow" class="font-black text-sky-300 tabular-nums">Buy 50%</div></div>
+              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-slate-400 text-[8px]">ខួរក្បាល 10Y (V8)</div><div id="nsBrain" class="font-black text-amber-300 tabular-nums">Rank --%</div></div>
+              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-slate-400 text-[8px]">OB/SMC + MTF</div><div id="nsSmc" class="font-black text-emerald-300 truncate">--</div></div>
+              <div class="rounded-lg bg-black/45 border border-white/10 px-2 py-1"><div class="text-slate-400 text-[8px]">ព័ត៌មាន &amp; Macro</div><div id="nsNews" class="font-black text-amber-300 truncate">--</div></div>
             </div>
-            <div class="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-white/[.04] border border-white/10 text-[8.5px] text-gray-300 tabular-nums">
+            <div class="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-white/[.04] border border-white/10 text-[8.5px] text-slate-300 tabular-nums">
               <span>DXY <b id="nsDxy" class="text-white">--</b></span><span>US10Y <b id="nsUs10y" class="text-white">--</b></span><span id="nsWarMini" class="text-amber-300 font-bold truncate">សង្គ្រាម៖ ស្ងប់ស្ងាត់</span>
             </div>
-            <div class="relative w-full h-7">
-              <svg viewBox="0 0 240 30" class="w-full h-full overflow-visible" fill="none">
-                <defs><linearGradient id="nGradL" x1="0" y1="0" x2="120" y2="30" gradientUnits="userSpaceOnUse"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#facc15"/></linearGradient><linearGradient id="nGradR" x1="240" y1="0" x2="120" y2="30" gradientUnits="userSpaceOnUse"><stop stop-color="#34d399"/><stop offset="1" stop-color="#facc15"/></linearGradient></defs>
-                <path d="M 35 2 C 35 16, 120 10, 120 24" stroke="url(#nGradL)" stroke-width="1.5" class="neural-line"/>
-                <path d="M 90 2 C 90 14, 120 12, 120 24" stroke="#38bdf8" stroke-width="1.3" opacity=".85" class="neural-line-fast"/>
-                <path d="M 150 2 C 150 14, 120 12, 120 24" stroke="#34d399" stroke-width="1.3" opacity=".85" class="neural-line-fast"/>
-                <path d="M 205 2 C 205 16, 120 10, 120 24" stroke="url(#nGradR)" stroke-width="1.5" class="neural-line"/>
-                <circle cx="120" cy="25" r="4" fill="#facc15"/><circle cx="120" cy="25" r="7.5" stroke="#facc15" stroke-width="1" opacity=".45"/>
-              </svg>
-            </div>
-            <div id="nsVerdictCard" class="rounded-xl bg-black/55 border border-yellow-400/35 p-2 text-center space-y-1">
-              <div id="nsAction" class="text-[11px] font-black text-yellow-300">កំពុងវិភាគ...</div>
+            <div id="nsVerdictCard" class="rounded-xl bg-black/55 border border-violet-400/35 p-2 text-center space-y-1">
+              <div id="nsAction" class="text-[11px] font-black text-amber-300">កំពុងវិភាគ...</div>
               <div id="nsExit" class="text-[9px] font-bold text-emerald-300 leading-snug">ប្រព័ន្ធការពារសកម្ម</div>
               <div id="nsProjPnl" class="text-[9px] font-bold text-sky-300 tabular-nums pt-0.5 border-t border-white/10">--</div>
             </div>
             <div id="nsGuideList" class="space-y-1"></div>
-            <div id="nsGuideFooter" class="text-[8.5px] text-gray-500 text-center pt-0.5">ទៀនបិទ = ទៀនចប់ម៉ោង មិនមែនគ្រាន់តែប៉ះ • គណនាផ្ទាល់ពីទីផ្សារពិត</div>
+            <div id="nsGuideFooter" class="text-[8.5px] text-slate-500 text-center pt-0.5">ទៀនបិទ = ទៀនចប់ម៉ោង | គណនាផ្ទាល់ពីទីផ្សារពិត</div>
           </div>
-          <div id="nsResizeHandle" title="ទាញដើម្បីពង្រីក / បង្រួម" class="absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize flex items-end justify-end p-1 text-cyan-300/70 hover:text-cyan-200">
+          <div id="nsResizeHandle" title="ទាញដើម្បីពង្រីក ឬបង្រួម" class="absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize flex items-end justify-end p-1 text-violet-300/70 hover:text-violet-200">
             <svg viewBox="0 0 10 10" class="w-3 h-3"><path d="M9 1L1 9M9 5L5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
           </div>
         </div>
       </div>
 
-      <div id="loader" class="absolute inset-0 bg-[#070b13]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-xs text-yellow-400 z-20"><i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i><span>កំពុងផ្ទុកទិន្នន័យ Real-time...</span></div>
+      <div id="loader" class="absolute inset-0 bg-[#070514]/85 backdrop-blur-sm flex flex-col items-center justify-center gap-2 text-xs text-violet-300 z-20">
+        <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
+        <span>កំពុងផ្ទុកទិន្នន័យ Real-time...</span>
+      </div>
     </div>
 
     <!-- AI PERFORMANCE AUDIT SCORECARD -->
-    <section id="aiAuditSection" class="hidden glass rounded-2xl border border-emerald-400/35 overflow-hidden">
-      <div class="bg-gradient-to-r from-emerald-500/15 via-slate-900/70 to-transparent px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+    <section id="aiAuditSection" class="hidden desk-card rounded-2xl border border-emerald-400/35 overflow-hidden">
+      <div class="bg-gradient-to-r from-emerald-500/12 via-slate-900/60 to-transparent px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0"><i data-lucide="bar-chart-3" class="w-4 h-4"></i></div>
           <div class="min-w-0">
             <h3 class="text-xs sm:text-sm font-black text-white leading-tight truncate">ស្ថិតិវាស់ប្រសិទ្ធភាព AI ពិតប្រាកដ (Net Broker Cost)</h3>
-            <p class="text-[10px] text-emerald-300/90 font-medium">ដក Spread + Commission $7/Lot • ខ្នាតគណនា <b id="auditLotLabel">0.01</b> Lot</p>
+            <p class="text-[10px] text-emerald-300/90 font-medium">ដក Spread + Commission $7/Lot | ខ្នាតគណនា <b id="auditLotLabel">0.01</b> Lot</p>
           </div>
         </div>
         <div class="flex items-center gap-1.5">
           <div class="flex items-center bg-black/45 p-0.5 rounded-xl border border-white/10 gap-0.5">
-            <button type="button" data-alot="0.01" class="lot-btn active px-2 py-1 rounded-lg text-[10px] text-gray-300 transition">0.01</button>
-            <button type="button" data-alot="0.02" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-gray-300 transition">0.02</button>
-            <button type="button" data-alot="0.03" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-gray-300 transition">0.03</button>
-            <button type="button" data-alot="0.04" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-gray-300 transition">0.04</button>
-            <button type="button" data-alot="0.05" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-gray-300 transition">0.05</button>
+            <button type="button" data-alot="0.01" class="lot-btn active px-2 py-1 rounded-lg text-[10px] text-slate-300 transition">0.01</button>
+            <button type="button" data-alot="0.02" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-slate-300 transition">0.02</button>
+            <button type="button" data-alot="0.03" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-slate-300 transition">0.03</button>
+            <button type="button" data-alot="0.04" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-slate-300 transition">0.04</button>
+            <button type="button" data-alot="0.05" class="lot-btn px-2 py-1 rounded-lg text-[10px] text-slate-300 transition">0.05</button>
           </div>
-          <button id="btnCloseAudit" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-gray-300 flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+          <button id="btnCloseAudit" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
       </div>
       <div class="p-3.5 space-y-3">
@@ -293,27 +362,27 @@
           </div>
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-gray-400">អត្រាឈ្នះ (Win Rate)</div><div id="auditWinRate" class="text-base font-black text-yellow-300 tabular-nums mt-0.5">--%</div><div id="auditWL" class="text-[9.5px] text-gray-400 tabular-nums">0W / 0L</div></div>
-          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-gray-400">ចំណេញ/ខាតបិទរួច</div><div id="auditNetUsd" class="text-base font-black text-gray-200 tabular-nums mt-0.5">$0.00</div><div id="auditNetPips" class="text-[9.5px] text-gray-400 tabular-nums">0 pips</div></div>
-          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-gray-400">កំពុងរត់ផ្ទាល់ (Net)</div><div id="auditFloatUsd" class="text-base font-black text-sky-300 tabular-nums mt-0.5">$0.00</div><div id="auditFloatPips" class="text-[9.5px] text-gray-400 tabular-nums">0 រត់ផ្ទាល់ • 0 រង់ចាំ Limit</div></div>
-          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-gray-400">Profit Factor</div><div id="auditPf" class="text-base font-black text-emerald-400 tabular-nums mt-0.5">--</div><div class="text-[9.5px] text-gray-400">គោលដៅ &ge; 1.5</div></div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-slate-400">អត្រាឈ្នះ (Win Rate)</div><div id="auditWinRate" class="text-base font-black text-amber-300 tabular-nums mt-0.5">--%</div><div id="auditWL" class="text-[9.5px] text-slate-400 tabular-nums">0W / 0L</div></div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-slate-400">ចំណេញ/ខាតបិទរួច</div><div id="auditNetUsd" class="text-base font-black text-slate-200 tabular-nums mt-0.5">$0.00</div><div id="auditNetPips" class="text-[9.5px] text-slate-400 tabular-nums">0 pips</div></div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-slate-400">កំពុងរត់ផ្ទាល់ (Net)</div><div id="auditFloatUsd" class="text-base font-black text-sky-300 tabular-nums mt-0.5">$0.00</div><div id="auditFloatPips" class="text-[9.5px] text-slate-400 tabular-nums">0 រត់ផ្ទាល់ | 0 រង់ចាំ Limit</div></div>
+          <div class="rounded-xl bg-black/35 border border-white/10 p-2.5"><div class="text-[9.5px] text-slate-400">Profit Factor</div><div id="auditPf" class="text-base font-black text-emerald-400 tabular-nums mt-0.5">--</div><div class="text-[9.5px] text-slate-400">គោលដៅ &ge; 1.5</div></div>
         </div>
         <div class="space-y-1.5">
-          <div class="flex items-center justify-between text-[10.5px] font-bold text-sky-300"><span>ជើង AI កំពុងតាមដានផ្ទាល់ (Live &amp; Pending Limit)</span><span class="text-[9.5px] text-gray-400 font-normal">ដក Spread+Comm រួចរាល់</span></div>
-          <div id="auditActiveList" class="space-y-1.5 text-xs"><div class="text-[11px] text-gray-500 bg-black/25 rounded-xl px-3 py-2 border border-white/5">កំពុងរង់ចាំសញ្ញា BUY/SELL ពី AI...</div></div>
+          <div class="flex items-center justify-between text-[10.5px] font-bold text-sky-300"><span>ជើង AI កំពុងតាមដានផ្ទាល់ (Live &amp; Pending Limit)</span><span class="text-[9.5px] text-slate-400 font-normal">ដក Spread+Comm រួចរាល់</span></div>
+          <div id="auditActiveList" class="space-y-1.5 text-xs"><div class="text-[11px] text-slate-500 bg-black/25 rounded-xl px-3 py-2 border border-white/5">កំពុងរង់ចាំសញ្ញា BUY/SELL ពី AI...</div></div>
         </div>
         <div class="space-y-1.5">
-          <div class="text-[10.5px] font-bold text-gray-300">ប្រវត្តិជើង AI ដែលបានបិទរួច (Hit TP1 / Hit SL)</div>
-          <div id="auditRecentList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5 text-xs"><div class="text-[11px] text-gray-500 bg-black/25 rounded-xl px-3 py-2 border border-white/5">មិនទាន់មានប្រវត្តិជើងបិទរួចនៅឡើយទេ។</div></div>
+          <div class="text-[10.5px] font-bold text-slate-300">ប្រវត្តិជើង AI ដែលបានបិទរួច (Hit TP1 / Hit SL)</div>
+          <div id="auditRecentList" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5 text-xs"><div class="text-[11px] text-slate-500 bg-black/25 rounded-xl px-3 py-2 border border-white/5">មិនទាន់មានប្រវត្តិជើងបិទរួចនៅឡើយទេ។</div></div>
         </div>
       </div>
     </section>
 
     <!-- MTF Confluence -->
-    <div class="glass p-3.5 rounded-2xl">
+    <div class="desk-card p-3.5 rounded-2xl">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        <h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="git-merge" class="w-3.5 h-3.5 text-yellow-400"></i><span>ផ្ទៀងផ្ទាត់ 4 Timeframes (MTF Confluence)</span></h2>
-        <span id="mtfVerdict" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-300 font-bold border border-white/10">--</span>
+        <h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="git-merge" class="w-3.5 h-3.5 text-violet-400"></i><span>ផ្ទៀងផ្ទាត់ 4 Timeframes (MTF Confluence)</span></h2>
+        <span id="mtfVerdict" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-slate-300 font-bold border border-white/10">--</span>
       </div>
       <div id="mtfGrid" class="grid grid-cols-4 gap-2"></div>
       <div id="mtfWarning" class="hidden mt-2.5 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[11px] flex items-center gap-2"><i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i><span id="mtfWarningText"></span></div>
@@ -321,70 +390,70 @@
 
     <!-- Institutional Key Levels -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-      <div class="glass p-3 rounded-2xl border-t-2 border-t-purple-400/70"><div class="text-[10px] text-gray-400">PDH (ខ្ពស់ម្សិលមិញ)</div><div id="pdhVal" class="mt-0.5 text-base font-extrabold text-purple-300 tabular-nums">--</div></div>
-      <div class="glass p-3 rounded-2xl border-t-2 border-t-purple-400/70"><div class="text-[10px] text-gray-400">PDL (ទាបម្សិលមិញ)</div><div id="pdlVal" class="mt-0.5 text-base font-extrabold text-purple-300 tabular-nums">--</div></div>
-      <div class="glass p-3 rounded-2xl border-t-2 border-t-cyan-400/70"><div class="text-[10px] text-gray-400">Asian High (00-07 UTC)</div><div id="asianHighVal" class="mt-0.5 text-base font-extrabold text-cyan-300 tabular-nums">--</div></div>
-      <div class="glass p-3 rounded-2xl border-t-2 border-t-cyan-400/70"><div class="text-[10px] text-gray-400">Asian Low (00-07 UTC)</div><div id="asianLowVal" class="mt-0.5 text-base font-extrabold text-cyan-300 tabular-nums">--</div></div>
+      <div class="desk-card p-3 rounded-2xl border-t-2 border-t-violet-400/70"><div class="text-[10px] text-slate-400">PDH (ខ្ពស់ម្សិលមិញ)</div><div id="pdhVal" class="mt-0.5 text-base font-extrabold text-violet-300 tabular-nums">--</div></div>
+      <div class="desk-card p-3 rounded-2xl border-t-2 border-t-violet-400/70"><div class="text-[10px] text-slate-400">PDL (ទាបម្សិលមិញ)</div><div id="pdlVal" class="mt-0.5 text-base font-extrabold text-violet-300 tabular-nums">--</div></div>
+      <div class="desk-card p-3 rounded-2xl border-t-2 border-t-sky-400/70"><div class="text-[10px] text-slate-400">Asian High (00-07 UTC)</div><div id="asianHighVal" class="mt-0.5 text-base font-extrabold text-sky-300 tabular-nums">--</div></div>
+      <div class="desk-card p-3 rounded-2xl border-t-2 border-t-sky-400/70"><div class="text-[10px] text-slate-400">Asian Low (00-07 UTC)</div><div id="asianLowVal" class="mt-0.5 text-base font-extrabold text-sky-300 tabular-nums">--</div></div>
     </div>
 
     <!-- Core Metrics -->
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-      <div class="glass p-3.5 rounded-2xl">
-        <div class="flex justify-between items-center text-[11px] text-gray-400"><span class="flex items-center gap-1"><i data-lucide="activity" class="w-3 h-3 text-yellow-400"></i>សញ្ញា Pro</span><span id="confBadge" class="text-[10px] text-yellow-400 font-bold">--%</span></div>
-        <div id="signalBadge" class="mt-1 text-base sm:text-lg font-black text-gray-300">--</div>
-        <div class="w-full h-1 bg-gray-800 rounded-full mt-2 overflow-hidden"><div id="confBar" class="h-full bg-yellow-400 transition-all duration-500" style="width:0%"></div></div>
+      <div class="desk-card p-3.5 rounded-2xl">
+        <div class="flex justify-between items-center text-[11px] text-slate-400"><span class="flex items-center gap-1"><i data-lucide="activity" class="w-3 h-3 text-violet-400"></i>សញ្ញា Pro</span><span id="confBadge" class="text-[10px] text-amber-300 font-bold">--%</span></div>
+        <div id="signalBadge" class="mt-1 text-base sm:text-lg font-black text-slate-300">--</div>
+        <div class="w-full h-1 bg-slate-800 rounded-full mt-2 overflow-hidden"><div id="confBar" class="h-full bg-violet-400 transition-all duration-500" style="width:0%"></div></div>
       </div>
-      <div class="glass p-3.5 rounded-2xl"><div class="flex items-center gap-1 text-[11px] text-gray-400"><i data-lucide="gauge" class="w-3 h-3 text-sky-400"></i><span>RSI (14) / ATR</span></div><div id="rsiVal" class="mt-1 text-lg font-extrabold text-white tabular-nums">--</div><div id="atrVal" class="text-[11px] text-gray-400 mt-0.5">ATR: --</div></div>
-      <div class="glass p-3.5 rounded-2xl"><div class="flex items-center gap-1 text-[11px] text-gray-400"><i data-lucide="arrow-down-to-line" class="w-3 h-3 text-emerald-400"></i><span>តម្លៃទ្រ (Support)</span></div><div id="supportVal" class="mt-1 text-lg font-extrabold text-emerald-400 tabular-nums">--</div><div class="text-[10px] text-emerald-400/70 mt-0.5">តំបន់ទិញសំខាន់</div></div>
-      <div class="glass p-3.5 rounded-2xl"><div class="flex items-center gap-1 text-[11px] text-gray-400"><i data-lucide="arrow-up-to-line" class="w-3 h-3 text-rose-400"></i><span>តម្លៃទប់ (Resistance)</span></div><div id="resistanceVal" class="mt-1 text-lg font-extrabold text-rose-400 tabular-nums">--</div><div class="text-[10px] text-rose-400/70 mt-0.5">តំបន់លក់សំខាន់</div></div>
+      <div class="desk-card p-3.5 rounded-2xl"><div class="flex items-center gap-1 text-[11px] text-slate-400"><i data-lucide="gauge" class="w-3 h-3 text-sky-400"></i><span>RSI (14) / ATR</span></div><div id="rsiVal" class="mt-1 text-lg font-extrabold text-white tabular-nums">--</div><div id="atrVal" class="text-[11px] text-slate-400 mt-0.5">ATR: --</div></div>
+      <div class="desk-card p-3.5 rounded-2xl"><div class="flex items-center gap-1 text-[11px] text-slate-400"><i data-lucide="arrow-down-to-line" class="w-3 h-3 text-emerald-400"></i><span>តម្លៃទ្រ (Support)</span></div><div id="supportVal" class="mt-1 text-lg font-extrabold text-emerald-400 tabular-nums">--</div><div class="text-[10px] text-emerald-400/70 mt-0.5">តំបន់ទិញសំខាន់</div></div>
+      <div class="desk-card p-3.5 rounded-2xl"><div class="flex items-center gap-1 text-[11px] text-slate-400"><i data-lucide="arrow-up-to-line" class="w-3 h-3 text-rose-400"></i><span>តម្លៃទប់ (Resistance)</span></div><div id="resistanceVal" class="mt-1 text-lg font-extrabold text-rose-400 tabular-nums">--</div><div class="text-[10px] text-rose-400/70 mt-0.5">តំបន់លក់សំខាន់</div></div>
     </div>
 
     <!-- 6-in-1 Matrix -->
-    <div class="glass p-4 rounded-2xl">
-      <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="layers" class="w-3.5 h-3.5 text-yellow-400"></i><span>តារាងវិភាគសូចនាករស្តង់ដារ (6-in-1 Matrix)</span></h2><span class="text-[10px] text-gray-400">អាប់ដេតស្វ័យប្រវត្តិ</span></div>
+    <div class="desk-card p-4 rounded-2xl">
+      <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="layers" class="w-3.5 h-3.5 text-violet-400"></i><span>តារាងវិភាគសូចនាករស្តង់ដារ (6-in-1 Matrix)</span></h2><span class="text-[10px] text-slate-400">អាប់ដេតស្វ័យប្រវត្តិ</span></div>
       <div id="techMatrix" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
     </div>
 
     <!-- Trade Setup & Lot Calc -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <div class="glass p-4 rounded-2xl border-l-2 border-l-yellow-400">
-        <div class="flex items-center justify-between mb-2.5"><h2 class="flex items-center gap-1.5 text-xs font-bold text-yellow-400 uppercase tracking-wider"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i><span>ផែនការជួញដូរស្វ័យប្រវត្តិ</span></h2><span id="rrVal" class="text-[11px] px-2 py-0.5 rounded-full bg-yellow-400/10 text-yellow-300 font-semibold border border-yellow-400/20">R:R 2:1</span></div>
+      <div class="desk-card p-4 rounded-2xl border-l-2 border-l-violet-400">
+        <div class="flex items-center justify-between mb-2.5"><h2 class="flex items-center gap-1.5 text-xs font-bold text-violet-300 uppercase tracking-wider"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i><span>ផែនការជួញដូរស្វ័យប្រវត្តិ</span></h2><span id="rrVal" class="text-[11px] px-2 py-0.5 rounded-full bg-violet-400/15 text-violet-200 font-semibold border border-violet-400/25">R:R 2:1</span></div>
         <div class="grid grid-cols-3 gap-2 text-center mb-3">
-          <div class="bg-black/30 p-2 rounded-xl border border-white/5"><div class="text-[10px] text-gray-400">Stop Loss</div><div id="slVal" class="text-sm font-bold text-rose-400 tabular-nums">--</div></div>
-          <div class="bg-black/30 p-2 rounded-xl border border-white/5"><div class="text-[10px] text-gray-400">Take Profit 1</div><div id="tp1Val" class="text-sm font-bold text-emerald-400 tabular-nums">--</div></div>
-          <div class="bg-black/30 p-2 rounded-xl border border-white/5"><div class="text-[10px] text-gray-400">Take Profit 2</div><div id="tp2Val" class="text-sm font-bold text-emerald-300 tabular-nums">--</div></div>
+          <div class="bg-black/30 p-2 rounded-xl border border-white/5"><div class="text-[10px] text-slate-400">Stop Loss</div><div id="slVal" class="text-sm font-bold text-rose-400 tabular-nums">--</div></div>
+          <div class="bg-black/30 p-2 rounded-xl border border-white/5"><div class="text-[10px] text-slate-400">Take Profit 1</div><div id="tp1Val" class="text-sm font-bold text-emerald-400 tabular-nums">--</div></div>
+          <div class="bg-black/30 p-2 rounded-xl border border-white/5"><div class="text-[10px] text-slate-400">Take Profit 2</div><div id="tp2Val" class="text-sm font-bold text-emerald-300 tabular-nums">--</div></div>
         </div>
-        <ul id="reasonsList" class="text-xs text-gray-300 space-y-1.5 list-disc list-inside"><li>កំពុងវិភាគសូចនាករ...</li></ul>
+        <ul id="reasonsList" class="text-xs text-slate-300 space-y-1.5 list-disc list-inside"><li>កំពុងវិភាគសូចនាករ...</li></ul>
       </div>
-      <div class="glass p-4 rounded-2xl border-l-2 border-l-sky-400">
-        <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-sky-400 uppercase tracking-wider"><i data-lucide="calculator" class="w-3.5 h-3.5"></i><span>គណនា Lot Size សុវត្ថិភាព (XAU/USD)</span></h2><span class="text-[10px] text-gray-400">តាម SL ជាក់ស្តែង</span></div>
+      <div class="desk-card p-4 rounded-2xl border-l-2 border-l-sky-400">
+        <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-sky-400 uppercase tracking-wider"><i data-lucide="calculator" class="w-3.5 h-3.5"></i><span>គណនា Lot Size សុវត្ថិភាព (XAU/USD)</span></h2><span class="text-[10px] text-slate-400">តាម SL ជាក់ស្តែង</span></div>
         <div class="grid grid-cols-2 gap-2.5 mb-3">
-          <div><label class="block text-[11px] text-gray-400 mb-1">ដើមទុនគណនី ($ USD)</label><input id="calcBalance" type="number" min="10" step="10" class="w-full bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-sky-400/60" /></div>
-          <div><label class="block text-[11px] text-gray-400 mb-1">ហានិភ័យក្នុង ១ ជើង (%)</label><input id="calcRisk" type="number" min="0.5" max="10" step="0.5" class="w-full bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-sky-400/60" /></div>
+          <div><label class="block text-[11px] text-slate-400 mb-1">ដើមទុនគណនី ($ USD)</label><input id="calcBalance" type="number" min="10" step="10" class="w-full bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-sky-400/60" /></div>
+          <div><label class="block text-[11px] text-slate-400 mb-1">ហានិភ័យក្នុង ១ ជើង (%)</label><input id="calcRisk" type="number" min="0.5" max="10" step="0.5" class="w-full bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:outline-none focus:border-sky-400/60" /></div>
         </div>
         <div class="grid grid-cols-3 gap-2 text-center bg-black/30 p-2.5 rounded-xl border border-white/5">
-          <div><div class="text-[10px] text-gray-400">ចំនួន Lot ណែនាំ</div><div id="resLot" class="text-sm font-black text-sky-400 tabular-nums mt-0.5">--</div></div>
-          <div><div class="text-[10px] text-gray-400">ទឹកប្រាក់ហានិភ័យ</div><div id="resRiskUsd" class="text-sm font-bold text-rose-400 tabular-nums mt-0.5">--</div></div>
-          <div><div class="text-[10px] text-gray-400">ចម្ងាយ SL</div><div id="resSlDist" class="text-sm font-bold text-gray-200 tabular-nums mt-0.5">--</div></div>
+          <div><div class="text-[10px] text-slate-400">ចំនួន Lot ណែនាំ</div><div id="resLot" class="text-sm font-black text-sky-400 tabular-nums mt-0.5">--</div></div>
+          <div><div class="text-[10px] text-slate-400">ទឹកប្រាក់ហានិភ័យ</div><div id="resRiskUsd" class="text-sm font-bold text-rose-400 tabular-nums mt-0.5">--</div></div>
+          <div><div class="text-[10px] text-slate-400">ចម្ងាយ SL</div><div id="resSlDist" class="text-sm font-bold text-slate-200 tabular-nums mt-0.5">--</div></div>
         </div>
       </div>
     </div>
 
     <!-- Price Alerts & Trade Journal -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <div class="glass p-4 rounded-2xl">
-        <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-amber-300 uppercase tracking-wider"><i data-lucide="bell" class="w-3.5 h-3.5"></i><span>ដាស់តឿនតម្លៃ (Price Alert)</span></h2><span class="text-[10px] text-gray-400">រក្សាទុកក្នុងទូរស័ព្ទ</span></div>
+      <div class="desk-card p-4 rounded-2xl">
+        <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-amber-300 uppercase tracking-wider"><i data-lucide="bell" class="w-3.5 h-3.5"></i><span>ដាស់តឿនតម្លៃ (Price Alert)</span></h2><span class="text-[10px] text-slate-400">រក្សាទុកក្នុងឧបករណ៍</span></div>
         <form id="formPriceAlert" class="flex gap-2 mb-3">
-          <input id="alertPriceInput" type="number" step="0.1" placeholder="បញ្ចូលតម្លៃគោលដៅ (ឧ. 3655)" class="flex-1 bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-amber-400/60" />
+          <input id="alertPriceInput" type="number" step="0.1" placeholder="បញ្ចូលតម្លៃគោលដៅ (ឧ. 3655)" class="flex-1 bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/60" />
           <button type="submit" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#080c14] font-bold text-xs active:scale-95">បន្ថែម</button>
         </form>
         <div id="alertList" class="space-y-1.5 text-xs"></div>
       </div>
-      <div class="glass p-4 rounded-2xl">
-        <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-emerald-400 uppercase tracking-wider"><i data-lucide="book-open" class="w-3.5 h-3.5"></i><span>កំណត់ត្រាជួញដូរ (Trade Journal)</span></h2><div class="flex items-center gap-2 text-[11px] font-bold"><span id="jWinRate" class="text-sky-400">Win: 0%</span><span id="jNetPnl" class="text-gray-300">$0.00</span></div></div>
+      <div class="desk-card p-4 rounded-2xl">
+        <div class="flex items-center justify-between mb-3"><h2 class="flex items-center gap-1.5 text-xs font-bold text-emerald-400 uppercase tracking-wider"><i data-lucide="book-open" class="w-3.5 h-3.5"></i><span>កំណត់ត្រាជួញដូរ (Trade Journal)</span></h2><div class="flex items-center gap-2 text-[11px] font-bold"><span id="jWinRate" class="text-sky-400">Win: 0%</span><span id="jNetPnl" class="text-slate-300">$0.00</span></div></div>
         <form id="formJournal" class="grid grid-cols-12 gap-1.5 mb-3">
           <select id="jSide" class="col-span-3 bg-black/40 border border-white/10 rounded-xl px-2 py-2 text-xs text-white font-semibold"><option value="BUY">BUY</option><option value="SELL">SELL</option></select>
-          <input id="jPnl" type="number" step="0.5" placeholder="ចំណេញ/ខាត ($)" required class="col-span-6 bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emerald-400/60" />
+          <input id="jPnl" type="number" step="0.5" placeholder="ចំណេញ/ខាត ($)" required class="col-span-6 bg-black/35 border border-white/10 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/60" />
           <button type="submit" class="col-span-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#080c14] font-bold text-xs active:scale-95">កត់ត្រា</button>
         </form>
         <div id="journalList" class="space-y-1.5 max-h-36 overflow-y-auto text-xs"></div>
@@ -392,72 +461,72 @@
     </div>
 
     <!-- AI Chat Section -->
-    <section id="aiSection" class="hidden glass rounded-2xl border border-yellow-500/25 overflow-hidden">
-      <div class="bg-gradient-to-r from-yellow-500/15 via-slate-900/60 to-transparent px-4 py-3 border-b border-white/10 flex items-center justify-between">
-        <div class="flex items-center gap-2.5"><div class="w-8 h-8 rounded-xl bg-yellow-400/15 border border-yellow-400/35 flex items-center justify-center text-yellow-400"><i data-lucide="cpu" class="w-4 h-4"></i></div><div><h3 class="text-sm font-bold text-white leading-tight">TRI PISAL • Gold Quant AI (V10.6)</h3><p class="text-[10px] text-emerald-400 font-medium">ខួរក្បាល V8/V10 • Bullish/Bearish OB • AI Audit</p></div></div>
+    <section id="aiSection" class="hidden desk-card rounded-2xl border border-violet-500/30 overflow-hidden">
+      <div class="bg-gradient-to-r from-violet-500/15 via-slate-900/60 to-transparent px-4 py-3 border-b border-white/10 flex items-center justify-between">
+        <div class="flex items-center gap-2.5"><div class="w-8 h-8 rounded-xl bg-violet-400/15 border border-violet-400/35 flex items-center justify-center text-violet-300"><i data-lucide="cpu" class="w-4 h-4"></i></div><div><h3 class="text-sm font-bold text-white leading-tight">TRI PISAL | Gold Quant AI (V24)</h3><p class="text-[10px] text-emerald-400 font-medium">ខួរក្បាល V8/V10 | Bullish/Bearish OB | FVG &amp; CHoCH</p></div></div>
         <div class="flex items-center gap-1.5">
-          <button id="btnClearChat" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-rose-500/20 text-gray-400 hover:text-rose-400 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-          <button id="btnCloseChat" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-gray-300 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          <button id="btnClearChat" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          <button id="btnCloseChat" type="button" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
       </div>
       <div id="aiMessages" class="max-h-[320px] overflow-y-auto p-3.5 space-y-3 text-xs sm:text-[13px] leading-relaxed"></div>
-      <div class="relative border-t border-white/10 bg-slate-950/75">
-        <div id="questionDropdown" class="hidden absolute bottom-full left-2.5 right-2.5 mb-2 bg-[#0d1424] border border-yellow-500/30 rounded-2xl shadow-2xl overflow-hidden z-20">
-          <div class="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-yellow-500/10"><span class="text-[11px] font-bold text-yellow-400 flex items-center gap-1.5"><i data-lucide="list-checks" class="w-3.5 h-3.5"></i><span>ជ្រើសរើសសំណួរ (១១ មុខ)</span></span><button id="btnHideQuestions" type="button" class="text-gray-400 hover:text-white p-0.5"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button></div>
+      <div class="relative border-t border-white/10 bg-[#080518]/80">
+        <div id="questionDropdown" class="hidden absolute bottom-full left-2.5 right-2.5 mb-2 bg-[#0d0924] border border-violet-500/35 rounded-2xl shadow-2xl overflow-hidden z-20">
+          <div class="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-violet-500/12"><span class="text-[11px] font-bold text-violet-200 flex items-center gap-1.5"><i data-lucide="list-checks" class="w-3.5 h-3.5"></i><span>ជ្រើសរើសសំណួរ (១១ មុខ)</span></span><button id="btnHideQuestions" type="button" class="text-slate-400 hover:text-white p-0.5"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button></div>
           <div id="questionList" class="max-h-56 overflow-y-auto divide-y divide-white/5"></div>
         </div>
-        <div id="politeNotice" class="hidden mx-2.5 mt-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[11px] flex items-start gap-2"><i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i><span>សូមអភ័យទោស! សូមជ្រើសរើសសំណួរក្នុងបញ្ជីខាងលើ។</span></div>
+        <div id="politeNotice" class="hidden mx-2.5 mt-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[11px] flex items-start gap-2"><i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i><span>សូមជ្រើសរើសសំណួរក្នុងបញ្ជីខាងលើ។</span></div>
         <form id="formAiChat" class="p-2.5 flex items-center gap-2">
-          <div class="relative flex-1"><input id="aiInput" type="text" placeholder="ចុចទីនេះ ដើម្បីជ្រើសរើសសំណួរវិភាគ..." autocomplete="off" class="w-full bg-white/5 border border-white/10 rounded-xl pl-3 pr-8 py-2.5 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-yellow-400/60" /><button id="btnToggleQuestions" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-yellow-400"><i data-lucide="chevron-up" class="w-4 h-4"></i></button></div>
-          <button id="aiSendBtn" type="submit" class="w-10 h-10 rounded-xl bg-yellow-400 hover:bg-yellow-300 disabled:opacity-40 text-[#080c14] flex items-center justify-center shrink-0"><i data-lucide="send" class="w-4 h-4 stroke-[2.2]"></i></button>
+          <div class="relative flex-1"><input id="aiInput" type="text" placeholder="ចុចទីនេះ ដើម្បីជ្រើសរើសសំណួរវិភាគ..." autocomplete="off" class="w-full bg-white/5 border border-white/10 rounded-xl pl-3 pr-8 py-2.5 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-violet-400/60" /><button id="btnToggleQuestions" type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-violet-300"><i data-lucide="chevron-up" class="w-4 h-4"></i></button></div>
+          <button id="aiSendBtn" type="submit" class="w-10 h-10 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white flex items-center justify-center shrink-0"><i data-lucide="send" class="w-4 h-4 stroke-[2.2]"></i></button>
         </form>
       </div>
     </section>
 
     <!-- Global & War News -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-      <section class="glass p-3.5 rounded-2xl">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400"></i><span>ព័ត៌មានមាស &amp; សេដ្ឋកិច្ចពិភពលោក</span></h2><span id="gNewsBiasBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-300 font-bold border border-white/10">NEUTRAL</span></div>
+      <section class="desk-card p-3.5 rounded-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400"></i><span>ព័ត៌មានមាស &amp; សេដ្ឋកិច្ចពិភពលោក</span></h2><span id="gNewsBiasBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-slate-300 font-bold border border-white/10">NEUTRAL</span></div>
         <div id="gNewsUpdated" class="text-[10px] text-sky-300/90 tabular-nums mb-1.5">--</div>
-        <div id="gNewsSummary" class="text-[11px] text-gray-300 mb-2.5">កំពុងទាញព័ត៌មាន...</div>
+        <div id="gNewsSummary" class="text-[11px] text-slate-300 mb-2.5">កំពុងទាញព័ត៌មាន...</div>
         <div id="gNewsList" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5 text-xs"></div>
       </section>
-      <section class="glass p-3.5 rounded-2xl border-t-2 border-t-rose-500/60">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-400"></i><span>ព័ត៌មានសង្គ្រាម &amp; ភូមិសាស្ត្រនយោបាយ</span></h2><span id="wNewsLevelBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-gray-300 font-bold border border-white/10">LOW</span></div>
+      <section class="desk-card p-3.5 rounded-2xl border-t-2 border-t-rose-500/60">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1"><h2 class="flex items-center gap-1.5 text-xs font-bold text-white uppercase tracking-wider"><i data-lucide="shield-alert" class="w-3.5 h-3.5 text-rose-400"></i><span>ព័ត៌មានសង្គ្រាម &amp; ភូមិសាស្ត្រនយោបាយ</span></h2><span id="wNewsLevelBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-slate-300 font-bold border border-white/10">LOW</span></div>
         <div id="wNewsUpdated" class="text-[10px] text-rose-300/90 tabular-nums mb-1.5">--</div>
-        <div id="wNewsSummary" class="text-[11px] text-gray-300 mb-2.5">កំពុងតាមដាន...</div>
+        <div id="wNewsSummary" class="text-[11px] text-slate-300 mb-2.5">កំពុងតាមដាន...</div>
         <div id="wNewsList" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5 text-xs"></div>
       </section>
     </div>
 
     <!-- V10.6 Expert Brain -->
-    <section id="brainCard" class="glass rounded-2xl p-3.5 border-l-4 border-l-amber-400 space-y-2.5">
+    <section id="brainCard" class="desk-card rounded-2xl p-3.5 border-l-4 border-l-violet-400 space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <div id="brainIconBox" class="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center text-amber-300 shrink-0"><i data-lucide="brain-circuit" class="w-4 h-4"></i></div>
+          <div id="brainIconBox" class="w-8 h-8 rounded-xl bg-violet-500/15 border border-violet-400/35 flex items-center justify-center text-violet-300 shrink-0"><i data-lucide="brain-circuit" class="w-4 h-4"></i></div>
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5 flex-wrap"><span class="text-[11px] font-black uppercase tracking-wider text-yellow-400">V10.6 Pro Expert Brain</span><span id="brainModeBadge" class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/25 font-bold">CONFLUENCE</span><span id="brainBarTime" class="text-[10px] text-gray-400 tabular-nums">--</span></div>
+            <div class="flex items-center gap-1.5 flex-wrap"><span class="text-[11px] font-black uppercase tracking-wider text-violet-300">Pro Expert Brain</span><span id="brainModeBadge" class="text-[9px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/25 font-bold">CONFLUENCE</span><span id="brainBarTime" class="text-[10px] text-slate-400 tabular-nums">--</span></div>
             <div id="brainActionText" class="text-xs sm:text-sm font-black text-amber-300 mt-0.5">កំពុងវិភាគ...</div>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <div class="text-right"><div class="text-[9px] text-gray-400 uppercase">AI Rank</div><div id="brainRankVal" class="text-xs sm:text-sm font-black text-white tabular-nums">--%</div></div>
-          <span id="brainStatusPill" class="text-[10px] sm:text-[11px] px-2.5 py-1 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-400/35 font-black">SYNC</span>
+          <div class="text-right"><div class="text-[9px] text-slate-400 uppercase">AI Rank</div><div id="brainRankVal" class="text-xs sm:text-sm font-black text-white tabular-nums">--%</div></div>
+          <span id="brainStatusPill" class="text-[10px] sm:text-[11px] px-2.5 py-1 rounded-xl bg-violet-500/20 text-violet-200 border border-violet-400/35 font-black">SYNC</span>
         </div>
       </div>
-      <div class="bg-black/30 rounded-xl px-3 py-2 border border-white/5 text-[11px] text-gray-200 flex items-start gap-2"><i data-lucide="activity" class="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5"></i><span><b class="text-sky-300">ស្ថានភាពទីផ្សារ៖</b> <span id="brainMarketText">កំពុងតាមដាន...</span></span></div>
+      <div class="bg-black/30 rounded-xl px-3 py-2 border border-white/5 text-[11px] text-slate-200 flex items-start gap-2"><i data-lucide="activity" class="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5"></i><span><b class="text-sky-300">ស្ថានភាពទីផ្សារ៖</b> <span id="brainMarketText">កំពុងតាមដាន...</span></span></div>
       <div id="brainPlanBox" class="hidden grid grid-cols-4 gap-2 text-center bg-black/35 p-2 rounded-xl border border-white/10">
-        <div><div class="text-[9.5px] text-gray-400">Entry</div><div id="bpEntry" class="text-xs font-extrabold text-white tabular-nums">--</div></div>
-        <div><div class="text-[9.5px] text-gray-400">Stop Loss</div><div id="bpSl" class="text-xs font-extrabold text-rose-400 tabular-nums">--</div></div>
-        <div><div class="text-[9.5px] text-gray-400">Take Profit</div><div id="bpTp" class="text-xs font-extrabold text-emerald-400 tabular-nums">--</div></div>
-        <div><div class="text-[9.5px] text-gray-400">Risk ណែនាំ</div><div id="bpRisk" class="text-xs font-extrabold text-sky-300 tabular-nums">--</div></div>
+        <div><div class="text-[9.5px] text-slate-400">Entry</div><div id="bpEntry" class="text-xs font-extrabold text-white tabular-nums">--</div></div>
+        <div><div class="text-[9.5px] text-slate-400">Stop Loss</div><div id="bpSl" class="text-xs font-extrabold text-rose-400 tabular-nums">--</div></div>
+        <div><div class="text-[9.5px] text-slate-400">Take Profit</div><div id="bpTp" class="text-xs font-extrabold text-emerald-400 tabular-nums">--</div></div>
+        <div><div class="text-[9.5px] text-slate-400">Risk ណែនាំ</div><div id="bpRisk" class="text-xs font-extrabold text-sky-300 tabular-nums">--</div></div>
       </div>
-      <ul id="brainReasonsList" class="text-[11px] text-gray-300 space-y-1 list-disc list-inside"><li>កំពុងផ្ទៀងផ្ទាត់...</li></ul>
+      <ul id="brainReasonsList" class="text-[11px] text-slate-300 space-y-1 list-disc list-inside"><li>កំពុងផ្ទៀងផ្ទាត់...</li></ul>
       <div class="grid grid-cols-4 gap-1.5 pt-1 border-t border-white/10 text-center">
-        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-gray-400">DXY</div><div id="macroDxy" class="text-[11px] font-bold text-gray-200 tabular-nums">--</div></div>
-        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-gray-400">US10Y</div><div id="macroUs10y" class="text-[11px] font-bold text-gray-200 tabular-nums">--</div></div>
-        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-gray-400">VIX</div><div id="macroVix" class="text-[11px] font-bold text-gray-200 tabular-nums">--</div></div>
-        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-gray-400">Real 10Y</div><div id="macroReal10" class="text-[11px] font-bold text-gray-200 tabular-nums">--</div></div>
+        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-slate-400">DXY</div><div id="macroDxy" class="text-[11px] font-bold text-slate-200 tabular-nums">--</div></div>
+        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-slate-400">US10Y</div><div id="macroUs10y" class="text-[11px] font-bold text-slate-200 tabular-nums">--</div></div>
+        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-slate-400">VIX</div><div id="macroVix" class="text-[11px] font-bold text-slate-200 tabular-nums">--</div></div>
+        <div class="bg-black/25 rounded-lg py-1 px-1.5"><div class="text-[9px] text-slate-400">Real 10Y</div><div id="macroReal10" class="text-[11px] font-bold text-slate-200 tabular-nums">--</div></div>
       </div>
     </section>
 
@@ -465,37 +534,38 @@
 
   <!-- 3-Slot TP/SL Tracker Modal -->
   <div id="tpSlModal" class="hidden fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
-    <div class="glass rounded-2xl p-4 max-w-sm w-full border border-white/15 space-y-3 shadow-2xl">
+    <div class="desk-card rounded-2xl p-4 max-w-sm w-full border border-violet-400/35 space-y-3 shadow-2xl">
       <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
-        <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-lg bg-yellow-400/15 border border-yellow-400/35 flex items-center justify-center text-yellow-400"><i data-lucide="target" class="w-4 h-4"></i></div><div><div id="tpSlModalTitle" class="text-xs font-black text-white">កំណត់ TP / SL លើក្រាហ្វិក</div><div class="text-[10px] text-gray-400">តាមដានចំណេញ/ខាតផ្ទាល់ (អតិបរមា ៣ ជើង)</div></div></div>
-        <button id="btnCloseTpSlModal" type="button" class="p-1 rounded-lg bg-white/5 hover:bg-white/15 text-gray-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <div class="flex items-center gap-2"><div class="w-7 h-7 rounded-lg bg-violet-500/20 border border-violet-400/40 flex items-center justify-center text-violet-300"><i data-lucide="target" class="w-4 h-4"></i></div><div><div id="tpSlModalTitle" class="text-xs font-black text-white">កំណត់ TP / SL លើក្រាហ្វិក</div><div class="text-[10px] text-slate-400">តាមដានចំណេញ/ខាតផ្ទាល់ (អតិបរមា ៣ ជើង)</div></div></div>
+        <button id="btnCloseTpSlModal" type="button" class="p-1 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <div id="tpSlLiveStats" class="hidden rounded-xl bg-black/40 border border-white/10 p-2.5 space-y-1.5 text-[11px]">
-        <div class="flex items-center justify-between"><span class="text-gray-400">ស្ថានភាព</span><span id="msStatus" class="font-black text-emerald-400">--</span></div>
-        <div class="flex items-center justify-between"><span class="text-gray-400">ចំណេញ/ខាតផ្ទាល់</span><span id="msPnl" class="text-sm font-black tabular-nums">--</span></div>
+      <div id="tpSlLiveStats" class="hidden rounded-xl bg-black/45 border border-white/10 p-2.5 space-y-1.5 text-[11px]">
+        <div class="flex items-center justify-between"><span class="text-slate-400">ស្ថានភាព</span><span id="msStatus" class="font-black text-emerald-400">--</span></div>
+        <div class="flex items-center justify-between"><span class="text-slate-400">ចំណេញ/ខាតផ្ទាល់</span><span id="msPnl" class="text-sm font-black tabular-nums">--</span></div>
         <div class="grid grid-cols-2 gap-2 pt-1 border-t border-white/10 text-[10px]"><div class="text-emerald-300 tabular-nums">នៅសល់ TP: <b id="msToTp">--</b></div><div class="text-rose-300 tabular-nums text-right">នៅសល់ SL: <b id="msToSl">--</b></div></div>
       </div>
       <div class="space-y-2.5">
         <div class="grid grid-cols-2 gap-2"><button type="button" id="msBtnBuy" class="py-2 rounded-xl text-xs font-black border">BUY (ឡើង)</button><button type="button" id="msBtnSell" class="py-2 rounded-xl text-xs font-black border">SELL (ចុះ)</button></div>
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="block text-[10px] text-gray-400 mb-1">Entry ($)</label><input id="msEntry" type="number" step="0.01" class="w-full bg-black/40 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-white tabular-nums" /></div>
-          <div><label class="block text-[10px] text-gray-400 mb-1">Lot</label><input id="msLot" type="number" step="0.01" min="0.01" value="0.01" class="w-full bg-black/40 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-white tabular-nums" /></div>
+          <div><label class="block text-[10px] text-slate-400 mb-1">Entry ($)</label><input id="msEntry" type="number" step="0.01" class="w-full bg-black/45 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-white tabular-nums focus:outline-none focus:border-violet-400/60" /></div>
+          <div><label class="block text-[10px] text-slate-400 mb-1">Lot</label><input id="msLot" type="number" step="0.01" min="0.01" value="0.01" class="w-full bg-black/45 border border-white/15 rounded-xl px-2.5 py-2 text-xs font-bold text-white tabular-nums focus:outline-none focus:border-violet-400/60" /></div>
         </div>
         <div class="grid grid-cols-2 gap-2">
-          <div><label class="block text-[10px] text-rose-400 font-bold mb-1">STOP LOSS ($)</label><input id="msSl" type="number" step="0.01" class="w-full bg-black/40 border border-rose-500/40 rounded-xl px-2.5 py-2 text-xs font-bold text-rose-300 tabular-nums" /></div>
-          <div><label class="block text-[10px] text-emerald-400 font-bold mb-1">TAKE PROFIT ($)</label><input id="msTp" type="number" step="0.01" class="w-full bg-black/40 border border-emerald-500/40 rounded-xl px-2.5 py-2 text-xs font-bold text-emerald-300 tabular-nums" /></div>
+          <div><label class="block text-[10px] text-rose-400 font-bold mb-1">STOP LOSS ($)</label><input id="msSl" type="number" step="0.01" class="w-full bg-black/45 border border-rose-500/40 rounded-xl px-2.5 py-2 text-xs font-bold text-rose-300 tabular-nums focus:outline-none focus:border-rose-400" /></div>
+          <div><label class="block text-[10px] text-emerald-400 font-bold mb-1">TAKE PROFIT ($)</label><input id="msTp" type="number" step="0.01" class="w-full bg-black/45 border border-emerald-500/40 rounded-xl px-2.5 py-2 text-xs font-bold text-emerald-300 tabular-nums focus:outline-none focus:border-emerald-400" /></div>
         </div>
         <div class="flex items-center justify-between gap-1.5 text-[10px]">
-          <button id="btnAutoFillAi" type="button" class="px-2.5 py-1.5 rounded-lg bg-yellow-400/15 text-yellow-300 border border-yellow-400/30 font-bold">យកតាម V10 AI</button>
-          <div class="flex gap-1"><button id="btnQuickSlTp36" type="button" class="px-2 py-1.5 rounded-lg bg-white/5 text-gray-200 font-semibold">$3/$6</button><button id="btnQuickSlTp510" type="button" class="px-2 py-1.5 rounded-lg bg-white/5 text-gray-200 font-semibold">$5/$10</button></div>
+          <button id="btnAutoFillAi" type="button" class="px-2.5 py-1.5 rounded-lg bg-violet-500/20 text-violet-200 border border-violet-400/35 font-bold hover:bg-violet-500/30 transition">យកតាម AI</button>
+          <div class="flex gap-1"><button id="btnQuickSlTp36" type="button" class="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 font-semibold transition">$3/$6</button><button id="btnQuickSlTp510" type="button" class="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 font-semibold transition">$5/$10</button></div>
         </div>
       </div>
       <div class="flex items-center gap-2 pt-1">
-        <button id="msDeleteBtn" type="button" class="hidden px-3 py-2.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/35 text-xs font-bold">លុប</button>
-        <button id="btnSaveTpSl" type="button" class="flex-1 py-2.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-[#070b13] text-xs font-black active:scale-95">រក្សាទុក និងបង្ហាញលើក្រាហ្វិក</button>
+        <button id="msDeleteBtn" type="button" class="hidden px-3 py-2.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/35 text-xs font-bold hover:bg-rose-500/30 transition">លុប</button>
+        <button id="btnSaveTpSl" type="button" class="flex-1 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black active:scale-95 transition">រក្សាទុក និងបង្ហាញលើក្រាហ្វិក</button>
       </div>
     </div>
   </div>
 
+  <script type="module" src="/static/js/components/superCouncilWidget.js?v=3"></script>
 </body>
 </html>

@@ -1,15 +1,28 @@
-import { COMM_PIPS } from '../core/config.js';
 import { bus } from '../core/eventBus.js';
-import { $, toNum, playAlertChime } from '../core/utils.js';
-import { directFeed } from '../services/directFeed.js';
+import { $, escHtml, toNum, playAlertChime } from '../core/utils.js';
+
+const SIGNAL_COOLDOWN_MS = 15 * 60 * 1000; // 15 នាទី (ការពារកុំឱ្យលោតសារដដែលៗ)
+const DANGER_COOLDOWN_MS = 10 * 60 * 1000;
+
+const TOAST_ICONS = {
+  buy: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  sell: '<polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>',
+  win: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  danger: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+  info: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+};
+
+function renderToastIcon(type) {
+  const path = TOAST_ICONS[type] || TOAST_ICONS.info;
+  return `<svg class="w-3 h-3 inline-block shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+}
 
 class ToastManager {
   constructor() {
-    this.oppHideTimer = null;
     this.aiToastAutoHide = null;
-    this.lastOppKey = '';
-    this.lastNotifiedKey = '';
-    this.liveSignalMonitor = null;
+    this.priceAlertAutoHide = null;
+    this.notifiedHistory = new Map();
     this.lastBrain = null;
     this.lastSetup = null;
     this.auditLot = 0.01;
@@ -17,6 +30,7 @@ class ToastManager {
 
   init({ auditLot = 0.01 } = {}) {
     this.auditLot = Number(auditLot) || 0.01;
+    this.dismissOppPill();
 
     bus.on('audit:lotChanged', ({ lot }) => {
       this.auditLot = Number(lot) || 0.01;
@@ -30,34 +44,30 @@ class ToastManager {
       }
     });
 
-    bus.on('price:updated', ({ price }) => {
-      this._checkLiveExitGuardian(price);
-    });
-
+    // ទទួលសារជូនដំណឹងពិតប្រាកដពី tpslTracker.js (ជើងដែលអ្នកប្រើបានដាក់តាមដានពិត) ឬការចុចដោយដៃ
     bus.on('toast:popup', (opts) => this.showPopup(opts));
     bus.on('toast:priceAlert', ({ message }) => this.showPriceAlert(message));
     bus.on('signal:openLatest', () => this.openLatestSignal());
   }
 
-  _netWinUsd(entry, tp) {
-    const spread = Math.max(0, directFeed.getSpread());
-    const costPips = (spread * 10.0) + COMM_PIPS;
-    const netPips = Math.max(0, Math.round((Math.abs(tp - entry) * 10) - costPips));
-    return netPips * (this.auditLot * 10.0);
+  _canNotify(key, cooldownMs = SIGNAL_COOLDOWN_MS) {
+    if (!key) return true;
+    const now = Date.now();
+    const prev = this.notifiedHistory.get(key) || 0;
+    if ((now - prev) < cooldownMs) return false;
+    this.notifiedHistory.set(key, now);
+    if (this.notifiedHistory.size > 40) {
+      const oldestKey = this.notifiedHistory.keys().next().value;
+      if (oldestKey) this.notifiedHistory.delete(oldestKey);
+    }
+    return true;
   }
 
-  showOppPill(text) {
-    const pill = $('liveOppPill');
-    const txtEl = $('liveOppText');
-    if (!pill || !txtEl) return;
-    txtEl.textContent = text;
-    pill.classList.remove('hidden');
-    clearTimeout(this.oppHideTimer);
-    this.oppHideTimer = setTimeout(() => this.dismissOppPill(), 18000);
+  showOppPill() {
+    this.dismissOppPill();
   }
 
   dismissOppPill() {
-    clearTimeout(this.oppHideTimer);
     $('liveOppPill')?.classList.add('hidden');
   }
 
@@ -65,12 +75,25 @@ class ToastManager {
     const box = $('alertToast');
     const msgEl = $('alertToastMsg');
     if (!box || !msgEl) return;
+
+    box.style.position = 'fixed';
+    box.style.top = '58px';
+    box.style.right = '12px';
+    box.style.left = 'auto';
+    box.style.bottom = 'auto';
+    box.style.zIndex = '10040';
+    box.style.maxWidth = 'min(90vw, 330px)';
+
     msgEl.textContent = message;
     box.classList.remove('hidden');
     playAlertChime('win');
+
+    clearTimeout(this.priceAlertAutoHide);
+    this.priceAlertAutoHide = setTimeout(() => this.dismissPriceAlert(), 8000);
   }
 
   dismissPriceAlert() {
+    clearTimeout(this.priceAlertAutoHide);
     $('alertToast')?.classList.add('hidden');
   }
 
@@ -87,11 +110,13 @@ class ToastManager {
     plan = null,
     showTrackBtn = false,
     playSound = true,
-    autoHideMs = 16000,
+    autoHideMs = 7000,
   } = {}) {
     const box = $('aiSignalToast');
     const badgeEl = $('sigToastBadge');
     if (!box || !badgeEl) return;
+
+    this.dismissOppPill();
 
     const borderMap = {
       buy: 'border-l-emerald-400',
@@ -110,20 +135,28 @@ class ToastManager {
       info: 'bg-sky-500/25 text-sky-300 border border-sky-400/35',
     };
 
-    box.className = `fixed left-3 right-3 sm:left-auto sm:right-4 sm:w-[360px] z-[96] rounded-2xl bg-[#0b1324]/95 backdrop-blur-xl border border-white/15 border-l-4 ${borderMap[type] || borderMap.info} shadow-[0_18px_48px_rgba(0,0,0,.85)] p-3.5 space-y-2.5`;
-    badgeEl.className = `shrink-0 text-[10px] px-2 py-0.5 rounded-lg font-black ${badgeMap[type] || badgeMap.info}`;
-    badgeEl.textContent = badge;
+    box.className = `fixed z-[10050] rounded-xl bg-[#0c0820]/96 backdrop-blur-xl border border-violet-400/30 border-l-4 ${borderMap[type] || borderMap.info} shadow-[0_14px_38px_rgba(0,0,0,.85)] p-2.5 space-y-1.5`;
+    box.style.top = 'auto';
+    box.style.left = 'auto';
+    box.style.right = '12px';
+    box.style.bottom = '12px';
+    box.style.width = 'min(92vw, 326px)';
+
+    badgeEl.className = `inline-flex items-center gap-1 shrink-0 text-[9.5px] px-1.5 py-0.5 rounded-md font-black ${badgeMap[type] || badgeMap.info}`;
+    badgeEl.innerHTML = `${renderToastIcon(type)}<span>${escHtml(badge)}</span>`;
 
     if ($('sigToastTitle')) $('sigToastTitle').textContent = title;
     if ($('sigToastBody')) $('sigToastBody').textContent = body;
 
     const gridEl = $('sigToastGrid');
     if (gridEl) {
-      if (plan && toNum(plan.entry) !== null && toNum(plan.sl) !== null) {
-        const tp1 = toNum(plan.tp ?? plan.tp1);
+      const entryVal = toNum(plan?.limit_entry ?? plan?.entry);
+      const slVal = toNum(plan?.sl);
+      if (plan && entryVal !== null && slVal !== null) {
+        const tp1 = toNum(plan.tp1 ?? plan.tp);
         const tp2 = toNum(plan.tp2);
-        if ($('stEntry')) $('stEntry').textContent = `$${Number(plan.entry).toFixed(2)}`;
-        if ($('stSl')) $('stSl').textContent = `$${Number(plan.sl).toFixed(2)}`;
+        if ($('stEntry')) $('stEntry').textContent = `$${entryVal.toFixed(2)}`;
+        if ($('stSl')) $('stSl').textContent = `$${slVal.toFixed(2)}`;
         if ($('stTp1')) $('stTp1').textContent = tp1 !== null ? `$${tp1.toFixed(2)}` : '--';
         if ($('stTp2')) $('stTp2').textContent = tp2 !== null ? `$${tp2.toFixed(2)}` : '--';
         gridEl.classList.remove('hidden');
@@ -147,131 +180,84 @@ class ToastManager {
     if (!b) return;
     const canTrade = Boolean(b.can_trade && (b.side === 'BUY' || b.side === 'SELL'));
     const isDanger = Boolean(b.status === 'BLOCKED' || b.is_danger);
-    const p = canTrade ? b.plan : (b.preview_plan || this.lastSetup);
-    const detail = b.toast_detail_km || (Array.isArray(b.reasons) ? b.reasons.join(' • ') : b.action_km);
+    const p = canTrade ? (b.precision_plan || b.plan) : (b.precision_plan || b.preview_plan || this.lastSetup);
+    const detail = b.toast_detail_km || (Array.isArray(b.reasons) ? b.reasons.join(' | ') : b.action_km);
 
     if (canTrade) {
       this.showPopup({
         type: b.side === 'BUY' ? 'buy' : 'sell',
-        badge: `${b.high_conf_alert ? 'SNIPER ' : ''}${b.side} ${b.confidence_score || ''}% (${b.grade || ''})`,
+        badge: `${b.side} ${b.confidence_score || ''}% (${b.grade || ''})`,
         title: b.sniper_text_km || b.action_km || `សញ្ញា ${b.side}`,
-        body: `${detail}។ ដាក់ SL ដាច់ខាត — ចំណេញ 50% រំកិល SL ស្មើដើម ហើយដល់ TP1 កាត់ 50%។`,
+        body: detail || 'ដាក់ SL ដាច់ខាតតាមផែនការ',
         plan: p,
         showTrackBtn: true,
         playSound: false,
-        autoHideMs: 20000,
+        autoHideMs: 10000,
       });
     } else if (isDanger) {
       this.showPopup({
         type: 'danger',
-        badge: 'ហាមចូល',
-        title: b.action_km || 'ហានិភ័យខ្ពស់',
-        body: detail || 'សូមផ្អាកចូល Order សិន។',
+        badge: 'BLOCKED',
+        title: b.action_km || 'ហានិភ័យខ្ពស់ — ហាមចូល',
+        body: detail || 'សូមផ្អាកចូល Order សិន',
         playSound: false,
-        autoHideMs: 14000,
+        autoHideMs: 8000,
       });
     } else {
       this.showPopup({
         type: 'info',
-        badge: 'ត្រៀមចូល',
+        badge: 'WAIT',
         title: b.action_km || 'កំពុងរង់ចាំចំណុចបញ្ជាក់',
-        body: detail || 'រង់ចាំទៀនបែកផុតតំបន់សំខាន់សិន។',
+        body: detail || 'រង់ចាំទៀនបែកផុតតំបន់សំខាន់សិន',
         plan: p,
         playSound: false,
-        autoHideMs: 14000,
+        autoHideMs: 8000,
       });
     }
   }
 
   _evaluateBrainAlerts(brain, interval) {
     const canTrade = Boolean(brain.can_trade && (brain.side === 'BUY' || brain.side === 'SELL'));
-    const isDanger = Boolean(brain.status === 'BLOCKED' || brain.is_danger);
     const side = canTrade ? brain.side : 'WAIT';
-    const plan = canTrade ? brain.plan : null;
+    const plan = canTrade ? (brain.precision_plan || brain.plan) : null;
+    const entryVal = toNum(plan?.limit_entry ?? plan?.entry);
+    const slVal = toNum(plan?.sl);
+    const tp1Val = toNum(plan?.tp1 ?? plan?.tp);
 
-    if (canTrade && plan && toNum(plan.entry) !== null) {
-      const oKey = `${interval}_${side}_${Math.round(Number(plan.entry))}`;
-      if (oKey !== this.lastOppKey) {
-        this.lastOppKey = oKey;
-        const tpVal = toNum(plan.tp ?? plan.tp1);
-        const netWin = tpVal !== null ? this._netWinUsd(Number(plan.entry), tpVal) : 0;
-        this.showOppPill(
-          `ឱកាស ${side} (${brain.grade || 'V10'}) @ $${Number(plan.entry).toFixed(2)} • Net TP1 +$${netWin.toFixed(2)}`
-        );
-      }
-    }
-
-    if (brain.high_conf_alert && canTrade && plan && toNum(plan.entry) !== null && toNum(plan.sl) !== null) {
-      if (this.liveSignalMonitor && !this.liveSignalMonitor.closed && this.liveSignalMonitor.side !== side) {
-        this.liveSignalMonitor.closed = true;
-      }
-      const sigKey = `${interval}_${side}_${Math.round(Number(plan.entry))}`;
-      if (sigKey !== this.lastNotifiedKey) {
-        this.lastNotifiedKey = sigKey;
-        this.liveSignalMonitor = {
-          side,
-          entry: Number(plan.entry),
-          sl: Number(plan.sl),
-          tp1: Number(plan.tp ?? plan.tp1),
-          tp2: toNum(plan.tp2),
-          beNotified: false,
-          tp1Notified: false,
-          tp2Notified: false,
-          warnSlNotified: false,
-          closed: false,
-        };
+    // លោតជូនដំណឹងស្វ័យប្រវត្តិ តែពេលមានសញ្ញា SNIPER កម្រិត A / A+ / A++ ពិតប្រាកដប៉ុណ្ណោះ
+    const isHighGrade = Boolean(brain.high_conf_alert) || ['A++', 'A+'].includes(String(brain.grade || ''));
+    if (canTrade && isHighGrade && plan && entryVal !== null && slVal !== null && tp1Val !== null) {
+      const sigKey = `SNIPER|${interval}|${side}|${Math.round(entryVal)}`;
+      if (this._canNotify(sigKey, SIGNAL_COOLDOWN_MS)) {
+        const tfTag = String(interval || '1h').toUpperCase();
+        const zoneNote = plan.zone_km ? ` | ${plan.zone_km}` : '';
         this.showPopup({
           type: side === 'BUY' ? 'buy' : 'sell',
-          badge: `SNIPER ${side} ${brain.confidence_score}% (${brain.grade})`,
-          title: brain.sniper_text_km || `ឱកាសខ្ពស់ ${side}`,
-          body: `ចូលនៅ $${Number(plan.entry).toFixed(2)} • SL $${Number(plan.sl).toFixed(2)} • TP1 $${Number(plan.tp ?? plan.tp1).toFixed(2)}`,
+          badge: `SNIPER ${side} ${tfTag} (${brain.grade || 'A'})`,
+          title: `ឱកាស ${side} @ $${entryVal.toFixed(2)} (${brain.confidence_score || 75}%)`,
+          body: `SL $${slVal.toFixed(2)} | TP1 $${tp1Val.toFixed(2)}${zoneNote}`,
           plan,
           showTrackBtn: true,
           playSound: true,
-          autoHideMs: 20000,
+          autoHideMs: 7500,
         });
       }
-    } else if (this.liveSignalMonitor && !this.liveSignalMonitor.closed && isDanger) {
-      this.liveSignalMonitor.closed = true;
-      this.showPopup({
-        type: 'danger',
-        badge: 'ប្រកាសអាសន្ន',
-        title: `គួរបញ្ឈប់ / ការពារជើង ${this.liveSignalMonitor.side} ភ្លាម!`,
-        body: brain.toast_detail_km || 'មានហានិភ័យទីផ្សារខ្ពស់។',
-        playSound: true,
-        autoHideMs: 20000,
-      });
-    } else if (!canTrade && (!this.liveSignalMonitor || this.liveSignalMonitor.closed)) {
-      this.dismissPopup();
+      return;
     }
-  }
 
-  _checkLiveExitGuardian(price) {
-    const m = this.liveSignalMonitor;
-    if (!Number.isFinite(price) || price <= 0 || !m || m.closed) return;
-
-    const tpDist = Math.abs(m.tp1 - m.entry);
-    const slDist = Math.abs(m.entry - m.sl);
-    if (tpDist <= 0.2 || slDist <= 0.2) return;
-
-    const fav = m.side === 'BUY' ? (price - m.entry) : (m.entry - price);
-    const adv = -fav;
-
-    if (m.tp2 && !m.tp2Notified && ((m.side === 'BUY' && price >= m.tp2) || (m.side === 'SELL' && price <= m.tp2))) {
-      m.tp2Notified = m.closed = true;
-      this.showPopup({ type: 'win', badge: 'ដល់ TP2', title: `ជើង ${m.side} ឈ្នះដល់ TP2 ($${m.tp2.toFixed(2)})!`, body: 'បិទយកប្រាក់ចំណេញទាំងអស់ភ្លាម!', playSound: true, autoHideMs: 22000 });
-    } else if (!m.tp1Notified && fav >= tpDist) {
-      m.tp1Notified = true;
-      this.showPopup({ type: 'win', badge: 'ដល់ TP1', title: `ជើង ${m.side} ដល់ TP1 ($${m.tp1.toFixed(2)})`, body: `កាត់យកចំណេញ 50%–70% ភ្លាម ហើយរំកិល SL ស្មើដើម ($${m.entry.toFixed(2)})!`, playSound: true, autoHideMs: 22000 });
-    } else if (!m.beNotified && fav >= tpDist * 0.5) {
-      m.beNotified = true;
-      this.showPopup({ type: 'win', badge: 'រំកិល BE', title: `ជើង ${m.side} ចំណេញ +$${fav.toFixed(2)}!`, body: `រំកិល SL ស្មើដើម ($${m.entry.toFixed(2)}) ឥឡូវនេះ!`, playSound: true, autoHideMs: 18000 });
-    } else if (!m.closed && adv >= slDist) {
-      m.closed = true;
-      this.showPopup({ type: 'danger', badge: 'HIT SL', title: `ជើង ${m.side} ប៉ះ SL ($${m.sl.toFixed(2)})!`, body: 'បញ្ឈប់ជើងនេះភ្លាម កុំកាន់ខាតបន្ត!', playSound: true, autoHideMs: 25000 });
-    } else if (!m.warnSlNotified && adv >= slDist * 0.55) {
-      m.warnSlNotified = true;
-      this.showPopup({ type: 'warn', badge: 'ត្រៀមកាត់ខាត', title: `ជើង ${m.side} ដើរបញ្ច្រាស (-$${adv.toFixed(2)})`, body: `តម្លៃកៀក SL ($${m.sl.toFixed(2)}) — ត្រៀមកាត់ខាតលឿន!`, playSound: true, autoHideMs: 18000 });
+    // លោតព្រមានតែពេលមានព័ត៌មានក្រហម USD ពិតប្រាកដ
+    if (brain.exit_shield?.state === 'EXIT_NOW' && brain.exit_shield?.level === 'DANGER') {
+      const dangerKey = `EXIT_NOW|${brain.exit_shield.title_km}`;
+      if (this._canNotify(dangerKey, DANGER_COOLDOWN_MS)) {
+        this.showPopup({
+          type: 'danger',
+          badge: 'DANGER',
+          title: brain.exit_shield.title_km,
+          body: brain.exit_shield.action_km || 'ផ្អាកជួញដូរជាបណ្តោះអាសន្ន',
+          playSound: true,
+          autoHideMs: 8000,
+        });
+      }
     }
   }
 }

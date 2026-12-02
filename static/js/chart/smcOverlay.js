@@ -48,62 +48,105 @@ export class SmcOverlay {
   }
 
   _drawRoundRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
     ctx.closePath();
   }
 
-  /**
-   * ច្រោះប្រអប់ OB & FVG កុំឱ្យជាន់គ្នារញ៉េរញ៉ៃ៖
-   * - ទុកតែ OB ថ្មីបំផុតអតិបរមា 2 + FVG ថ្មីបំផុតអតិបរមា 2 ក្នុង ១ ខាង
-   * - បោះចោលប្រអប់ណាដែលជាន់លើប្រអប់ថ្មីជាងលើស 50%
-   */
-  _filterCleanBlocks(blocks) {
-    if (!Array.isArray(blocks) || !blocks.length) return [];
+  _drawMiniArrow(ctx, cx, cy, isUp, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    if (isUp) {
+      ctx.moveTo(cx, cy - 3);
+      ctx.lineTo(cx - 3.2, cy + 2.5);
+      ctx.lineTo(cx + 3.2, cy + 2.5);
+    } else {
+      ctx.moveTo(cx, cy + 3);
+      ctx.lineTo(cx - 3.2, cy - 2.5);
+      ctx.lineTo(cx + 3.2, cy - 2.5);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 
-    const normalized = blocks
-      .map((b) => ({
-        ...b,
-        top: Math.max(Number(b.top), Number(b.bottom)),
-        bottom: Math.min(Number(b.top), Number(b.bottom)),
-        isOB: String(b.label || 'OB').toUpperCase() === 'OB',
-        st: Number(b.start_time || 0),
-      }))
-      .filter((b) => Number.isFinite(b.top) && Number.isFinite(b.bottom) && b.top > 0);
+  _extractZones(smc) {
+    if (!smc) return { bullObs: [], bearObs: [], fvgBull: [], fvgBear: [] };
 
-    // ផ្តល់អាទិភាព OB មុន FVG និងថ្មីជាងមុនចាស់ជាង
-    normalized.sort((a, b) => (b.isOB - a.isOB) || (b.st - a.st));
+    const bullObs = Array.isArray(smc.bullish_obs) && smc.bullish_obs.length
+      ? smc.bullish_obs
+      : (smc.demand_blocks || []).filter((b) => String(b.label || 'OB').toUpperCase() === 'OB');
 
-    const kept = [];
-    let obCount = 0;
-    let fvgCount = 0;
+    const bearObs = Array.isArray(smc.bearish_obs) && smc.bearish_obs.length
+      ? smc.bearish_obs
+      : (smc.supply_blocks || []).filter((b) => String(b.label || 'OB').toUpperCase() === 'OB');
 
-    for (const blk of normalized) {
-      if (blk.isOB && obCount >= 2) continue;
-      if (!blk.isOB && fvgCount >= 2) continue;
+    const fvgBull = Array.isArray(smc.fvg_bull) && smc.fvg_bull.length
+      ? smc.fvg_bull
+      : (smc.demand_blocks || []).filter((b) => String(b.label || '').toUpperCase() === 'FVG');
 
-      const blkH = Math.max(0.05, blk.top - blk.bottom);
-      const overlaps = kept.some((k) => {
-        const inter = Math.min(blk.top, k.top) - Math.max(blk.bottom, k.bottom);
-        if (inter <= 0) return false;
-        const minH = Math.min(blkH, Math.max(0.05, k.top - k.bottom));
-        return (inter / minH) >= 0.45;
-      });
-      if (overlaps) continue;
+    const fvgBear = Array.isArray(smc.fvg_bear) && smc.fvg_bear.length
+      ? smc.fvg_bear
+      : (smc.supply_blocks || []).filter((b) => String(b.label || '').toUpperCase() === 'FVG');
 
-      kept.push(blk);
-      if (blk.isOB) obCount += 1;
-      else fvgCount += 1;
+    return { bullObs, bearObs, fvgBull, fvgBear };
+  }
+
+  _filterCleanZones(zones, maxItems = 2, isOB = true) {
+    if (!Array.isArray(zones) || !zones.length) return [];
+
+    const normalized = zones
+      .map((z) => {
+        const rawT = Number(z.top);
+        const rawB = Number(z.bottom);
+        const top = Math.max(rawT, rawB);
+        const bottom = Math.min(rawT, rawB);
+        const ce = Number.isFinite(Number(z.ce)) ? Number(z.ce) : (top + bottom) / 2;
+        return {
+          ...z,
+          top,
+          bottom,
+          ce,
+          st: Number(z.start_time || 0),
+          strength: Number(z.strength || 50),
+          mitigated: Boolean(z.mitigated),
+          hasFvg: Boolean(z.has_fvg),
+          fillPct: Number(z.fill_pct || 0),
+        };
+      })
+      .filter((z) => Number.isFinite(z.top) && Number.isFinite(z.bottom) && z.top > 0);
+
+    if (isOB) {
+      normalized.sort((a, b) => (Number(!a.mitigated) - Number(!b.mitigated)) * -1
+        || (Number(b.hasFvg) - Number(a.hasFvg))
+        || (b.strength - a.strength)
+        || (b.st - a.st));
+    } else {
+      normalized.sort((a, b) => (a.fillPct - b.fillPct) || (b.st - a.st));
     }
 
+    const kept = [];
+    for (const z of normalized) {
+      if (kept.length >= maxItems) break;
+      const zH = Math.max(0.05, z.top - z.bottom);
+      const overlaps = kept.some((k) => {
+        const inter = Math.min(z.top, k.top) - Math.max(z.bottom, k.bottom);
+        if (inter <= 0) return false;
+        const minH = Math.min(zH, Math.max(0.05, k.top - k.bottom));
+        return (inter / minH) >= 0.45;
+      });
+      if (!overlaps) kept.push(z);
+    }
     return kept;
   }
 
@@ -117,13 +160,13 @@ export class SmcOverlay {
       const y = this.series.priceToCoordinate(item.p);
       if (y === null || y < 8 || y > plotH - 8) continue;
       const bw = Math.max(2, item.pct * maxBarW);
-      ctx.fillStyle = item.is_poc ? 'rgba(250, 204, 21, 0.42)' : 'rgba(56, 189, 248, 0.11)';
+      ctx.fillStyle = item.is_poc ? 'rgba(250, 204, 21, 0.42)' : 'rgba(56, 189, 248, 0.10)';
       ctx.fillRect(plotW - bw - 2, y - barH / 2, bw, barH);
     }
   }
 
   _drawOrderBlocks(ctx, tsScale, plotW, plotH, blocks, isBullish, usedLabelYs) {
-    const clean = this._filterCleanBlocks(blocks);
+    const clean = this._filterCleanZones(blocks, 2, true);
     const rightEdge = plotW - 4;
 
     for (const b of clean) {
@@ -132,43 +175,32 @@ export class SmcOverlay {
       if (yT === null || yB === null) continue;
 
       const rX = tsScale.timeToCoordinate(b.start_time);
-      const sx = rX === null ? 0 : Math.max(0, Math.min(rightEdge - 36, rX));
+      const sx = rX === null ? 0 : Math.max(0, Math.min(rightEdge - 40, rX));
       const topY = Math.min(yT, yB);
-      const boxH = Math.max(Math.abs(yB - yT), 10);
+      const boxH = Math.max(Math.abs(yB - yT), 11);
       if (topY + boxH < 0 || topY > plotH) continue;
 
       const midY = topY + boxH / 2;
-      const boxW = Math.max(12, rightEdge - sx);
+      const boxW = Math.max(14, rightEdge - sx);
+      const fresh = !b.mitigated;
 
-      // Gradient ស្រាលស្អាត មិនបាំងទៀន
+      // Gradient fill: Fresh OB ច្បាស់ជាង Mitigated OB
       const grad = ctx.createLinearGradient(sx, topY, rightEdge, topY);
       if (isBullish) {
-        if (b.isOB) {
-          grad.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
-          grad.addColorStop(1, 'rgba(16, 185, 129, 0.06)');
-          ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
-        } else {
-          grad.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
-          grad.addColorStop(1, 'rgba(56, 189, 248, 0.03)');
-          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-        }
+        grad.addColorStop(0, fresh ? 'rgba(16, 185, 129, 0.25)' : 'rgba(16, 185, 129, 0.13)');
+        grad.addColorStop(1, fresh ? 'rgba(16, 185, 129, 0.07)' : 'rgba(16, 185, 129, 0.03)');
+        ctx.strokeStyle = fresh ? 'rgba(52, 211, 153, 0.82)' : 'rgba(52, 211, 153, 0.42)';
       } else {
-        if (b.isOB) {
-          grad.addColorStop(0, 'rgba(244, 63, 94, 0.22)');
-          grad.addColorStop(1, 'rgba(244, 63, 94, 0.06)');
-          ctx.strokeStyle = 'rgba(251, 113, 133, 0.72)';
-        } else {
-          grad.addColorStop(0, 'rgba(244, 63, 94, 0.12)');
-          grad.addColorStop(1, 'rgba(244, 63, 94, 0.03)');
-          ctx.strokeStyle = 'rgba(251, 113, 133, 0.35)';
-        }
+        grad.addColorStop(0, fresh ? 'rgba(244, 63, 94, 0.25)' : 'rgba(244, 63, 94, 0.13)');
+        grad.addColorStop(1, fresh ? 'rgba(244, 63, 94, 0.07)' : 'rgba(244, 63, 94, 0.03)');
+        ctx.strokeStyle = fresh ? 'rgba(251, 113, 133, 0.82)' : 'rgba(251, 113, 133, 0.42)';
       }
 
       ctx.fillStyle = grad;
       ctx.fillRect(sx, topY, boxW, boxH);
 
-      // ស៊ុមលើ-ក្រោមស្អាត និងគែមឆ្វេងបញ្ជាក់ដើមប្រអប់
-      ctx.lineWidth = b.isOB ? 1.15 : 0.85;
+      // ស៊ុមលើ-ក្រោម
+      ctx.lineWidth = fresh ? 1.25 : 0.85;
       ctx.beginPath();
       ctx.moveTo(sx, topY);
       ctx.lineTo(rightEdge, topY);
@@ -176,43 +208,50 @@ export class SmcOverlay {
       ctx.lineTo(rightEdge, topY + boxH);
       ctx.stroke();
 
-      if (b.isOB) {
-        ctx.fillStyle = isBullish ? '#34d399' : '#fb7185';
-        ctx.fillRect(sx, topY, 2.5, boxH);
-      }
+      // បង្គោលឆ្វេងបញ្ជាក់ដើម OB
+      ctx.fillStyle = isBullish
+        ? (fresh ? '#10b981' : 'rgba(16, 185, 129, 0.55)')
+        : (fresh ? '#f43f5e' : 'rgba(244, 63, 94, 0.55)');
+      ctx.fillRect(sx, topY, fresh ? 3 : 1.8, boxH);
 
-      // ខ្សែកណ្តាល (50% EQ នៃ OB) ស្តើងស្អាត
-      if (b.isOB && boxH >= 16) {
-        ctx.strokeStyle = isBullish ? 'rgba(110, 231, 183, 0.32)' : 'rgba(253, 164, 175, 0.32)';
-        ctx.lineWidth = 0.8;
+      // ខ្សែកណ្តាល 50% CE (Mean Threshold)
+      if (boxH >= 15) {
+        const yCe = this.series.priceToCoordinate(b.ce) ?? midY;
+        ctx.strokeStyle = isBullish ? 'rgba(110, 231, 183, 0.38)' : 'rgba(253, 164, 175, 0.38)';
+        ctx.lineWidth = 0.85;
         ctx.setLineDash([3, 4]);
         ctx.beginPath();
-        ctx.moveTo(sx + 3, midY);
-        ctx.lineTo(rightEdge, midY);
+        ctx.moveTo(sx + 4, yCe);
+        ctx.lineTo(rightEdge, yCe);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      // ផ្លាកអក្សរ Pill ការពារការជាន់លើគ្នា
+      // ផ្លាកអក្សរ Pill ការពារការជាន់គ្នា
       const tooClose = usedLabelYs.some((uy) => Math.abs(uy - midY) < 15);
       if (boxH >= 11 && !tooClose) {
         usedLabelYs.push(midY);
         const refPrice = isBullish ? b.top : b.bottom;
-        const labelTxt = b.isOB
-          ? `${isBullish ? 'Bull OB' : 'Bear OB'} ${refPrice.toFixed(1)}`
-          : 'FVG';
-        ctx.font = b.isOB ? '700 9px system-ui, sans-serif' : '700 8px system-ui, sans-serif';
+        const baseLbl = isBullish
+          ? (b.hasFvg ? 'Bull OB+FVG' : 'Bull OB')
+          : (b.hasFvg ? 'Bear OB+FVG' : 'Bear OB');
+        const labelTxt = `${baseLbl} ${refPrice.toFixed(1)}`;
+
+        ctx.font = '700 9px system-ui, sans-serif';
         const tw = ctx.measureText(labelTxt).width;
-        const px = sx + 7;
-        const ph = 13;
+        const px = sx + 8;
+        const ph = 14;
 
-        this._drawRoundRect(ctx, px - 3, midY - ph / 2, tw + 6, ph, 3);
-        ctx.fillStyle = 'rgba(7, 11, 20, 0.72)';
+        this._drawRoundRect(ctx, px - 4, midY - ph / 2, tw + 8, ph, 3.5);
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.80)';
         ctx.fill();
+        if (b.hasFvg) {
+          ctx.strokeStyle = isBullish ? 'rgba(52, 211, 153, 0.65)' : 'rgba(251, 113, 133, 0.65)';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
 
-        ctx.fillStyle = isBullish
-          ? (b.isOB ? '#6ee7b7' : 'rgba(147, 197, 253, 0.9)')
-          : (b.isOB ? '#fda4af' : 'rgba(253, 164, 175, 0.88)');
+        ctx.fillStyle = isBullish ? '#6ee7b7' : '#fda4af';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(labelTxt, px, midY + 0.5);
@@ -220,12 +259,167 @@ export class SmcOverlay {
     }
   }
 
+  _drawFvgZones(ctx, tsScale, plotW, plotH, fvgs, isBullish, usedLabelYs) {
+    const clean = this._filterCleanZones(fvgs, 2, false);
+    const rightEdge = plotW - 4;
+
+    for (const f of clean) {
+      const yT = this.series.priceToCoordinate(f.top);
+      const yB = this.series.priceToCoordinate(f.bottom);
+      if (yT === null || yB === null) continue;
+
+      const rX = tsScale.timeToCoordinate(f.start_time);
+      const sx = rX === null ? 0 : Math.max(0, Math.min(rightEdge - 36, rX));
+      const topY = Math.min(yT, yB);
+      const boxH = Math.max(Math.abs(yB - yT), 9);
+      if (topY + boxH < 0 || topY > plotH) continue;
+
+      const midY = topY + boxH / 2;
+      const boxW = Math.max(12, rightEdge - sx);
+
+      // ពណ៌ FVG ដាច់ពី OB (Bull FVG = Cyan/Sky, Bear FVG = Amber/Orange)
+      const grad = ctx.createLinearGradient(sx, topY, rightEdge, topY);
+      if (isBullish) {
+        grad.addColorStop(0, 'rgba(56, 189, 248, 0.18)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0.04)');
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      } else {
+        grad.addColorStop(0, 'rgba(251, 146, 60, 0.18)');
+        grad.addColorStop(1, 'rgba(251, 146, 60, 0.04)');
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.55)';
+      }
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(sx, topY, boxW, boxH);
+
+      // ស៊ុមដាច់ៗសម្រាប់ FVG
+      ctx.lineWidth = 0.9;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(sx, topY);
+      ctx.lineTo(rightEdge, topY);
+      ctx.moveTo(sx, topY + boxH);
+      ctx.lineTo(rightEdge, topY + boxH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // ខ្សែ 50% CE (Consequent Encroachment) របស់ FVG
+      if (boxH >= 13) {
+        const yCe = this.series.priceToCoordinate(f.ce) ?? midY;
+        ctx.strokeStyle = isBullish ? 'rgba(125, 211, 252, 0.55)' : 'rgba(253, 186, 116, 0.55)';
+        ctx.lineWidth = 0.85;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx + 2, yCe);
+        ctx.lineTo(rightEdge, yCe);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // ផ្លាកអក្សរ Bull FVG / Bear FVG + CE
+      const tooClose = usedLabelYs.some((uy) => Math.abs(uy - midY) < 14);
+      if (boxH >= 10 && !tooClose) {
+        usedLabelYs.push(midY);
+        const labelTxt = `${isBullish ? 'Bull FVG' : 'Bear FVG'} ${f.ce.toFixed(1)}`;
+        ctx.font = '700 8.5px system-ui, sans-serif';
+        const tw = ctx.measureText(labelTxt).width;
+        const px = sx + 7;
+        const ph = 13;
+
+        this._drawRoundRect(ctx, px - 3, midY - ph / 2, tw + 6, ph, 3);
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.74)';
+        ctx.fill();
+
+        ctx.fillStyle = isBullish ? '#7dd3fc' : '#fdba74';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(labelTxt, px, midY + 0.5);
+      }
+    }
+  }
+
+  _drawStructureBreaks(ctx, tsScale, plotW, plotH) {
+    const breaks = (this.smcData?.breaks || []).slice(-6);
+    for (const br of breaks) {
+      const y = this.series.priceToCoordinate(br.price);
+      const x1 = tsScale.timeToCoordinate(br.start_time);
+      const x2 = tsScale.timeToCoordinate(br.end_time);
+      if (y === null || y < 8 || y > plotH - 8 || x2 === null || x2 < 0 || (x1 !== null && x1 > plotW)) continue;
+
+      const sx = x1 === null ? 0 : Math.max(0, x1);
+      const ex = Math.min(plotW - 4, x2);
+      if (ex - sx < 12) continue;
+
+      const bType = String(br.type || '').toUpperCase();
+      const isUp = bType.endsWith('_UP');
+      const isChoch = Boolean(br.is_choch) || String(br.label || '').toUpperCase() === 'CHOCH' || bType.includes('CHOCH');
+      const midX = (sx + ex) / 2;
+
+      if (isChoch) {
+        // CHoCH: ខ្សែក្រាស់ច្បាស់ + Pill Badge + ព្រួញ Vector ដើម្បីងាយឃើញការប្តូរទិសពិត
+        const lineCol = isUp ? '#10b981' : '#f43f5e';
+        const textCol = isUp ? '#a7f3d0' : '#fecdd3';
+
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, y);
+        ctx.lineTo(ex, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const txt = 'CHoCH';
+        ctx.font = '800 8.5px system-ui, sans-serif';
+        const tw = ctx.measureText(txt).width;
+        const bw = tw + 18;
+        const bh = 14;
+        const bx = Math.max(4, Math.min(plotW - bw - 4, midX - bw / 2));
+        const by = isUp ? Math.max(4, y - bh - 3) : Math.min(plotH - bh - 4, y + 3);
+
+        this._drawRoundRect(ctx, bx, by, bw, bh, 3.5);
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.88)';
+        ctx.fill();
+        ctx.strokeStyle = lineCol;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        this._drawMiniArrow(ctx, bx + 7, by + bh / 2, isUp, lineCol);
+        ctx.fillStyle = textCol;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, bx + 13, by + bh / 2 + 0.5);
+      } else {
+        // BOS: ខ្សែដាច់ៗស្រាលស្អាត
+        ctx.strokeStyle = isUp ? 'rgba(52, 211, 153, 0.65)' : 'rgba(248, 113, 113, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(sx, y);
+        ctx.lineTo(ex, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.font = '800 8px system-ui, sans-serif';
+        ctx.fillStyle = isUp ? '#6ee7b7' : '#fda4af';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = isUp ? 'bottom' : 'top';
+        ctx.fillText('BOS', midX, isUp ? y - 2 : y + 2);
+      }
+    }
+  }
+
   _drawSmcZones(ctx, tsScale, plotW, plotH) {
     if (!this.showZones || !this.smcData) return;
 
+    const { bullObs, bearObs, fvgBull, fvgBear } = this._extractZones(this.smcData);
     const usedLabelYs = [];
-    this._drawOrderBlocks(ctx, tsScale, plotW, plotH, this.smcData.demand_blocks || [], true, usedLabelYs);
-    this._drawOrderBlocks(ctx, tsScale, plotW, plotH, this.smcData.supply_blocks || [], false, usedLabelYs);
+
+    // គូរ FVG មុន OB ដើម្បីឱ្យ OB នៅលើស្រទាប់ច្បាស់ជាង
+    this._drawFvgZones(ctx, tsScale, plotW, plotH, fvgBull, true, usedLabelYs);
+    this._drawFvgZones(ctx, tsScale, plotW, plotH, fvgBear, false, usedLabelYs);
+    this._drawOrderBlocks(ctx, tsScale, plotW, plotH, bullObs, true, usedLabelYs);
+    this._drawOrderBlocks(ctx, tsScale, plotW, plotH, bearObs, false, usedLabelYs);
 
     // ខ្សែ Strong High / Weak Low (ការពារផ្លាកជាន់គ្នានៅខាងស្តាំ)
     const usedRightYs = [];
@@ -253,7 +447,7 @@ export class SmcOverlay {
       const tw = ctx.measureText(txt).width;
       const ly = isHi ? y - 9 : y + 9;
       this._drawRoundRect(ctx, plotW - tw - 14, ly - 6.5, tw + 8, 13, 3);
-      ctx.fillStyle = 'rgba(7, 11, 20, 0.78)';
+      ctx.fillStyle = 'rgba(7, 11, 20, 0.80)';
       ctx.fill();
 
       ctx.fillStyle = isHi ? '#fca5a5' : '#6ee7b7';
@@ -262,33 +456,7 @@ export class SmcOverlay {
       ctx.fillText(txt, plotW - 10, ly);
     }
 
-    // បង្ហាញតែ BOS / CHoCH ៤ ថ្មីចុងក្រោយ ដើម្បីឱ្យក្រាហ្វិកស្អាត
-    const recentBreaks = (this.smcData.breaks || []).slice(-4);
-    for (const br of recentBreaks) {
-      const y = this.series.priceToCoordinate(br.price);
-      const x1 = tsScale.timeToCoordinate(br.start_time);
-      const x2 = tsScale.timeToCoordinate(br.end_time);
-      if (y === null || x2 === null || x2 < 0 || (x1 !== null && x1 > plotW)) continue;
-      const sx = x1 === null ? 0 : Math.max(0, x1);
-      const ex = Math.min(plotW - 4, x2);
-      if (ex - sx < 10) continue;
-
-      const isUp = String(br.type || '').endsWith('_UP');
-      ctx.strokeStyle = isUp ? 'rgba(52, 211, 153, 0.72)' : 'rgba(248, 113, 113, 0.72)';
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(sx, y);
-      ctx.lineTo(ex, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.font = '800 8.5px system-ui, sans-serif';
-      ctx.fillStyle = isUp ? '#6ee7b7' : '#fda4af';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = isUp ? 'bottom' : 'top';
-      ctx.fillText(br.label, (sx + ex) / 2, isUp ? y - 2 : y + 2);
-    }
+    this._drawStructureBreaks(ctx, tsScale, plotW, plotH);
   }
 
   _drawSignals(ctx, tsScale, plotW, plotH) {
@@ -332,9 +500,9 @@ export class SmcOverlay {
           ctx.fillText(sig.sublabel, x, by - 7);
         }
       } else if (sig.type === 'TP1') {
-        const bw = 30, bh = 16, bx = x - bw / 2, by = Math.max(4, y - bh - 8);
+        const bw = 32, bh = 16, bx = x - bw / 2, by = Math.max(4, y - bh - 8);
         this._drawRoundRect(ctx, bx, by, bw, bh, 4);
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.92)'; ctx.fill();
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.92)'; ctx.fill();
         ctx.font = '800 9px system-ui, sans-serif'; ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('TP1', x, by + bh / 2 + 0.5);
@@ -354,25 +522,31 @@ export class SmcOverlay {
 
   _drawWeekendClosedBadge(ctx, plotW) {
     if (!isForexWeekendUTC() || plotW < 180) return;
-    const txt = 'MARKET CLOSED • បិទចុងសប្តាហ៍';
+    const txt = 'MARKET CLOSED | បិទចុងសប្តាហ៍';
     ctx.font = '800 9.5px system-ui, sans-serif';
     const tw = ctx.measureText(txt).width;
-    const bw = tw + 16;
+    const bw = tw + 24;
     const bh = 20;
     const bx = plotW - bw - 10;
     const by = 8;
 
     this._drawRoundRect(ctx, bx, by, bw, bh, 6);
-    ctx.fillStyle = 'rgba(159, 18, 57, 0.78)';
+    ctx.fillStyle = 'rgba(159, 18, 57, 0.82)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(251, 113, 133, 0.65)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
+    // Standard status dot vector
+    ctx.fillStyle = '#fda4af';
+    ctx.beginPath();
+    ctx.arc(bx + 9, by + bh / 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.fillStyle = '#ffe4e6';
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(txt, bx + bw / 2, by + bh / 2 + 0.5);
+    ctx.fillText(txt, bx + 17, by + bh / 2 + 0.5);
   }
 
   renderNow() {

@@ -16,6 +16,8 @@ class TpSlTracker {
     this.modalSide = 'BUY';
     this.hitBoxes = [];
     this.lastPrice = null;
+    this._tickRaf = null;
+    this._pendingPrice = null;
   }
 
   init() {
@@ -41,8 +43,18 @@ class TpSlTracker {
     }
 
     bus.on('price:updated', ({ price }) => {
+      if (!Number.isFinite(price) || price <= 0) return;
       this.lastPrice = price;
-      this._onPriceTick(price);
+      this._pendingPrice = price;
+      if (!this._tickRaf) {
+        this._tickRaf = requestAnimationFrame(() => {
+          this._tickRaf = null;
+          if (this._pendingPrice !== null) {
+            this._onPriceTick(this._pendingPrice);
+            this._pendingPrice = null;
+          }
+        });
+      }
     });
 
     this.renderSlotBar();
@@ -61,25 +73,40 @@ class TpSlTracker {
   renderSlotBar() {
     const bar = $('tpSlSlotBar');
     if (!bar) return;
-    let html = '';
-    for (let i = 0; i < MAX_TPSL_SLOTS; i++) {
-      const tr = this.trackers[i];
-      if (tr) {
-        const r = this._calcPnl(tr, this.lastPrice || tr.entry);
-        const bc = tr.status === 'HIT_TP'
-          ? 'border-emerald-400 bg-emerald-500/20'
-          : tr.status === 'HIT_SL'
-            ? 'border-rose-500 bg-rose-500/20'
-            : tr.side === 'BUY'
-              ? 'border-emerald-500/35 bg-emerald-500/10'
-              : 'border-rose-500/35 bg-rose-500/10';
-        const lbl = tr.status === 'HIT_TP' ? 'TP!' : tr.status === 'HIT_SL' ? 'SL!' : tr.side;
-        html += `<button type="button" data-tpsl-slot="${i}" class="flex items-center gap-1.5 px-2 py-1 rounded-lg border ${bc} text-[10px] font-bold whitespace-nowrap"><span class="text-white">#${i + 1} ${escHtml(lbl)}</span><span id="slot-pnl-${i}" class="${r.usd >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular-nums font-black">${r.usd >= 0 ? '+' : ''}$${r.usd.toFixed(2)}</span></button>`;
-      } else {
-        html += `<button type="button" data-tpsl-slot="${i}" class="px-2 py-1 rounded-lg border border-dashed border-white/15 bg-white/5 text-[10px] text-gray-400 font-semibold whitespace-nowrap">+ #${i + 1}</button>`;
-      }
+
+    // លាក់របារទាំងស្រុងពេលគ្មានជើងតាមដាន (គ្មានប៊ូតុងទទេ + #1 + #2 + #3 រញ៉េរញ៉ៃ)
+    const activeItems = this.trackers
+      .map((tr, idx) => ({ tr, idx }))
+      .filter((item) => Boolean(item.tr));
+
+    if (!activeItems.length) {
+      bar.innerHTML = '';
+      bar.classList.add('hidden');
+      return;
     }
-    bar.innerHTML = html;
+
+    bar.classList.remove('hidden');
+    bar.innerHTML = activeItems.map(({ tr, idx }) => {
+      const r = this._calcPnl(tr, this.lastPrice || tr.entry);
+      const isTp = tr.status === 'HIT_TP';
+      const isSl = tr.status === 'HIT_SL';
+      const pillTone = isTp
+        ? 'border-emerald-400/60 bg-emerald-500/18 text-emerald-200'
+        : isSl
+          ? 'border-rose-400/60 bg-rose-500/18 text-rose-200'
+          : tr.side === 'BUY'
+            ? 'border-emerald-400/30 bg-emerald-500/10 text-slate-200 hover:border-emerald-400/55'
+            : 'border-rose-400/30 bg-rose-500/10 text-slate-200 hover:border-rose-400/55';
+      const dotCol = isTp || tr.side === 'BUY' ? 'bg-emerald-400' : 'bg-rose-400';
+      const lbl = isTp ? 'TP' : isSl ? 'SL' : tr.side;
+      const pnlCol = r.usd >= 0 ? 'text-emerald-300' : 'text-rose-300';
+
+      return `<button type="button" data-tpsl-slot="${idx}" title="ចុចកែ ឬលុបជើង #${idx + 1}" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg border ${pillTone} text-[10px] font-bold whitespace-nowrap transition active:scale-95">
+        <span class="w-1.5 h-1.5 rounded-full ${dotCol} shrink-0"></span>
+        <span>#${idx + 1} ${escHtml(lbl)}</span>
+        <span id="slot-pnl-${idx}" class="${pnlCol} tabular-nums font-black">${r.usd >= 0 ? '+' : ''}$${r.usd.toFixed(2)}</span>
+      </button>`;
+    }).join('');
 
     bar.querySelectorAll('[data-tpsl-slot]').forEach((btn) => {
       btn.addEventListener('click', () => this.openModal(Number(btn.dataset.tpslSlot)));
@@ -95,8 +122,11 @@ class TpSlTracker {
       const r = this._calcPnl(tr, price);
       const el = $(`slot-pnl-${i}`);
       if (el) {
-        el.textContent = `${r.usd >= 0 ? '+' : ''}$${r.usd.toFixed(2)}`;
-        el.className = `${r.usd >= 0 ? 'text-emerald-400' : 'text-rose-400'} tabular-nums font-black`;
+        const nextTxt = `${r.usd >= 0 ? '+' : ''}$${r.usd.toFixed(2)}`;
+        if (el.textContent !== nextTxt) {
+          el.textContent = nextTxt;
+          el.className = `${r.usd >= 0 ? 'text-emerald-300' : 'text-rose-300'} tabular-nums font-black`;
+        }
       }
 
       if (tr.status === 'ACTIVE') {
@@ -107,19 +137,47 @@ class TpSlTracker {
         if (tr.side === 'BUY' ? price >= tr.tp : price <= tr.tp) {
           tr.status = 'HIT_TP';
           changed = true;
-          bus.emit('toast:popup', { type: 'win', badge: `TP #${i + 1}`, title: `ជើង #${i + 1} ដល់ TP $${tr.tp.toFixed(2)}!`, body: `ចំណេញ +$${Math.abs(r.usd).toFixed(2)}!`, playSound: true, autoHideMs: 22000 });
+          bus.emit('toast:popup', {
+            type: 'win',
+            badge: `TP #${i + 1}`,
+            title: `ជើង #${i + 1} ដល់ TP $${tr.tp.toFixed(2)}`,
+            body: `ចំណេញ +$${Math.abs(r.usd).toFixed(2)}`,
+            playSound: true,
+            autoHideMs: 12000,
+          });
         } else if (tr.side === 'BUY' ? price <= tr.sl : price >= tr.sl) {
           tr.status = 'HIT_SL';
           changed = true;
-          bus.emit('toast:popup', { type: 'danger', badge: `SL #${i + 1}`, title: `ជើង #${i + 1} ប៉ះ SL $${tr.sl.toFixed(2)}!`, body: `ខាត -$${Math.abs(r.usd).toFixed(2)} — បញ្ឈប់ភ្លាម!`, playSound: true, autoHideMs: 25000 });
+          bus.emit('toast:popup', {
+            type: 'danger',
+            badge: `SL #${i + 1}`,
+            title: `ជើង #${i + 1} ប៉ះ SL $${tr.sl.toFixed(2)}`,
+            body: `ខាត -$${Math.abs(r.usd).toFixed(2)} — បញ្ឈប់ភ្លាម`,
+            playSound: true,
+            autoHideMs: 12000,
+          });
         } else if (!tr.beAlerted && td > 0.3 && fav >= td * 0.5) {
           tr.beAlerted = true;
           changed = true;
-          bus.emit('toast:popup', { type: 'win', badge: `#${i + 1} BE`, title: `ជើង #${i + 1} ចំណេញ +$${r.usd.toFixed(2)}!`, body: `រំកិល SL ស្មើដើម ($${tr.entry.toFixed(2)}) ឥឡូវនេះ!`, playSound: true, autoHideMs: 16000 });
+          bus.emit('toast:popup', {
+            type: 'win',
+            badge: `BE #${i + 1}`,
+            title: `ជើង #${i + 1} ចំណេញ +$${r.usd.toFixed(2)}`,
+            body: `រំកិល SL ស្មើដើម ($${tr.entry.toFixed(2)}) ដើម្បីការពារដើមទុន`,
+            playSound: true,
+            autoHideMs: 10000,
+          });
         } else if (!tr.warnSlAlerted && sd > 0.3 && (-fav) >= sd * 0.55) {
           tr.warnSlAlerted = true;
           changed = true;
-          bus.emit('toast:popup', { type: 'warn', badge: `#${i + 1} ជិត SL`, title: `ជើង #${i + 1} ខាត -$${Math.abs(r.usd).toFixed(2)}`, body: `តម្លៃកៀក SL ($${tr.sl.toFixed(2)}) — ត្រៀមកាត់ខាតលឿន!`, playSound: true, autoHideMs: 16000 });
+          bus.emit('toast:popup', {
+            type: 'warn',
+            badge: `SL WARN #${i + 1}`,
+            title: `ជើង #${i + 1} ខាត -$${Math.abs(r.usd).toFixed(2)}`,
+            body: `តម្លៃកៀក SL ($${tr.sl.toFixed(2)}) — ត្រៀមកាត់ខាតលឿន`,
+            playSound: true,
+            autoHideMs: 10000,
+          });
         }
       }
     });
@@ -137,7 +195,7 @@ class TpSlTracker {
   _drawZones(ctx, plotW, plotH, { priceToCoordinate, drawRoundRect }) {
     this.hitBoxes = [];
     if (!this.trackers.length) return;
-    const boxW = Math.min(155, Math.max(104, plotW * 0.3));
+    const boxW = Math.min(150, Math.max(104, plotW * 0.28));
 
     this.trackers.forEach((tr, i) => {
       if (!tr) return;
@@ -146,31 +204,32 @@ class TpSlTracker {
       const yS = priceToCoordinate(tr.sl);
       if (yE === null || yT === null || yS === null) return;
 
-      const xR = plotW - 10 - i * 14;
+      const xR = plotW - 10 - i * 12;
       const xL = Math.max(8, xR - boxW);
 
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-      ctx.fillRect(xL, Math.min(yE, yT), xR - xL, Math.max(Math.abs(yT - yE), 4));
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.85)';
-      ctx.lineWidth = 1.2;
+      // ពណ៌ស្រទន់ការពារភ្នែក (Soft Translucent TP/SL Zones)
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+      ctx.fillRect(xL, Math.min(yE, yT), xR - xL, Math.max(Math.abs(yT - yE), 3));
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
+      ctx.lineWidth = 1.1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(xL, yT); ctx.lineTo(xR, yT); ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.fillStyle = 'rgba(244, 63, 94, 0.22)';
-      ctx.fillRect(xL, Math.min(yE, yS), xR - xL, Math.max(Math.abs(yS - yE), 4));
-      ctx.strokeStyle = 'rgba(251, 113, 133, 0.85)';
-      ctx.lineWidth = 1.2;
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+      ctx.fillRect(xL, Math.min(yE, yS), xR - xL, Math.max(Math.abs(yS - yE), 3));
+      ctx.strokeStyle = 'rgba(251, 113, 133, 0.72)';
+      ctx.lineWidth = 1.1;
       ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(xL, yS); ctx.lineTo(xR, yS); ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(xL, yE); ctx.lineTo(xR, yE); ctx.stroke();
 
       const r = this._calcPnl(tr, this.lastPrice || tr.entry);
-      ctx.font = '800 9px system-ui, sans-serif';
+      ctx.font = '700 9px system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#6ee7b7';
@@ -178,14 +237,14 @@ class TpSlTracker {
       ctx.fillStyle = '#fda4af';
       ctx.fillText(`SL #${i + 1}: $${tr.sl.toFixed(2)}`, xL + 5, yS + (yS > yE ? -9 : 9));
 
-      drawRoundRect(ctx, xL + 2, yE - 9, Math.min(xR - xL - 4, 134), 18, 4);
-      ctx.fillStyle = 'rgba(7, 13, 25, 0.92)';
+      drawRoundRect(ctx, xL + 2, yE - 9, Math.min(xR - xL - 4, 132), 18, 4.5);
+      ctx.fillStyle = 'rgba(10, 7, 24, 0.92)';
       ctx.fill();
-      ctx.strokeStyle = r.usd >= 0 ? '#10b981' : '#f43f5e';
+      ctx.strokeStyle = r.usd >= 0 ? 'rgba(52, 211, 153, 0.8)' : 'rgba(251, 113, 133, 0.8)';
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.fillStyle = r.usd >= 0 ? '#34d399' : '#fb7185';
+      ctx.fillStyle = r.usd >= 0 ? '#6ee7b7' : '#fda4af';
       ctx.fillText(`#${i + 1} ${tr.side} ${r.usd >= 0 ? '+' : ''}$${r.usd.toFixed(2)}`, xL + 7, yE + 0.5);
 
       this.hitBoxes.push({
@@ -224,9 +283,9 @@ class TpSlTracker {
 
     bus.emit('toast:popup', {
       type: 'info',
-      badge: `តាមដាន #${idx + 1}`,
-      title: `បានដាក់តាមដាន ${side} (${lot.toFixed(2)} Lot) លើក្រាហ្វិក!`,
-      body: 'ប្រព័ន្ធនឹងប្រាប់ភ្លាមៗពេលដល់ BE, ដល់ TP1 ឬពេលត្រូវកាត់ខាតលឿន។',
+      badge: `TRACK #${idx + 1}`,
+      title: `បានដាក់តាមដាន ${side} (${lot.toFixed(2)} Lot) លើក្រាហ្វិក`,
+      body: 'ប្រព័ន្ធនឹងជូនដំណឹងពេលដល់ BE, ដល់ TP1 ឬពេលកៀក SL',
       playSound: false,
       autoHideMs: 5500,
     });
@@ -237,19 +296,21 @@ class TpSlTracker {
     if ($('msBtnBuy')) {
       $('msBtnBuy').className = side === 'BUY'
         ? 'py-2 rounded-xl text-xs font-black border border-emerald-400 bg-emerald-500 text-[#070b13]'
-        : 'py-2 rounded-xl text-xs font-bold border border-white/10 bg-white/5 text-gray-300';
+        : 'py-2 rounded-xl text-xs font-bold border border-white/10 bg-white/5 text-slate-300';
     }
     if ($('msBtnSell')) {
       $('msBtnSell').className = side === 'SELL'
         ? 'py-2 rounded-xl text-xs font-black border border-rose-400 bg-rose-500 text-white'
-        : 'py-2 rounded-xl text-xs font-bold border border-white/10 bg-white/5 text-gray-300';
+        : 'py-2 rounded-xl text-xs font-bold border border-white/10 bg-white/5 text-slate-300';
     }
   }
 
   _updateModalLiveStats(tr) {
     if (!tr || !this.lastPrice) return;
     const r = this._calcPnl(tr, this.lastPrice);
-    if ($('msStatus')) $('msStatus').textContent = tr.status === 'HIT_TP' ? 'ដល់ TP!' : tr.status === 'HIT_SL' ? 'ប៉ះ SL!' : 'កំពុងតាមដាន...';
+    if ($('msStatus')) {
+      $('msStatus').textContent = tr.status === 'HIT_TP' ? 'HIT TP' : tr.status === 'HIT_SL' ? 'HIT SL' : 'ACTIVE';
+    }
     if ($('msPnl')) {
       $('msPnl').textContent = `${r.usd >= 0 ? '+' : ''}$${r.usd.toFixed(2)} (${r.pips >= 0 ? '+' : ''}${r.pips}p)`;
       $('msPnl').className = `text-sm font-black tabular-nums ${r.usd >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
@@ -266,7 +327,9 @@ class TpSlTracker {
     this.selectedIdx = idx;
     const tr = this.trackers[idx];
 
-    if ($('tpSlModalTitle')) $('tpSlModalTitle').textContent = tr ? `តាមដាន / កែ TP & SL (#${idx + 1})` : `បន្ថែម TP & SL (#${idx + 1})`;
+    if ($('tpSlModalTitle')) {
+      $('tpSlModalTitle').textContent = tr ? `តាមដាន / កែ TP & SL (#${idx + 1})` : `បន្ថែម TP & SL (#${idx + 1})`;
+    }
     $('msDeleteBtn')?.classList.toggle('hidden', !tr);
     $('tpSlLiveStats')?.classList.toggle('hidden', !tr);
 
@@ -320,11 +383,25 @@ class TpSlTracker {
     if (!e || !s || !t) return;
 
     if (this.modalSide === 'BUY' && (s >= e || t <= e)) {
-      alert('សម្រាប់ BUY៖ SL ត្រូវទាបជាង Entry ហើយ TP ត្រូវខ្ពស់ជាង Entry!');
+      bus.emit('toast:popup', {
+        type: 'warn',
+        badge: 'INVALID SL/TP',
+        title: 'លេខ BUY មិនត្រឹមត្រូវ',
+        body: 'សម្រាប់ BUY៖ SL ត្រូវទាបជាង Entry ហើយ TP ត្រូវខ្ពស់ជាង Entry',
+        playSound: false,
+        autoHideMs: 5000,
+      });
       return;
     }
     if (this.modalSide === 'SELL' && (s <= e || t >= e)) {
-      alert('សម្រាប់ SELL៖ SL ត្រូវខ្ពស់ជាង Entry ហើយ TP ត្រូវទាបជាង Entry!');
+      bus.emit('toast:popup', {
+        type: 'warn',
+        badge: 'INVALID SL/TP',
+        title: 'លេខ SELL មិនត្រឹមត្រូវ',
+        body: 'សម្រាប់ SELL៖ SL ត្រូវខ្ពស់ជាង Entry ហើយ TP ត្រូវទាបជាង Entry',
+        playSound: false,
+        autoHideMs: 5000,
+      });
       return;
     }
 

@@ -44,7 +44,7 @@ def evaluate_cambodia_killzone(now_utc: datetime) -> dict:
             "is_dead": False,
             "bonus": 10,
             "next_golden_km": "កំពុងស្ថិតក្នុងម៉ោងមាសកំពូល (ដល់ 23:00 យប់)",
-            "truth_km": "ម៉ោងលុយស្ថាប័នចូលខ្លាំងបំផុត (19:20–23:00) — មាសរត់ច្បាស់ ឱកាសដល់ TP ខ្ពស់បំផុត!",
+            "truth_km": "ម៉ោងលុយស្ថាប័នចូលខ្លាំងបំផុត (19:20-23:00) — មាសរត់ច្បាស់ ឱកាសដល់ TP ខ្ពស់បំផុត។",
         }
 
     if 14.0 <= hm < 17.5:
@@ -57,7 +57,7 @@ def evaluate_cambodia_killzone(now_utc: datetime) -> dict:
             "is_dead": False,
             "bonus": 7,
             "next_golden_km": "ម៉ោងមាសបន្ទាប់៖ 19:20 យប់ (COMEX + NY)",
-            "truth_km": "ធនាគារអឺរ៉ុបបំបែក Asian Range (14:00–17:30) — ល្អខ្លាំងសម្រាប់ជួញដូរតាម Trend។",
+            "truth_km": "ធនាគារអឺរ៉ុបបំបែក Asian Range (14:00-17:30) — ល្អខ្លាំងសម្រាប់ជួញដូរតាម Trend។",
         }
 
     if 23.0 <= hm or hm < 2.5:
@@ -70,7 +70,7 @@ def evaluate_cambodia_killzone(now_utc: datetime) -> dict:
             "is_dead": False,
             "bonus": 0,
             "next_golden_km": "ម៉ោងមាសបន្ទាប់៖ 14:00 រសៀល (London Open)",
-            "truth_km": "លំហូរលុយចាប់ផ្តើមថយ ប្រយ័ត្នការកាត់ចំណេញបត់ក្បាល — យកតែជើង Grade A/A++។",
+            "truth_km": "លំហូរលុយចាប់ផ្តើមថយ ប្រយ័ត្នការកាត់ចំណេញបត់ក្បាល — យកតែជើង Grade A/A++ ឬដាក់ Limit។",
         }
 
     if 17.5 <= hm < 19.33:
@@ -83,7 +83,7 @@ def evaluate_cambodia_killzone(now_utc: datetime) -> dict:
             "is_dead": False,
             "bonus": -3,
             "next_golden_km": "រង់ចាំម៉ោងមាសកំពូល 19:20 យប់ (COMEX + NY)",
-            "truth_km": "ទីផ្សារច្រើនរត់ទទឹង ឬថយ Pullback មុនផ្សារអាមេរិកបើក — កុំប្រញាប់ចូលជើងធំ។",
+            "truth_km": "ទីផ្សារច្រើនរត់ទទឹង ឬថយ Pullback មុនផ្សារអាមេរិកបើក — ល្អសម្រាប់ដាក់ Limit ចាំ។",
         }
 
     if 13.0 <= hm < 14.0:
@@ -109,7 +109,7 @@ def evaluate_cambodia_killzone(now_utc: datetime) -> dict:
             "is_dead": False,
             "bonus": -4,
             "next_golden_km": "ម៉ោងមាសបន្ទាប់៖ 14:00 រសៀល (London Open)",
-            "truth_km": "វគ្គអាស៊ីមាសច្រើនរត់ក្នុងប្រអប់តូច — ហាមដេញ Breakout កណ្តាលផ្លូវ ចាំទិញ/លក់តែគែមប្រអប់។",
+            "truth_km": "វគ្គអាស៊ីមាសច្រើនរត់ក្នុងប្រអប់តូច — ហាមដេញ Breakout ចាំដាក់ Limit តែគែមប្រអប់។",
         }
 
     return {
@@ -121,7 +121,7 @@ def evaluate_cambodia_killzone(now_utc: datetime) -> dict:
         "is_dead": True,
         "bonus": -18,
         "next_golden_km": "ម៉ោងមាសបន្ទាប់៖ 14:00 រសៀល (London Open)",
-        "truth_km": "ម៉ោង 02:30–07:00 គ្មានលុយធំ Spread រីក ងាយបោស SL — អ្នកជំនាញមិនជួញដូរម៉ោងនេះទេ!",
+        "truth_km": "ម៉ោង 02:30-07:00 គ្មានលុយធំ Spread រីក ងាយបោស SL — មិនគួរជួញដូរម៉ោងនេះទេ។",
     }
 
 
@@ -140,7 +140,6 @@ class ExpertSelfLearningMemory:
             "active_trade": None,
             "learned_log": [],
             "last_replay_day": "",
-            # Daily Drawdown & Tilt Lock
             "daily_date": "",
             "daily_loss_streak": 0,
             "daily_net_pips": 0.0,
@@ -202,7 +201,7 @@ class ExpertSelfLearningMemory:
             self.state["tilt_reason_km"] = ""
             self.state["daily_loss_streak"] = 0
             self._save()
-        return {"ok": True, "message_km": "បានដោះសោរ Daily Tilt Lock រួចរាល់!"}
+        return {"ok": True, "message_km": "បានដោះសោរ Daily Tilt Lock រួចរាល់"}
 
     def open_manual_paper_trade(self, report: dict) -> dict:
         now_utc = datetime.now(timezone.utc)
@@ -211,10 +210,11 @@ class ExpertSelfLearningMemory:
 
         plan = (report or {}).get("plan") or {}
         side = str((report or {}).get("bias") or "BUY").upper()
-        entry = safe_float(report.get("price") or plan.get("entry"), 0.0)
+        entry = safe_float(plan.get("entry") or report.get("price"), 0.0)
         sl = safe_float(plan.get("sl"), 0.0)
         tp1 = safe_float(plan.get("tp1"), 0.0)
         be_trigger = safe_float(plan.get("be_trigger"), entry)
+        is_mkt = str(plan.get("entry_mode") or "NOW") == "NOW"
         if entry <= 1000 or sl <= 1000 or tp1 <= 1000:
             return {"ok": False, "error": "មិនទាន់មានតួលេខ Entry / SL / TP គ្រប់គ្រាន់"}
 
@@ -233,7 +233,7 @@ class ExpertSelfLearningMemory:
                 "sl": round(sl, 2),
                 "tp1": round(tp1, 2),
                 "be_trigger": round(be_trigger, 2),
-                "filled": True,
+                "filled": is_mkt,
                 "be_locked": False,
                 "manual": True,
                 "created_ts": now_ts,
@@ -301,13 +301,12 @@ class ExpertSelfLearningMemory:
             self.state["daily_loss_streak"] = int(self.state.get("daily_loss_streak", 0)) + 1
             lesson_km = f"ខាត ({side} {pips:.0f}p) — ចងចាំកំហុស & កាត់បន្ថយទម្រង់នេះ"
 
-            # ពិនិត្យ Daily Drawdown & Tilt Lock
             if self.state["daily_loss_streak"] >= DAILY_MAX_LOSS_STREAK:
-                self.state["tilt_locked_until_ts"] = now_ts + 14400  # ចាក់សោរ 4 ម៉ោង (ដល់វគ្គបន្ទាប់)
-                self.state["tilt_reason_km"] = f"សោរការពារគណនី៖ ខាត {self.state['daily_loss_streak']} ជើងជាប់គ្នាថ្ងៃនេះ — សម្រាកដល់វគ្គបន្ទាប់!"
+                self.state["tilt_locked_until_ts"] = now_ts + 14400
+                self.state["tilt_reason_km"] = f"សោរការពារគណនី៖ ខាត {self.state['daily_loss_streak']} ជើងជាប់គ្នាថ្ងៃនេះ — សម្រាកដល់វគ្គបន្ទាប់"
             elif self.state["daily_net_pips"] <= DAILY_MAX_LOSS_PIPS:
-                self.state["tilt_locked_until_ts"] = now_ts + 21600  # ចាក់សោរ 6 ម៉ោង
-                self.state["tilt_reason_km"] = f"សោរការពារគណនី៖ ខាតប្រចាំថ្ងៃ {self.state['daily_net_pips']}p ដល់ដែនកំណត់ — ឈប់ជួញដូរថ្ងៃនេះ!"
+                self.state["tilt_locked_until_ts"] = now_ts + 21600
+                self.state["tilt_reason_km"] = f"សោរការពារគណនី៖ ខាតប្រចាំថ្ងៃ {self.state['daily_net_pips']}p ដល់ដែនកំណត់ — ឈប់ជួញដូរថ្ងៃនេះ"
 
         pat["last_ts"] = now_ts
         self.state["net_pips"] = round(float(self.state.get("net_pips", 0.0)) + pips, 1)
@@ -429,7 +428,7 @@ class ExpertSelfLearningMemory:
                     "entry": 0.0,
                     "exit": 0.0,
                     "signature": "5D_REPLAY",
-                    "lesson_km": f"ហ្វឹកហាត់ 5 ថ្ងៃ៖ រៀន {len(replay_trades)} ជើង (ឈ្នះ {w_cnt}/ខាត {l_cnt}) • ការពារអន្ទាក់ {traps_avoided} ដង",
+                    "lesson_km": f"ហ្វឹកហាត់ 5 ថ្ងៃ៖ រៀន {len(replay_trades)} ជើង (ឈ្នះ {w_cnt}/ខាត {l_cnt}) | ការពារអន្ទាក់ {traps_avoided} ដង",
                 })
                 self.state["learned_log"] = self.state["learned_log"][:15]
 
@@ -548,10 +547,35 @@ class ExpertSelfLearningMemory:
             }
 
 
-# ==================== MAIN INSTITUTIONAL ANALYST + TRIPLE-LOCK A++ + 5D REPLAY ====================
+# ==================== MAIN INSTITUTIONAL ANALYST V13 PRO SNIPER (MARKET + LIMIT + SMC) ====================
 class AdvancedExpertAnalyst:
     def __init__(self):
         self.memory = ExpertSelfLearningMemory()
+
+    def _extract_smc_zones(self, smc: dict) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+        bull_obs = list(smc.get("bullish_obs") or [])
+        bear_obs = list(smc.get("bearish_obs") or [])
+        fvg_bull = list(smc.get("fvg_bull") or [])
+        fvg_bear = list(smc.get("fvg_bear") or [])
+
+        if not bull_obs:
+            bull_obs = [b for b in (smc.get("demand_blocks") or []) if str(b.get("label", "OB")).upper() == "OB"]
+        if not bear_obs:
+            bear_obs = [b for b in (smc.get("supply_blocks") or []) if str(b.get("label", "OB")).upper() == "OB"]
+        if not fvg_bull:
+            fvg_bull = [b for b in (smc.get("demand_blocks") or []) if str(b.get("label", "")).upper() == "FVG"]
+        if not fvg_bear:
+            fvg_bear = [b for b in (smc.get("supply_blocks") or []) if str(b.get("label", "")).upper() == "FVG"]
+
+        bull_obs.sort(
+            key=lambda b: (int(not b.get("mitigated", False)), int(bool(b.get("has_fvg", False))), safe_float(b.get("strength"), 50.0)),
+            reverse=True,
+        )
+        bear_obs.sort(
+            key=lambda b: (int(not b.get("mitigated", False)), int(bool(b.get("has_fvg", False))), safe_float(b.get("strength"), 50.0)),
+            reverse=True,
+        )
+        return bull_obs, bear_obs, fvg_bull, fvg_bear
 
     def _compute_dealing_range_and_regime(self, candles: list[dict], price: float, ema20: float, ema50: float, atr: float) -> dict:
         if not candles or len(candles) < 12:
@@ -582,12 +606,12 @@ class AdvancedExpertAnalyst:
         eff_ratio = net_move / max(path_len, 0.01)
         ema_sep = abs(ema20 - ema50)
 
-        if eff_ratio >= 0.42 and ema_sep >= atr * 0.55:
+        if eff_ratio >= 0.40 and ema_sep >= atr * 0.50:
             regime = "TRENDING"
-            regime_km = "ទីផ្សារមាននិន្នាការច្បាស់ (Trending) — ល្អសម្រាប់ចូលតាម Pullback"
-        elif eff_ratio < 0.22:
+            regime_km = "ទីផ្សារមាននិន្នាការច្បាស់ (Trending) — ល្អសម្រាប់ចូលតាម Pullback/Limit"
+        elif eff_ratio < 0.20:
             regime = "CHOPPY"
-            regime_km = "ទីផ្សាររញ៉េរញ៉ៃបោកទិស (Choppy) — ងាយបោស SL កុំចូលកណ្តាលផ្លូវ"
+            regime_km = "ទីផ្សាររញ៉េរញ៉ៃបោកទិស (Choppy) — ដាក់ Limit តែគែម OB/FVG"
         else:
             regime = "RANGING"
             regime_km = "ទីផ្សាររត់ក្នុងប្រអប់ (Ranging) — ចូលតែគែម Discount/Premium"
@@ -599,10 +623,10 @@ class AdvancedExpertAnalyst:
             last_c = float(closes[-1])
             if rec_lo < prev_lo and last_c > prev_lo:
                 sweep = "BULL_SWEEP"
-                sweep_km = f"ទើបបោស SL ក្រោម ${prev_lo:.2f} រួចទាញឡើងវិញ — ស្ថាប័នប្រមូលទិញ!"
+                sweep_km = f"ទើបបោស SL ក្រោម ${prev_lo:.2f} រួចទាញឡើងវិញ — ស្ថាប័នប្រមូលទិញ"
             elif rec_hi > prev_hi and last_c < prev_hi:
                 sweep = "BEAR_SWEEP"
-                sweep_km = f"ទើបបោស SL លើ ${prev_hi:.2f} រួចទម្លាក់វិញ — ស្ថាប័នលក់ចេញ!"
+                sweep_km = f"ទើបបោស SL លើ ${prev_hi:.2f} រួចទម្លាក់វិញ — ស្ថាប័នលក់ចេញ"
 
         return {
             "high": round(r_hi, 2), "low": round(r_lo, 2), "eq": round(eq, 2),
@@ -612,27 +636,19 @@ class AdvancedExpertAnalyst:
             "regime": regime, "regime_km": regime_km,
         }
 
-    def _find_nearest_ob(self, blocks: list[dict], price: float, want_below: bool) -> dict | None:
-        obs = [b for b in (blocks or []) if str(b.get("label", "OB")).upper() == "OB"]
-        if not obs:
-            return None
-        if want_below:
-            below = [b for b in obs if safe_float(b.get("bottom"), 0.0) <= price + 1.0]
-            return max(below, key=lambda b: safe_float(b.get("top"), 0.0)) if below else None
-        above = [b for b in obs if safe_float(b.get("top"), 0.0) >= price - 1.0]
-        return min(above, key=lambda b: safe_float(b.get("bottom"), 0.0)) if above else None
-
     def _calc_safe_lot_guide(self, sl_dist: float, spread: float) -> dict:
         eff_dist = max(sl_dist + spread, 1.5)
+
         def _lot_for(bal: float) -> float:
             raw = (bal * 0.01) / (eff_dist * 100.0)
             return round(max(0.01, min(1.0, raw)), 2)
+
         return {
             "sl_dist_usd": round(sl_dist, 2),
             "lot_100": _lot_for(100.0),
             "lot_500": _lot_for(500.0),
             "lot_1000": _lot_for(1000.0),
-            "rule_km": f"SL ${sl_dist:.2f} • ប្រថុយ 1%៖ ដើមទុន $100→{_lot_for(100.0):.2f} | $500→{_lot_for(500.0):.2f} | $1000→{_lot_for(1000.0):.2f} Lot",
+            "rule_km": f"SL ${sl_dist:.2f} | ប្រថុយ 1%៖ $100->{_lot_for(100.0):.2f} | $500->{_lot_for(500.0):.2f} | $1000->{_lot_for(1000.0):.2f} Lot",
         }
 
     def _build_7point_checklist(
@@ -642,6 +658,7 @@ class AdvancedExpertAnalyst:
         ema20: float,
         ema50: float,
         dr: dict,
+        smc: dict,
         cvd_pct: int,
         cvd_div: str,
         mtf_al: str,
@@ -649,11 +666,14 @@ class AdvancedExpertAnalyst:
         kz: dict,
         rr_val: float,
         news: dict,
-        traps: list[str],
+        hard_traps: list[str],
     ) -> dict:
         trend_ok = (bias == "BUY" and price > ema20 and ema20 >= ema50) or (bias == "SELL" and price < ema20 and ema20 <= ema50)
+        smc_bias = str(smc.get("bias") or "NEUTRAL").upper()
+        smc_ok = (bias == "BUY" and smc_bias == "BULLISH") or (bias == "SELL" and smc_bias == "BEARISH")
         zone_ok = (
-            (bias == "BUY" and (dr["zone"] in ("DISCOUNT", "EQUILIBRIUM") or dr["regime"] == "TRENDING"))
+            smc_ok
+            or (bias == "BUY" and (dr["zone"] in ("DISCOUNT", "EQUILIBRIUM") or dr["regime"] == "TRENDING"))
             or (bias == "SELL" and (dr["zone"] in ("PREMIUM", "EQUILIBRIUM") or dr["regime"] == "TRENDING"))
         )
         flow_ok = (bias == "BUY" and (cvd_pct >= 53 or cvd_div == "BULL_DIV")) or (bias == "SELL" and (cvd_pct <= 47 or cvd_div == "BEAR_DIV"))
@@ -666,26 +686,26 @@ class AdvancedExpertAnalyst:
             or (bias == "SELL" and (m_bias == "BEARISH_GOLD" or smt_s == "BEAR_SMT" or mtf_al == "SELL"))
         )
 
-        kz_ok = bool(kz.get("is_golden"))
-        rr_ok = rr_val >= 1.40
-        safety_ok = (not news.get("danger")) and (len(traps) == 0)
+        kz_ok = bool(kz.get("is_golden")) or (not kz.get("is_dead"))
+        rr_ok = rr_val >= 1.50
+        safety_ok = (not news.get("danger")) and (len(hard_traps) == 0)
 
         items = [
             {"id": "trend", "label": "និន្នាការ 5m (EMA20/50)", "ok": trend_ok, "val": f"{bias} Trend" if trend_ok else "ខ្សោយ/បញ្ច្រាស"},
-            {"id": "zone", "label": "តំបន់តម្លៃ (Discount/Premium)", "ok": zone_ok, "val": f"{dr['zone']} {dr['pct']}%"},
+            {"id": "zone", "label": "រចនាសម្ព័ន្ធ SMC / តំបន់", "ok": zone_ok, "val": f"{smc_bias} | {dr['pct']}%"},
             {"id": "flow", "label": "លំហូរលុយធំ (CVD)", "ok": flow_ok, "val": f"CVD {cvd_pct}%"},
-            {"id": "macro", "label": "ម៉ាក្រូ 5m (DXY/US10Y/SMT)", "ok": macro_ok, "val": "ស្របទិស ✓" if macro_ok else ("បញ្ច្រាស!" if macro_against else f"MTF {mtf_al}")},
-            {"id": "kz", "label": "ម៉ោងមាសកម្ពុជា (London/NY)", "ok": kz_ok, "val": f"{kz.get('prob_pct', 0)}% ({kz.get('time_kh', '--')})"},
-            {"id": "rr", "label": "សមាមាត្រចំណេញ/ខាត (R:R ≥ 1.4)", "ok": rr_ok, "val": f"{rr_val} : 1"},
-            {"id": "safe", "label": "គ្មានព័ត៌មានក្រហម & អន្ទាក់", "ok": safety_ok, "val": "ស្អាត ✓" if safety_ok else f"ជាប់ {len(traps)} អន្ទាក់"},
+            {"id": "macro", "label": "ម៉ាក្រូ 5m (DXY/US10Y/SMT)", "ok": macro_ok, "val": "ស្របទិស" if macro_ok else ("បញ្ច្រាស" if macro_against else f"MTF {mtf_al}")},
+            {"id": "kz", "label": "ម៉ោងជួញដូរកម្ពុជា", "ok": kz_ok, "val": f"{kz.get('prob_pct', 0)}% ({kz.get('time_kh', '--')})"},
+            {"id": "rr", "label": "សមាមាត្រ R:R (>= 1.5)", "ok": rr_ok, "val": f"{rr_val:.1f} : 1"},
+            {"id": "safe", "label": "សុវត្ថិភាពព័ត៌មាន & VETO", "ok": safety_ok, "val": "ស្អាត" if safety_ok else f"ជាប់ {len(hard_traps)} VETO"},
         ]
         passed = sum(1 for it in items if it["ok"])
         return {
             "passed": passed,
             "total": 7,
             "verdict_km": (
-                f"{passed}/7 ឆ្លងកាត់ — ទំនុកចិត្តខ្ពស់!" if passed >= 6
-                else (f"{passed}/7 ឆ្លងកាត់ — កម្រិតមធ្យម (ប្រយ័ត្ន)" if passed >= 4 else f"{passed}/7 ឆ្លងកាត់ — ទាប ហាមប្រថុយ!")
+                f"{passed}/7 ឆ្លងកាត់ — ទំនុកចិត្តខ្ពស់" if passed >= 6
+                else (f"{passed}/7 ឆ្លងកាត់ — កម្រិតមធ្យម (គួរដាក់ Limit)" if passed >= 4 else f"{passed}/7 ឆ្លងកាត់ — ទាប ហាមប្រថុយ")
             ),
             "items": items,
         }
@@ -698,7 +718,7 @@ class AdvancedExpertAnalyst:
         tilt = self.memory.get_tilt_status()
 
         price = safe_float(payload_5m.get("price"), 0.0)
-        spread = safe_float(payload_5m.get("spread"), 0.25)
+        spread = max(0.15, safe_float(payload_5m.get("spread"), 0.25))
         atr = max(safe_float(payload_5m.get("atr"), 2.0), 0.8)
         ema20 = safe_float(payload_5m.get("ema20"), price)
         ema50 = safe_float(payload_5m.get("ema50"), price)
@@ -710,8 +730,8 @@ class AdvancedExpertAnalyst:
         smt_old = payload_5m.get("smt") or {}
         news = payload_5m.get("news") or {}
         brain = payload_5m.get("brain") or {}
+        inst = payload_5m.get("inst_levels") or {}
 
-        # Intraday 5m Macro + Fixed Silver SMT
         macro5m = intraday_macro_smt.get_snapshot(candles)
         smt_sig = macro5m["smt_signal"] if macro5m["smt_signal"] != "NONE" else str(smt_old.get("signal") or "NONE")
 
@@ -722,8 +742,9 @@ class AdvancedExpertAnalyst:
         cvd_div = str(quant.get("cvd_divergence") or "NONE")
         mtf_al = str(mtf.get("aligned") or "MIXED")
 
-        bull_ob = self._find_nearest_ob(smc.get("demand_blocks"), price, want_below=True)
-        bear_ob = self._find_nearest_ob(smc.get("supply_blocks"), price, want_below=False)
+        bull_obs, bear_obs, fvg_bull, fvg_bear = self._extract_smc_zones(smc)
+        last_choch = smc.get("last_choch") or {}
+        choch_type = str(last_choch.get("type") or "")
 
         buy_score, sell_score = 0, 0
         f_buy, f_sell = [], []
@@ -745,16 +766,25 @@ class AdvancedExpertAnalyst:
             sell_score += 10
             f_sell.append("SMC_BEAR")
 
+        if choch_type.endswith("_UP"):
+            buy_score += 12
+            f_buy.append("CHOCH_UP")
+            reasons_buy.insert(0, f"CHoCH ឡើងប្តូររចនាសម្ព័ន្ធពិតនៅ ${safe_float(last_choch.get('price')):.2f}")
+        elif choch_type.endswith("_DOWN"):
+            sell_score += 12
+            f_sell.append("CHOCH_DN")
+            reasons_sell.insert(0, f"CHoCH ចុះប្តូររចនាសម្ព័ន្ធពិតនៅ ${safe_float(last_choch.get('price')):.2f}")
+
         if dr["zone"] == "DISCOUNT":
-            buy_score += 16
-            sell_score = max(0, sell_score - 14)
+            buy_score += 14
+            sell_score = max(0, sell_score - 10)
             f_buy.append("DISCOUNT_ZONE")
-            reasons_buy.append(f"តម្លៃនៅតំបន់ថោក Discount ({dr['pct']}%) — សមស្របចូលទិញ")
+            reasons_buy.append(f"តម្លៃនៅតំបន់ថោក Discount ({dr['pct']}%)")
         elif dr["zone"] == "PREMIUM":
-            sell_score += 16
-            buy_score = max(0, buy_score - 14)
+            sell_score += 14
+            buy_score = max(0, buy_score - 10)
             f_sell.append("PREMIUM_ZONE")
-            reasons_sell.append(f"តម្លៃនៅតំបន់ថ្លៃ Premium ({dr['pct']}%) — សមស្របចូលលក់")
+            reasons_sell.append(f"តម្លៃនៅតំបន់ថ្លៃ Premium ({dr['pct']}%)")
 
         if dr["sweep"] == "BULL_SWEEP":
             buy_score += 16
@@ -766,15 +796,15 @@ class AdvancedExpertAnalyst:
             reasons_sell.insert(0, dr["sweep_km"])
 
         vwap_dist = price - vwap
-        max_vwap_ext = max(atr * 3.2, 6.5)
+        max_vwap_ext = max(atr * 3.0, 6.5)
         if 0.1 <= vwap_dist <= max_vwap_ext:
             buy_score += 10
             f_buy.append("VWAP_BULL")
-            reasons_buy.append(f"តម្លៃលើ VWAP (${vwap:.1f}) • POC ${poc:.1f}")
+            reasons_buy.append(f"តម្លៃលើ VWAP (${vwap:.1f}) | POC ${poc:.1f}")
         elif -max_vwap_ext <= vwap_dist <= -0.1:
             sell_score += 10
             f_sell.append("VWAP_BEAR")
-            reasons_sell.append(f"តម្លៃក្រោម VWAP (${vwap:.1f}) • POC ${poc:.1f}")
+            reasons_sell.append(f"តម្លៃក្រោម VWAP (${vwap:.1f}) | POC ${poc:.1f}")
 
         if cvd_div == "BULL_DIV" or cvd_pct >= 58:
             buy_score += 12
@@ -785,7 +815,6 @@ class AdvancedExpertAnalyst:
             f_sell.append("CVD_BEAR")
             reasons_sell.append(f"លំហូរលុយធំលក់ឈ្នះ (CVD {cvd_pct}%)")
 
-        # Intraday 5m Macro DXY/US10Y + Silver SMT Scoring
         if macro5m["macro_gold_bias"] == "BULLISH_GOLD":
             buy_score += 10
             f_buy.append("MACRO_5M_BULL")
@@ -833,144 +862,299 @@ class AdvancedExpertAnalyst:
         cvd_tag = "CVD_BUY" if cvd_pct >= 55 else ("CVD_SELL" if cvd_pct <= 45 else "CVD_FLAT")
         pattern_sig = f"{bias}|{dr['zone']}|{vwap_tag}|{cvd_tag}|{mtf_al}|{kz['code']}"
         mem_check = self.memory.inspect_pattern(pattern_sig, active_factors)
-        final_score = max(12, min(98, raw_score + mem_check["score_adj"]))
+        final_score = max(18, min(98, raw_score + mem_check["score_adj"]))
 
-        traps: list[str] = []
+        # ==================== ញែកដាច់ HARD VETO vs CHASE GUARD (FORCE LIMIT) ====================
+        hard_traps: list[str] = []
+        chase_warnings: list[str] = []
         hard_stop = False
 
         if tilt["locked"]:
-            traps.append(tilt["reason_km"])
+            hard_traps.append(tilt["reason_km"])
             hard_stop = True
 
         if kz["code"] == "WEEKEND_CLOSED":
-            traps.append("ទីផ្សារ Forex បិទចុងសប្តាហ៍ — មិនអាចជួញដូរបានទេ (បើកវិញថ្ងៃច័ន្ទ 05:00 ព្រឹក)")
+            hard_traps.append("ទីផ្សារ Forex បិទចុងសប្តាហ៍ — បើកវិញថ្ងៃច័ន្ទ 05:00 ព្រឹក")
             hard_stop = True
         elif kz["is_dead"]:
-            traps.append(f"ម៉ោងងាប់ ({kz['time_kh']} កម្ពុជា) — គ្មានលុយធំ Spread រីក ហាមចូលដាច់ខាត!")
+            hard_traps.append(f"ម៉ោងងាប់ ({kz['time_kh']} កម្ពុជា) — Spread រីក គ្មានលុយធំ ហាមចូល")
             hard_stop = True
 
         if news.get("danger"):
             ev = news.get("danger_event") or {}
-            traps.append(f"ព័ត៌មានក្រហម USD ({ev.get('title', 'High Impact')}) — ងាយបោស SL ទាំងលើក្រោម!")
+            hard_traps.append(f"ព័ត៌មានក្រហម USD ({ev.get('title', 'High Impact')}) — ងាយបោស SL ទាំងលើក្រោម")
             hard_stop = True
 
-        if spread > 1.20:
-            traps.append(f"Spread រីកធំ (${spread:.2f}) — ថ្លៃដើមខ្ពស់ ងាយខាតភ្លាមពេលចូល!")
+        if spread > 1.25:
+            hard_traps.append(f"Spread រីកធំ (${spread:.2f}) — ថ្លៃដើមខ្ពស់ ផ្អាកចូលសិន")
             hard_stop = True
 
-        # ប្លុកអន្ទាក់ពេលដុល្លារ 5m ហក់បញ្ច្រាសខ្លាំង
         if bias == "BUY" and macro5m["dxy_dir"] == "UP" and macro5m["dxy_chg_5m"] >= 0.08:
-            traps.append(f"ប្រយ័ត្ន! ដុល្លារ DXY 5m កំពុងហក់ឡើងខ្លាំង (+{macro5m['dxy_chg_5m']:.2f}%) — ហាមទិញមាសបញ្ច្រាស!")
+            hard_traps.append(f"ដុល្លារ DXY 5m កំពុងហក់ឡើងខ្លាំង (+{macro5m['dxy_chg_5m']:.2f}%) — ហាមទិញបញ្ច្រាស")
+            hard_stop = True
         elif bias == "SELL" and macro5m["dxy_dir"] == "DOWN" and macro5m["dxy_chg_5m"] <= -0.08:
-            traps.append(f"ប្រយ័ត្ន! ដុល្លារ DXY 5m កំពុងធ្លាក់ខ្លាំង ({macro5m['dxy_chg_5m']:.2f}%) — ហាមលក់មាសបញ្ច្រាស!")
-
-        if dr["regime"] == "CHOPPY":
-            traps.append("ទីផ្សារកំពុង Chop/រញ៉េរញ៉ៃ — អន្ទាក់ស៊ី SL ញឹកញាប់បំផុត កុំប្រថុយចូលកណ្តាលផ្លូវ!")
-
-        if bias == "BUY" and dr["zone"] == "PREMIUM" and dr["regime"] != "TRENDING":
-            traps.append(f"អន្ទាក់ដេញទិញនៅកំពូល (Premium {dr['pct']}%) — រង់ចាំថយមកតំបន់ថោកសិន!")
-        elif bias == "SELL" and dr["zone"] == "DISCOUNT" and dr["regime"] != "TRENDING":
-            traps.append(f"អន្ទាក់ដេញលក់នៅបាត (Discount {dr['pct']}%) — រង់ចាំងើបមកតំបន់ថ្លៃសិន!")
-
-        if bias == "BUY" and vwap_dist > max_vwap_ext:
-            traps.append(f"តម្លៃហួស VWAP ឆ្ងាយពេក (+${vwap_dist:.1f}) — ហាមដេញ BUY!")
-        elif bias == "SELL" and vwap_dist < -max_vwap_ext:
-            traps.append(f"តម្លៃធ្លាក់ហួស VWAP ឆ្ងាយពេក (${vwap_dist:.1f}) — ហាមដេញ SELL!")
-
-        if brain.get("is_danger") and brain.get("reasons") and not hard_stop:
-            traps.append(brain["reasons"][0])
+            hard_traps.append(f"ដុល្លារ DXY 5m កំពុងធ្លាក់ខ្លាំង ({macro5m['dxy_chg_5m']:.2f}%) — ហាមលក់បញ្ច្រាស")
+            hard_stop = True
 
         if mem_check["blacklisted"]:
-            traps.append(f"ខួរក្បាលប្លុកកំហុសចាស់៖ ទម្រង់នេះធ្លាប់ខាត {mem_check['losses']} ដង — ហាមចូល!")
+            hard_traps.append(f"ខួរក្បាលប្លុកកំហុសចាស់៖ ទម្រង់នេះធ្លាប់ខាត {mem_check['losses']} ដង — ហាមចូល")
             hard_stop = True
             self.memory.note_mistake_blocked()
 
+        # Chase Guards: មិនប្លុក Limit ទេ! គ្រាន់តែហាមចូល Market ហើយបង្វែរទៅដាក់ LIMIT នៅតំបន់ Pullback ជំនួសវិញ
+        if bias == "BUY" and vwap_dist > max_vwap_ext:
+            chase_warnings.append(f"តម្លៃហួស VWAP (+${vwap_dist:.1f}) — ហាមដេញ Market ឱ្យដាក់ BUY LIMIT ចាំថយ")
+        elif bias == "SELL" and vwap_dist < -max_vwap_ext:
+            chase_warnings.append(f"តម្លៃធ្លាក់ហួស VWAP (${vwap_dist:.1f}) — ហាមដេញ Market ឱ្យដាក់ SELL LIMIT ចាំងើប")
+
+        if bias == "BUY" and dr["zone"] == "PREMIUM" and dr["regime"] != "TRENDING":
+            chase_warnings.append(f"តម្លៃនៅកំពូល Premium ({dr['pct']}%) — ដាក់ BUY LIMIT ចាំថយល្អជាងចូល Market")
+        elif bias == "SELL" and dr["zone"] == "DISCOUNT" and dr["regime"] != "TRENDING":
+            chase_warnings.append(f"តម្លៃនៅបាត Discount ({dr['pct']}%) — ដាក់ SELL LIMIT ចាំងើបល្អជាងចូល Market")
+
+        if dr["regime"] == "CHOPPY":
+            chase_warnings.append("ទីផ្សាររញ៉េរញ៉ៃ (Choppy) — កុំចូលកណ្តាលផ្លូវ ដាក់ Limit តែគែម OB/FVG")
+
+        # ==================== PRECISION MARKET + LIMIT + SL/BE/TP1-3 ENGINE (5m SNIPER) ====================
+        max_lim_dist = min(5.50, max(2.0, atr * 1.45))
+        min_lim_gap = max(spread * 2.0, 0.70)
+        min_sl_dist = max(2.20, atr * 0.85, spread * 3.5)
+        max_sl_dist = min(8.20, max(min_sl_dist * 1.75, atr * 1.85))
+        sl_buf = max(atr * 0.25, spread * 1.1)
+
+        active_bars = candles[-10:] if len(candles) >= 10 else candles
+        act_lo = min((safe_float(c.get("low"), price) for c in active_bars), default=price - atr * 1.1)
+        act_hi = max((safe_float(c.get("high"), price) for c in active_bars), default=price + atr * 1.1)
+        leg_span = max(0.5, act_hi - act_lo)
+        fib_buy_38 = act_hi - leg_span * 0.382
+        fib_sell_38 = act_lo + leg_span * 0.382
+
+        poi_type = "EMA20_SHELF"
+        sl_anchor_type = "ACTIVE_SWING"
+
         if bias == "BUY":
+            near_bull_obs = [
+                b for b in bull_obs
+                if 1000.0 < safe_float(b.get("top"), 0.0) <= price - 0.20
+                and (price - safe_float(b.get("top"), 0.0)) <= max_lim_dist
+            ]
+            near_bull_fvgs = [
+                f for f in fvg_bull
+                if 1000.0 < safe_float(f.get("top"), 0.0) <= price - 0.20
+                and (price - safe_float(f.get("ce"), safe_float(f.get("top"), 0.0))) <= max_lim_dist
+            ]
+            nearest_bear_ob = next(
+                (b for b in bear_obs if safe_float(b.get("bottom"), 0.0) > price + 0.5),
+                None,
+            )
             avoid_zone = (
-                (round(safe_float(bear_ob["bottom"]), 2), round(safe_float(bear_ob["top"]), 2))
-                if bear_ob else (round(dr["high"] - atr * 0.5, 2), dr["high"])
+                (round(safe_float(nearest_bear_ob["bottom"]), 2), round(safe_float(nearest_bear_ob["top"]), 2))
+                if nearest_bear_ob else (round(dr["high"] - atr * 0.5, 2), dr["high"])
             )
-            safe_cap = avoid_zone[0] - max(atr * 0.35, 0.8)
-            ideal_buy = min(price, max(ema20, dr["ote_buy_hi"], vwap))
-            if bull_ob and safe_float(bull_ob["top"]) <= safe_cap:
-                ideal_buy = max(ideal_buy, safe_float(bull_ob["top"]))
-            entry = round(min(ideal_buy, safe_cap), 2) if safe_cap > dr["low"] else round(min(price, ema20), 2)
 
-            sl_anchor = safe_float(bull_ob["bottom"], entry - atr * 1.55) if bull_ob else (entry - atr * 1.55)
-            sl = round(min(entry - max(atr * 1.35, 2.2), sl_anchor - atr * 0.35), 2)
-            risk = max(entry - sl, 1.5)
-            be_trigger = round(entry + risk * 1.0, 2)
-            tp1 = round(entry + risk * 1.8, 2)
-            tp2 = round(entry + risk * 2.8, 2)
-            if bear_ob and safe_float(bear_ob["bottom"]) > entry + risk * 1.25 and tp1 > safe_float(bear_ob["bottom"]):
-                tp1 = round(safe_float(bear_ob["bottom"]) - 0.4, 2)
-            trailing_stop = round(max(ema20 - atr * 0.45, price - atr * 1.15), 2)
+            matched_ob = near_bull_obs[0] if near_bull_obs else None
+            shelf_cands = [
+                x for x in (ema20, vwap, act_lo + spread * 2.0, fib_buy_38)
+                if (price - max_lim_dist) <= x <= (price - min_lim_gap)
+            ]
 
-            entry_mode = "NOW" if (abs(price - entry) <= max(atr * 0.45, 1.0) and price <= safe_cap) else "WAIT_PULLBACK"
+            if matched_ob:
+                ob_top = safe_float(matched_ob["top"])
+                ob_bot = safe_float(matched_ob["bottom"])
+                limit_entry = round(min(price - min_lim_gap, ob_top), 2)
+                poi_type = "OB+FVG" if matched_ob.get("has_fvg") else "BULLISH_OB"
+                zone_km = f"{'Bullish OB+FVG' if matched_ob.get('has_fvg') else 'Bullish OB'} (${ob_bot:.2f}-${ob_top:.2f})"
+            elif near_bull_fvgs:
+                fg = near_bull_fvgs[0]
+                limit_entry = round(min(price - min_lim_gap, safe_float(fg.get("ce"), safe_float(fg["top"]))), 2)
+                poi_type = "BULLISH_FVG_CE"
+                zone_km = f"Bullish FVG 50% CE (${safe_float(fg['bottom']):.2f}-${safe_float(fg['top']):.2f})"
+            elif shelf_cands:
+                limit_entry = round(max(shelf_cands), 2)
+                poi_type = "EMA20_PULLBACK_SHELF"
+                zone_km = f"EMA20 / Pullback Shelf (${limit_entry:.2f})"
+            else:
+                limit_entry = round(price - min(max_lim_dist * 0.6, max(min_lim_gap, atr * 0.45)), 2)
+                poi_type = "MICRO_PULLBACK"
+                zone_km = f"Micro Pullback (${limit_entry:.2f})"
+
+            # កំណត់ SL មុតតាម OB Invalidation ឬ Active Swing Low
+            anchor_low = act_lo
+            if matched_ob and 1000.0 < safe_float(matched_ob["bottom"]) < limit_entry and (limit_entry - safe_float(matched_ob["bottom"])) <= max_sl_dist:
+                anchor_low = min(anchor_low, safe_float(matched_ob["bottom"]))
+                sl_anchor_type = "OB_INVALIDATION"
+
+            sl_dist = max(min_sl_dist, min(max_sl_dist, limit_entry - (anchor_low - sl_buf)))
+            sl = round(limit_entry - sl_dist, 2)
+            risk_lim = max(1.2, limit_entry - sl)
+            risk_mkt = max(1.2, price - sl)
+
+            be_trigger = round(limit_entry + risk_lim * 0.95, 2)
+            tp1 = round(limit_entry + risk_lim * 1.85, 2)
+            tp2 = round(limit_entry + risk_lim * 2.90, 2)
+            tp3 = round(limit_entry + risk_lim * 4.10, 2)
+
+            # តម្រឹម TP1 ទៅរក Opposing Liquidity (Bearish OB / PDH) បើនៅចន្លោះ R:R ល្អ
+            opp_targets = [
+                safe_float(b.get("bottom"), 0.0) - 0.35 for b in bear_obs
+                if safe_float(b.get("bottom"), 0.0) > limit_entry + risk_lim * 1.45
+            ]
+            pdh = safe_float(inst.get("pdh"), 0.0)
+            if pdh > limit_entry + risk_lim * 1.45:
+                opp_targets.append(pdh - 0.35)
+            if opp_targets:
+                nearest_tgt = min(opp_targets)
+                if nearest_tgt < tp1:
+                    tp1 = round(nearest_tgt, 2)
+            if tp2 <= tp1 + risk_lim * 0.65:
+                tp2 = round(tp1 + risk_lim * 1.05, 2)
+            if tp3 <= tp2 + risk_lim * 0.75:
+                tp3 = round(tp2 + risk_lim * 1.20, 2)
+
+            trailing_stop = round(max(ema20 - atr * 0.45, price - atr * 1.10), 2)
+            rr_limit = round(abs(tp1 - limit_entry) / risk_lim, 2)
+            rr_market = round((tp1 - price) / risk_mkt, 2) if tp1 > price else 0.0
+
+            allow_market_now = (
+                len(chase_warnings) == 0
+                and abs(price - limit_entry) <= max(atr * 0.45, 1.35)
+                and rr_market >= 1.35
+            )
+            entry_mode = "NOW" if allow_market_now else "WAIT_PULLBACK"
+            entry = round(price, 2) if allow_market_now else limit_entry
+            order_type = "BUY MARKET" if allow_market_now else "BUY LIMIT"
             entry_km = (
-                f"ចូលទិញ (BUY) @ ${entry:.2f} ពេលទៀន 5m បិទបៃតងបញ្ជាក់"
-                if entry_mode == "NOW"
-                else f"ចាំទិញ (BUY) ពេលតម្លៃថយមក ${entry:.2f} (ហាមដេញទិញនៅកំពូល)"
+                f"ចូល BUY Market @ ${price:.2f} ឬដាក់ BUY Limit @ ${limit_entry:.2f} ({zone_km})"
+                if allow_market_now
+                else f"ដាក់ BUY LIMIT @ ${limit_entry:.2f} ({zone_km}) — ហាមដេញទិញនៅកំពូល"
             )
-            avoid_km = f"ហាមទិញក្នុងតំបន់ ${avoid_zone[0]:.2f}–${avoid_zone[1]:.2f} (តំបន់អ្នកលក់ Bearish OB)"
-            profit_stop_km = f"ការពារចំណេញ BUY៖ រំកិល SL ស្មើដើមពេលដល់ ${be_trigger:.2f} • កាត់ 50% នៅ ${tp1:.2f} • បើធ្លាក់បិទក្រោម ${trailing_stop:.2f} កាត់ចំណេញភ្លាម"
-            loss_stop_km = f"ឈប់ទិញដាច់ខាត បើទៀន 5m បិទក្រោម ${sl:.2f} (កាត់ខាត SL)"
+            avoid_km = f"ហាមទិញក្នុងតំបន់ ${avoid_zone[0]:.2f}-${avoid_zone[1]:.2f} (Bearish OB)"
+            profit_stop_km = f"ដល់ ${be_trigger:.2f} រំកិល BE | កាត់ 50% នៅ ${tp1:.2f} | TP2 ${tp2:.2f} | Trailing ${trailing_stop:.2f}"
+            loss_stop_km = f"ឈប់ទិញដាច់ខាត បើទៀន 5m បិទក្រោម ${sl:.2f} (SL)"
         else:
+            near_bear_obs = [
+                b for b in bear_obs
+                if safe_float(b.get("bottom"), 0.0) >= price + 0.20
+                and (safe_float(b.get("bottom"), 0.0) - price) <= max_lim_dist
+            ]
+            near_bear_fvgs = [
+                f for f in fvg_bear
+                if safe_float(f.get("bottom"), 0.0) >= price + 0.20
+                and (safe_float(f.get("ce"), safe_float(f.get("bottom"), 0.0)) - price) <= max_lim_dist
+            ]
+            nearest_bull_ob = next(
+                (b for b in bull_obs if 1000.0 < safe_float(b.get("top"), 0.0) < price - 0.5),
+                None,
+            )
             avoid_zone = (
-                (round(safe_float(bull_ob["bottom"]), 2), round(safe_float(bull_ob["top"]), 2))
-                if bull_ob else (dr["low"], round(dr["low"] + atr * 0.5, 2))
+                (round(safe_float(nearest_bull_ob["bottom"]), 2), round(safe_float(nearest_bull_ob["top"]), 2))
+                if nearest_bull_ob else (dr["low"], round(dr["low"] + atr * 0.5, 2))
             )
-            safe_floor = avoid_zone[1] + max(atr * 0.35, 0.8)
-            ideal_sell = max(price, min(ema20, dr["ote_sell_lo"], vwap))
-            if bear_ob and safe_float(bear_ob["bottom"]) >= safe_floor:
-                ideal_sell = min(ideal_sell, safe_float(bear_ob["bottom"]))
-            entry = round(max(ideal_sell, safe_floor), 2) if safe_floor < dr["high"] else round(max(price, ema20), 2)
 
-            sl_anchor = safe_float(bear_ob["top"], entry + atr * 1.55) if bear_ob else (entry + atr * 1.55)
-            sl = round(max(entry + max(atr * 1.35, 2.2), sl_anchor + atr * 0.35), 2)
-            risk = max(sl - entry, 1.5)
-            be_trigger = round(entry - risk * 1.0, 2)
-            tp1 = round(entry - risk * 1.8, 2)
-            tp2 = round(entry - risk * 2.8, 2)
-            if bull_ob and safe_float(bull_ob["top"]) < entry - risk * 1.25 and tp1 < safe_float(bull_ob["top"]):
-                tp1 = round(safe_float(bull_ob["top"]) + 0.4, 2)
-            trailing_stop = round(min(ema20 + atr * 0.45, price + atr * 1.15), 2)
+            matched_ob = near_bear_obs[0] if near_bear_obs else None
+            shelf_cands = [
+                x for x in (ema20, vwap, act_hi - spread * 2.0, fib_sell_38)
+                if (price + min_lim_gap) <= x <= (price + max_lim_dist)
+            ]
 
-            entry_mode = "NOW" if (abs(price - entry) <= max(atr * 0.45, 1.0) and price >= safe_floor) else "WAIT_PULLBACK"
+            if matched_ob:
+                ob_bot = safe_float(matched_ob["bottom"])
+                ob_top = safe_float(matched_ob["top"])
+                limit_entry = round(max(price + min_lim_gap, ob_bot), 2)
+                poi_type = "OB+FVG" if matched_ob.get("has_fvg") else "BEARISH_OB"
+                zone_km = f"{'Bearish OB+FVG' if matched_ob.get('has_fvg') else 'Bearish OB'} (${ob_bot:.2f}-${ob_top:.2f})"
+            elif near_bear_fvgs:
+                fg = near_bear_fvgs[0]
+                limit_entry = round(max(price + min_lim_gap, safe_float(fg.get("ce"), safe_float(fg["bottom"]))), 2)
+                poi_type = "BEARISH_FVG_CE"
+                zone_km = f"Bearish FVG 50% CE (${safe_float(fg['bottom']):.2f}-${safe_float(fg['top']):.2f})"
+            elif shelf_cands:
+                limit_entry = round(min(shelf_cands), 2)
+                poi_type = "EMA20_PULLBACK_SHELF"
+                zone_km = f"EMA20 / Pullback Shelf (${limit_entry:.2f})"
+            else:
+                limit_entry = round(price + min(max_lim_dist * 0.6, max(min_lim_gap, atr * 0.45)), 2)
+                poi_type = "MICRO_PULLBACK"
+                zone_km = f"Micro Pullback (${limit_entry:.2f})"
+
+            anchor_high = act_hi
+            if matched_ob and safe_float(matched_ob["top"]) > limit_entry and (safe_float(matched_ob["top"]) - limit_entry) <= max_sl_dist:
+                anchor_high = max(anchor_high, safe_float(matched_ob["top"]))
+                sl_anchor_type = "OB_INVALIDATION"
+
+            sl_dist = max(min_sl_dist, min(max_sl_dist, (anchor_high + sl_buf) - limit_entry))
+            sl = round(limit_entry + sl_dist, 2)
+            risk_lim = max(1.2, sl - limit_entry)
+            risk_mkt = max(1.2, sl - price)
+
+            be_trigger = round(limit_entry - risk_lim * 0.95, 2)
+            tp1 = round(limit_entry - risk_lim * 1.85, 2)
+            tp2 = round(limit_entry - risk_lim * 2.90, 2)
+            tp3 = round(limit_entry - risk_lim * 4.10, 2)
+
+            opp_targets = [
+                safe_float(b.get("top"), 0.0) + 0.35 for b in bull_obs
+                if 1000.0 < safe_float(b.get("top"), 0.0) < limit_entry - risk_lim * 1.45
+            ]
+            pdl = safe_float(inst.get("pdl"), 0.0)
+            if 1000.0 < pdl < limit_entry - risk_lim * 1.45:
+                opp_targets.append(pdl + 0.35)
+            if opp_targets:
+                nearest_tgt = max(opp_targets)
+                if nearest_tgt > tp1:
+                    tp1 = round(nearest_tgt, 2)
+            if tp2 >= tp1 - risk_lim * 0.65:
+                tp2 = round(tp1 - risk_lim * 1.05, 2)
+            if tp3 >= tp2 - risk_lim * 0.75:
+                tp3 = round(tp2 - risk_lim * 1.20, 2)
+
+            trailing_stop = round(min(ema20 + atr * 0.45, price + atr * 1.10), 2)
+            rr_limit = round(abs(tp1 - limit_entry) / risk_lim, 2)
+            rr_market = round((price - tp1) / risk_mkt, 2) if price > tp1 else 0.0
+
+            allow_market_now = (
+                len(chase_warnings) == 0
+                and abs(price - limit_entry) <= max(atr * 0.45, 1.35)
+                and rr_market >= 1.35
+            )
+            entry_mode = "NOW" if allow_market_now else "WAIT_PULLBACK"
+            entry = round(price, 2) if allow_market_now else limit_entry
+            order_type = "SELL MARKET" if allow_market_now else "SELL LIMIT"
             entry_km = (
-                f"ចូលលក់ (SELL) @ ${entry:.2f} ពេលទៀន 5m បិទក្រហមបញ្ជាក់"
-                if entry_mode == "NOW"
-                else f"ចាំលក់ (SELL) ពេលតម្លៃងើបមក ${entry:.2f} (ហាមដេញលក់នៅបាត)"
+                f"ចូល SELL Market @ ${price:.2f} ឬដាក់ SELL Limit @ ${limit_entry:.2f} ({zone_km})"
+                if allow_market_now
+                else f"ដាក់ SELL LIMIT @ ${limit_entry:.2f} ({zone_km}) — ហាមដេញលក់នៅបាត"
             )
-            avoid_km = f"ហាមលក់ក្នុងតំបន់ ${avoid_zone[0]:.2f}–${avoid_zone[1]:.2f} (តំបន់អ្នកទិញ Bullish OB)"
-            profit_stop_km = f"ការពារចំណេញ SELL៖ រំកិល SL ស្មើដើមពេលដល់ ${be_trigger:.2f} • កាត់ 50% នៅ ${tp1:.2f} • បើឡើងបិទលើ ${trailing_stop:.2f} កាត់ចំណេញភ្លាម"
-            loss_stop_km = f"ឈប់លក់ដាច់ខាត បើទៀន 5m បិទលើ ${sl:.2f} (កាត់ខាត SL)"
+            avoid_km = f"ហាមលក់ក្នុងតំបន់ ${avoid_zone[0]:.2f}-${avoid_zone[1]:.2f} (Bullish OB)"
+            profit_stop_km = f"ដល់ ${be_trigger:.2f} រំកិល BE | កាត់ 50% នៅ ${tp1:.2f} | TP2 ${tp2:.2f} | Trailing ${trailing_stop:.2f}"
+            loss_stop_km = f"ឈប់លក់ដាច់ខាត បើទៀន 5m បិទលើ ${sl:.2f} (SL)"
 
-        rr_val = round(abs(tp1 - entry) / max(0.5, abs(entry - sl)), 2)
+        rr_active = rr_market if entry_mode == "NOW" else rr_limit
         risk_guide = self._calc_safe_lot_guide(abs(entry - sl), spread)
         checklist = self._build_7point_checklist(
-            bias, price, ema20, ema50, dr, cvd_pct, cvd_div, mtf_al, macro5m, kz, rr_val, news, traps
+            bias, price, ema20, ema50, dr, smc, cvd_pct, cvd_div, mtf_al, macro5m, kz, rr_limit, news, hard_traps
         )
 
+        # អនុញ្ញាតឱ្យចូល Market ឬដាក់ Limit បាន ពេលគ្មាន Hard VETO និងពិន្ទុគ្រប់កម្រិត
         can_execute = (
             not hard_stop
-            and len(traps) == 0
-            and final_score >= 64
-            and edge_margin >= 16
-            and rr_val >= 1.40
+            and len(hard_traps) == 0
+            and final_score >= 60
+            and edge_margin >= 14
+            and rr_limit >= 1.50
         )
 
         # ==================== TRIPLE-LOCK SNIPER A++ CONSENSUS ====================
         lock1_ai = bool(
             can_execute
-            and final_score >= 74
-            and checklist["passed"] >= 6
+            and final_score >= 72
+            and checklist["passed"] >= 5
             and (brain.get("side") == bias or brain.get("score_breakdown", {}).get("candidate_side") == bias)
         )
         lock2_structure = bool(
-            (bias == "BUY" and dr["sweep"] == "BULL_SWEEP")
-            or (bias == "SELL" and dr["sweep"] == "BEAR_SWEEP")
-            or (dr["regime"] == "TRENDING" and edge_margin >= 24)
+            (bias == "BUY" and (dr["sweep"] == "BULL_SWEEP" or choch_type.endswith("_UP")))
+            or (bias == "SELL" and (dr["sweep"] == "BEAR_SWEEP" or choch_type.endswith("_DOWN")))
+            or (dr["regime"] == "TRENDING" and edge_margin >= 22)
         )
         macro_against = (
             (bias == "BUY" and (macro5m["macro_gold_bias"] == "BEARISH_GOLD" or smt_sig == "BEAR_SMT"))
@@ -979,46 +1163,45 @@ class AdvancedExpertAnalyst:
         lock3_macro = bool((not macro_against) and (not news.get("danger")) and (not kz["is_dead"]))
 
         is_sniper_app = lock1_ai and lock2_structure and lock3_macro
+        locks_passed = int(lock1_ai) + int(lock2_structure) + int(lock3_macro)
         triple_lock = {
             "is_sniper_app": is_sniper_app,
-            "locks_passed": int(lock1_ai) + int(lock2_structure) + int(lock3_macro),
+            "locks_passed": locks_passed,
             "lock1_ai": lock1_ai,
             "lock2_structure": lock2_structure,
             "lock3_macro": lock3_macro,
-            "label_km": "💎 SNIPER A++ (សោរ ៣/៣ បើកពេញ!)" if is_sniper_app else f"សោរស្ថាប័ន {int(lock1_ai) + int(lock2_structure) + int(lock3_macro)}/3",
+            "label_km": "SNIPER A++ (សោរ 3/3 បើកពេញ)" if is_sniper_app else f"សោរស្ថាប័ន {locks_passed}/3",
         }
 
-        if hard_stop or traps:
+        all_traps = (hard_traps + chase_warnings)[:3]
+
+        if hard_stop or hard_traps:
             verdict_code = "BLOCKED"
             grade = "TILT" if tilt["locked"] else "RISK"
-            verdict_km = "🔒 ចាក់សោរការពារគណនីប្រចាំថ្ងៃ" if tilt["locked"] else "⛔ ហាមចូល — កុំប្រថុយលុយពិតពេលនេះ"
-            sub_km = traps[0]
+            verdict_km = "ចាក់សោរការពារគណនីប្រចាំថ្ងៃ" if tilt["locked"] else "ហាមចូល — ជាប់ VETO ការពារដើមទុន"
+            sub_km = hard_traps[0]
             if kz["code"] == "WEEKEND_CLOSED":
                 entry_km = "ទីផ្សារបិទ — រង់ចាំថ្ងៃច័ន្ទម៉ោង 14:00 (London) ឬ 19:20 (NY Overlap)"
         elif is_sniper_app and entry_mode == "NOW":
             verdict_code = f"READY_{bias}"
             grade = "A++"
-            verdict_km = f"💎 SNIPER A++ {'ទិញ (BUY)' if bias == 'BUY' else 'លក់ (SELL)'} • {final_score}%"
-            sub_km = f"សោរ ៣ ជាន់ស្របគ្នា ១០០% (V8 + Structure + DXY/SMT) — ឱកាសកម្រ ដាក់ SL ${sl:.2f} ដាច់ខាត!"
+            verdict_km = f"SNIPER A++ ចូល {'BUY' if bias == 'BUY' else 'SELL'} ឥឡូវ ({final_score}%)"
+            sub_km = f"សោរ 3/3 ស្របគ្នា 100% ({poi_type}) — ដាក់ SL ${sl:.2f} | TP1 ${tp1:.2f}"
         elif can_execute and entry_mode == "NOW":
             verdict_code = f"READY_{bias}"
-            grade = "A+" if final_score >= 78 else "A"
-            verdict_km = f"🔥 ឱកាសខ្លាំង {'ទិញ (BUY)' if bias == 'BUY' else 'លក់ (SELL)'} • {grade} ({final_score}%)"
-            sub_km = (
-                f"នៅសល់ {candle_rem_sec}s បិទទៀន 5m បញ្ជាក់ — ត្រៀមចូលតាមផែនការ & ដាក់ SL ដាច់ខាត!"
-                if candle_rem_sec <= 60
-                else f"កត្តាស្ថាប័នស្របគ្នា ({kz['name_km']}) — ចូលតាមផែនការ ប្រថុយ 0.5%–1%"
-            )
+            grade = "A+" if final_score >= 76 else "A"
+            verdict_km = f"ចូល {bias} ឥឡូវ ({grade} | {final_score}%)"
+            sub_km = f"ចូល Market @ ${price:.2f} ឬ Limit @ ${limit_entry:.2f} | SL ${sl:.2f} | R:R {rr_active:.1f}:1"
         elif can_execute:
             verdict_code = f"LIMIT_{bias}"
-            grade = "A++" if is_sniper_app else ("A" if final_score >= 72 else "B+")
-            verdict_km = f"⏳ រង់ចាំ {'BUY' if bias == 'BUY' else 'SELL'} Limit @ ${entry:.2f} ({grade})"
-            sub_km = "កុំដេញតម្លៃ! ដាក់ Limit ឬរង់ចាំតម្លៃមកប៉ះចំណុចចូលល្អសិន"
+            grade = "A++" if is_sniper_app else ("A+" if final_score >= 76 else ("A" if final_score >= 68 else "B+"))
+            verdict_km = f"ដាក់ {bias} LIMIT @ ${limit_entry:.2f} ({grade} | {final_score}%)"
+            sub_km = chase_warnings[0] if chase_warnings else f"ដាក់ Limit ចាំនៅ {zone_km} ដើម្បីបាន SL ខ្លី និង R:R {rr_limit:.1f}:1"
         else:
             verdict_code = "WAIT"
             grade = "WATCH"
-            verdict_km = f"⏳ មិនទាន់មានជើងស្អាត (ផ្អៀង {bias} • {final_score}%)"
-            sub_km = "ការពិត៖ ពិន្ទុមិនទាន់ដល់កម្រិតឈ្នះខ្ពស់ទេ — រក្សាដើមទុនចាំឱកាស A/A++ ល្អជាង"
+            verdict_km = f"ត្រៀមដាក់ {bias} LIMIT @ ${limit_entry:.2f} ({final_score}%)"
+            sub_km = chase_warnings[0] if chase_warnings else "ពិន្ទុមិនទាន់ពេញលេញ — អាចត្រៀម Limit ឬរង់ចាំបញ្ជាក់សិន"
 
         last_hi = safe_float(candles[-1].get("high"), price) if candles else price
         last_lo = safe_float(candles[-1].get("low"), price) if candles else price
@@ -1039,13 +1222,12 @@ class AdvancedExpertAnalyst:
         mem_stats = self.memory.track_and_learn(price, last_hi, last_lo, spread, new_trade)
 
         backend_summary_km = (
-            f"P/D: {dr['zone']} ({dr['pct']}%) • VWAP ${vwap:.1f} • POC ${poc:.1f} • "
-            f"CVD {cvd_pct}%{(' (' + cvd_div + ')') if cvd_div != 'NONE' else ''} • "
-            f"SMT: {smt_sig if smt_sig != 'NONE' else 'ស្មើ'} • MTF: {mtf_al} • RSI {rsi:.0f}"
+            f"SMC: {smc.get('bias', 'NEUTRAL')} | P/D: {dr['zone']} ({dr['pct']}%) | VWAP ${vwap:.1f} | "
+            f"CVD {cvd_pct}% | SMT: {smt_sig if smt_sig != 'NONE' else 'ស្មើ'} | MTF: {mtf_al} | RSI {rsi:.0f}"
         )
 
         return {
-            "name_km": "អ្នកជំនាញវិភាគកម្រិតខ្ពស់ (5m AI V12)",
+            "name_km": "អ្នកជំនាញវិភាគកម្រិតខ្ពស់ (5m Pro Sniper V13)",
             "interval": "5m",
             "price": round(price, 2),
             "spread": round(spread, 2),
@@ -1063,22 +1245,40 @@ class AdvancedExpertAnalyst:
             "killzone": kz,
             "regime": {"code": dr["regime"], "km": dr["regime_km"]},
             "checklist": checklist,
-            "traps": traps[:3],
+            "traps": all_traps,
+            "hard_traps": hard_traps,
+            "chase_warnings": chase_warnings,
             "risk_guide": risk_guide,
             "plan": {
+                "side": bias,
+                "order_type": order_type,
                 "entry": entry,
+                "market_entry": round(price, 2),
+                "limit_entry": limit_entry,
+                "limit_dist": round(abs(price - limit_entry), 2),
                 "entry_mode": entry_mode,
                 "sl": sl,
+                "be": be_trigger,
                 "be_trigger": be_trigger,
                 "trailing_stop": trailing_stop,
                 "tp1": tp1,
                 "tp2": tp2,
-                "rr": f"{rr_val} : 1",
+                "tp3": tp3,
+                "sl_pips": int(round(risk_lim * 10)),
+                "tp1_pips": int(round(abs(tp1 - limit_entry) * 10)),
+                "tp2_pips": int(round(abs(tp2 - limit_entry) * 10)),
+                "tp3_pips": int(round(abs(tp3 - limit_entry) * 10)),
+                "rr": f"{rr_active:.1f} : 1",
+                "rr_limit": rr_limit,
+                "rr_market": rr_market,
+                "poi_type": poi_type,
+                "sl_anchor_type": sl_anchor_type,
+                "zone_km": zone_km,
                 "invalidation_5m": sl,
                 "avoid_zone": [avoid_zone[0], avoid_zone[1]],
             },
             "guidance": {
-                "trend_km": f"ផ្សារ 5m {'កំពុងឡើង (Uptrend)' if bias == 'BUY' else 'កំពុងចុះ (Downtrend)'} ${dr['low']:.2f} → ${dr['high']:.2f} • {dr['zone']} ({dr['pct']}%)",
+                "trend_km": f"ផ្សារ 5m {'កំពុងឡើង (Uptrend)' if bias == 'BUY' else 'កំពុងចុះ (Downtrend)'} ${dr['low']:.2f} -> ${dr['high']:.2f} | {dr['zone']} ({dr['pct']}%)",
                 "entry_km": entry_km,
                 "avoid_km": avoid_km,
                 "profit_stop_km": profit_stop_km,
@@ -1093,6 +1293,7 @@ class AdvancedExpertAnalyst:
     # ==================== 5-DAY AUTO-REPLAY BACKTEST & CALIBRATION ====================
     def _load_5day_5m_bars(self, fallback_candles: list[dict]) -> tuple[list[dict], str]:
         try:
+            import yfinance as yf
             df = yf.download("GC=F", period="5d", interval="5m", progress=False, auto_adjust=False)
             if df is not None and not df.empty and len(df) >= 120:
                 bars = []
@@ -1225,10 +1426,10 @@ class AdvancedExpertAnalyst:
                     traps_avoided += 1; i += 1; continue
 
                 entry = px
-                risk = max(atr * 1.45, 2.2)
+                risk = max(atr * 1.35, 2.2)
                 sl = (entry - risk) if side == "BUY" else (entry + risk)
-                be_trig = (entry + risk * 1.0) if side == "BUY" else (entry - risk * 1.0)
-                tp1 = (entry + risk * 1.8) if side == "BUY" else (entry - risk * 1.8)
+                be_trig = (entry + risk * 0.95) if side == "BUY" else (entry - risk * 0.95)
+                tp1 = (entry + risk * 1.85) if side == "BUY" else (entry - risk * 1.85)
 
                 be_locked = False
                 exit_px = float(closes[min(n - 1, i + 36)])

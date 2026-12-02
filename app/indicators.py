@@ -34,7 +34,7 @@ def _wilder_atr(high_s: pd.Series, low_s: pd.Series, close_s: pd.Series, period:
 
 
 # ==================== SMART MONEY CONCEPTS (SMC) STRUCTURE ENGINE ====================
-def _dedupe_blocks(blocks: list[dict], min_gap: float, max_items: int) -> list[dict]:
+def _dedupe_zones(blocks: list[dict], min_gap: float, max_items: int) -> list[dict]:
     selected: list[dict] = []
     for b in blocks:
         mid = (b["top"] + b["bottom"]) / 2.0
@@ -45,9 +45,39 @@ def _dedupe_blocks(blocks: list[dict], min_gap: float, max_items: int) -> list[d
     return selected
 
 
-def compute_smc_structure(df: pd.DataFrame) -> dict:
+def _zones_overlap(top_a: float, bot_a: float, top_b: float, bot_b: float, pad: float = 0.0) -> bool:
+    return (bot_a - pad) <= top_b and (top_a + pad) >= bot_b
+
+
+def compute_smc_structure(df: pd.DataFrame, interval: str = "15m") -> dict:
+    """
+    Institutional SMC Engine:
+    - True CHoCH vs BOS (Body Close Confirmed + Displacement Check)
+    - Unmitigated / Mitigated Bullish OB & Bearish OB with 50% CE & Strength Score
+    - Bullish FVG & Bearish FVG with 50% Consequent Encroachment (CE) & Fill Tracking
+    - Structural Swings (Protected High / Protected Low) for 1H SL/TP Anchoring
+    """
     n = len(df)
-    empty = {"demand_blocks": [], "supply_blocks": [], "levels": [], "breaks": [], "bias": "NEUTRAL"}
+    tf = str(interval or "15m").lower()
+    empty = {
+        "demand_blocks": [],
+        "supply_blocks": [],
+        "bullish_obs": [],
+        "bearish_obs": [],
+        "fvg_bull": [],
+        "fvg_bear": [],
+        "levels": [],
+        "breaks": [],
+        "last_choch": None,
+        "last_bos": None,
+        "swings": {
+            "swing_high": None,
+            "swing_low": None,
+            "protected_high": None,
+            "protected_low": None,
+        },
+        "bias": "NEUTRAL",
+    }
     if n < 25:
         return empty
 
@@ -60,116 +90,350 @@ def compute_smc_structure(df: pd.DataFrame) -> dict:
     cur_price = float(close[-1])
     last_atr = max(float(atr[-1]), 1.0)
 
-    w = 3
+    # ប្រើ Swing Window ធំជាងមុនលើ 1H / 4H / 1D ដើម្បីចាប់រចនាសម្ព័ន្ធធំច្បាស់មិនជាប់ Noise
+    w = 4 if tf in ("1h", "4h", "1d") else 3
+    fvg_min_mult = 0.25 if tf in ("1h", "4h", "1d") else 0.30
+    fvg_min_abs = 0.45 if tf in ("1h", "4h", "1d") else 0.25
+
     last_sh_idx, last_sh_val = 0, float(high[0])
     last_sl_idx, last_sl_val = 0, float(low[0])
+    protected_high = float(high[0])
+    protected_low = float(low[0])
     sh_broken, sl_broken = False, False
-    trend = 0
+    trend = 0  # 1 = BULLISH, -1 = BEARISH, 0 = NEUTRAL
 
     breaks: list[dict] = []
-    raw_demand: list[dict] = []
-    raw_supply: list[dict] = []
+    raw_bull_obs: list[dict] = []
+    raw_bear_obs: list[dict] = []
+    raw_fvg_bull: list[dict] = []
+    raw_fvg_bear: list[dict] = []
 
+    # ១) ចាប់ Bullish FVG និង Bearish FVG ទាំងអស់ជាមុន ដើម្បីផ្ទៀងផ្ទាត់ OB + FVG Confluence
+    for i in range(2, n):
+        bar_atr = max(float(atr[i]), 0.8)
+        min_gap = max(bar_atr * fvg_min_mult, fvg_min_abs)
+
+        # Bullish FVG: Low[i] > High[i-2] និងទៀនកណ្តាលជាទៀនបៃតងមានសន្ទុះ
+        gap_up = float(low[i] - high[i - 2])
+        mid_body_up = float(close[i - 1] - open_p[i - 1])
+        if gap_up >= min_gap and mid_body_up > 0.0:
+            top_v = safe_float(low[i])
+            bot_v = safe_float(high[i - 2])
+            ce_v = safe_float((top_v + bot_v) / 2.0)
+            raw_fvg_bull.append({
+                "idx": i - 1,
+                "confirm_idx": i,
+                "start_time": timestamps[i - 1],
+                "top": top_v,
+                "bottom": bot_v,
+                "ce": ce_v,
+                "size": safe_float(gap_up),
+                "label": "FVG",
+                "kind": "BULLISH_FVG",
+                "displacement": mid_body_up >= bar_atr * 0.65,
+            })
+
+        # Bearish FVG: High[i] < Low[i-2] និងទៀនកណ្តាលជាទៀនក្រហមមានសន្ទុះ
+        gap_dn = float(low[i - 2] - high[i])
+        mid_body_dn = float(open_p[i - 1] - close[i - 1])
+        if gap_dn >= min_gap and mid_body_dn > 0.0:
+            top_v = safe_float(low[i - 2])
+            bot_v = safe_float(high[i])
+            ce_v = safe_float((top_v + bot_v) / 2.0)
+            raw_fvg_bear.append({
+                "idx": i - 1,
+                "confirm_idx": i,
+                "start_time": timestamps[i - 1],
+                "top": top_v,
+                "bottom": bot_v,
+                "ce": ce_v,
+                "size": safe_float(gap_dn),
+                "label": "FVG",
+                "kind": "BEARISH_FVG",
+                "displacement": mid_body_dn >= bar_atr * 0.65,
+            })
+
+    # ២) ចាប់ Swing High/Low, CHoCH/BOS (Body Close Confirmed) និង Bullish/Bearish Order Blocks
     for i in range(w, n):
         p = i - w
         if p >= w:
-            if high[p] == np.max(high[p - w:p + w + 1]):
+            win_hi = high[p - w:p + w + 1]
+            win_lo = low[p - w:p + w + 1]
+            if high[p] == np.max(win_hi):
                 last_sh_idx, last_sh_val = p, float(high[p])
                 sh_broken = False
-            if low[p] == np.min(low[p - w:p + w + 1]):
+            if low[p] == np.min(win_lo):
                 last_sl_idx, last_sl_val = p, float(low[p])
                 sl_broken = False
 
+        bar_atr = max(float(atr[i]), 0.8)
+        body_i = abs(float(close[i] - open_p[i]))
+
+        # Bullish Break of Structure / Change of Character (ទាមទារ Body Close លើ Swing High)
         if not sh_broken and close[i] > last_sh_val and (i - last_sh_idx) >= 2:
             sh_broken = True
             is_choch = (trend == -1)
             trend = 1
+            disp_ok = (body_i >= bar_atr * 0.50) or (float(close[i] - last_sh_val) >= bar_atr * 0.25)
+
+            seg_start = max(0, min(last_sl_idx, last_sh_idx))
+            leg_low_idx = seg_start + int(np.argmin(low[seg_start:i + 1]))
+            protected_low = float(low[leg_low_idx])
+
+            br_type = "CHoCH_UP" if is_choch else "BOS_UP"
+            br_label = "CHoCH" if is_choch else "BOS"
             breaks.append({
+                "idx": i,
                 "start_time": timestamps[last_sh_idx],
                 "end_time": timestamps[i],
                 "price": safe_float(last_sh_val),
-                "type": "CHoCH_UP" if is_choch else "BOS_UP",
-                "label": "CHoCH" if is_choch else "BOS",
+                "type": br_type,
+                "label": br_label,
+                "is_choch": is_choch,
+                "displacement": disp_ok,
+                "strength": 3 if (is_choch and disp_ok) else (2 if (is_choch or disp_ok) else 1),
             })
-            seg_start = max(0, last_sl_idx - 2)
-            ob_idx = last_sl_idx
-            for k in range(i - 1, seg_start - 1, -1):
+
+            # រក Bullish Order Block: ទៀនក្រហមចុងក្រោយមុនជើងហក់ឡើងបំបែករចនាសម្ព័ន្ធ
+            search_from = max(0, leg_low_idx - 2)
+            ob_idx = leg_low_idx
+            for k in range(i - 1, search_from - 1, -1):
                 if close[k] < open_p[k]:
                     ob_idx = k
                     break
+
             ob_bot = safe_float(low[ob_idx])
-            ob_top = safe_float(max(open_p[ob_idx], close[ob_idx], ob_bot + last_atr * 0.45))
-            if ob_top - ob_bot > last_atr * 1.4:
-                ob_top = safe_float(ob_bot + last_atr * 1.1)
-            raw_demand.append({
-                "idx": ob_idx, "start_time": timestamps[ob_idx],
-                "top": ob_top, "bottom": ob_bot, "label": "OB",
+            body_top = max(float(open_p[ob_idx]), float(close[ob_idx]))
+            raw_top = max(body_top, ob_bot + bar_atr * 0.35)
+            max_ob_h = bar_atr * (1.35 if tf in ("1h", "4h", "1d") else 1.25)
+            if raw_top - ob_bot > max_ob_h:
+                raw_top = ob_bot + max_ob_h
+            ob_top = safe_float(raw_top)
+            ob_ce = safe_float((ob_top + ob_bot) / 2.0)
+
+            # ពិនិត្យ Displacement ក្រោយ OB (1-3 ទៀនបន្ទាប់ហក់ចេញខ្លាំង)
+            fwd_end = min(n, ob_idx + 4)
+            impulse_move = float(np.max(high[ob_idx + 1:fwd_end]) - ob_bot) if ob_idx + 1 < fwd_end else 0.0
+            has_disp = impulse_move >= bar_atr * 1.15
+
+            # ពិនិត្យថា OB នេះមានបង្កើត Bullish FVG ភ្ជាប់មកជាមួយឬអត់
+            has_fvg = any(
+                (ob_idx <= f["idx"] <= min(i + 1, ob_idx + 4))
+                and _zones_overlap(ob_top, ob_bot, f["top"], f["bottom"], pad=bar_atr * 0.45)
+                for f in raw_fvg_bull
+            )
+
+            raw_bull_obs.append({
+                "idx": ob_idx,
+                "break_idx": i,
+                "start_time": timestamps[ob_idx],
+                "top": ob_top,
+                "bottom": ob_bot,
+                "ce": ob_ce,
+                "label": "OB",
+                "kind": "BULLISH_OB",
+                "caused_by": br_label,
+                "displacement": has_disp,
+                "has_fvg": has_fvg,
             })
 
+        # Bearish Break of Structure / Change of Character (ទាមទារ Body Close ក្រោម Swing Low)
         if not sl_broken and close[i] < last_sl_val and (i - last_sl_idx) >= 2:
             sl_broken = True
             is_choch = (trend == 1)
             trend = -1
+            disp_ok = (body_i >= bar_atr * 0.50) or (float(last_sl_val - close[i]) >= bar_atr * 0.25)
+
+            seg_start = max(0, min(last_sh_idx, last_sl_idx))
+            leg_high_idx = seg_start + int(np.argmax(high[seg_start:i + 1]))
+            protected_high = float(high[leg_high_idx])
+
+            br_type = "CHoCH_DOWN" if is_choch else "BOS_DOWN"
+            br_label = "CHoCH" if is_choch else "BOS"
             breaks.append({
+                "idx": i,
                 "start_time": timestamps[last_sl_idx],
                 "end_time": timestamps[i],
                 "price": safe_float(last_sl_val),
-                "type": "CHoCH_DOWN" if is_choch else "BOS_DOWN",
-                "label": "CHoCH" if is_choch else "BOS",
+                "type": br_type,
+                "label": br_label,
+                "is_choch": is_choch,
+                "displacement": disp_ok,
+                "strength": 3 if (is_choch and disp_ok) else (2 if (is_choch or disp_ok) else 1),
             })
-            seg_start = max(0, last_sh_idx - 2)
-            ob_idx = last_sh_idx
-            for k in range(i - 1, seg_start - 1, -1):
+
+            # រក Bearish Order Block: ទៀនបៃតងចុងក្រោយមុនជើងទម្លាក់ចុះបំបែករចនាសម្ព័ន្ធ
+            search_from = max(0, leg_high_idx - 2)
+            ob_idx = leg_high_idx
+            for k in range(i - 1, search_from - 1, -1):
                 if close[k] > open_p[k]:
                     ob_idx = k
                     break
+
             ob_top = safe_float(high[ob_idx])
-            ob_bot = safe_float(min(open_p[ob_idx], close[ob_idx], ob_top - last_atr * 0.45))
-            if ob_top - ob_bot > last_atr * 1.4:
-                ob_bot = safe_float(ob_top - last_atr * 1.1)
-            raw_supply.append({
-                "idx": ob_idx, "start_time": timestamps[ob_idx],
-                "top": ob_top, "bottom": ob_bot, "label": "OB",
+            body_bot = min(float(open_p[ob_idx]), float(close[ob_idx]))
+            raw_bot = min(body_bot, ob_top - bar_atr * 0.35)
+            max_ob_h = bar_atr * (1.35 if tf in ("1h", "4h", "1d") else 1.25)
+            if ob_top - raw_bot > max_ob_h:
+                raw_bot = ob_top - max_ob_h
+            ob_bot = safe_float(raw_bot)
+            ob_ce = safe_float((ob_top + ob_bot) / 2.0)
+
+            fwd_end = min(n, ob_idx + 4)
+            impulse_move = float(ob_top - np.min(low[ob_idx + 1:fwd_end])) if ob_idx + 1 < fwd_end else 0.0
+            has_disp = impulse_move >= bar_atr * 1.15
+
+            has_fvg = any(
+                (ob_idx <= f["idx"] <= min(i + 1, ob_idx + 4))
+                and _zones_overlap(ob_top, ob_bot, f["top"], f["bottom"], pad=bar_atr * 0.45)
+                for f in raw_fvg_bear
+            )
+
+            raw_bear_obs.append({
+                "idx": ob_idx,
+                "break_idx": i,
+                "start_time": timestamps[ob_idx],
+                "top": ob_top,
+                "bottom": ob_bot,
+                "ce": ob_ce,
+                "label": "OB",
+                "kind": "BEARISH_OB",
+                "caused_by": br_label,
+                "displacement": has_disp,
+                "has_fvg": has_fvg,
             })
 
-        if i >= 2:
-            gap_up = low[i] - high[i - 2]
-            if gap_up >= last_atr * 0.35:
-                raw_demand.append({
-                    "idx": i - 1, "start_time": timestamps[i - 1],
-                    "top": safe_float(low[i]), "bottom": safe_float(high[i - 2]), "label": "FVG",
-                })
-            gap_dn = low[i - 2] - high[i]
-            if gap_dn >= last_atr * 0.35:
-                raw_supply.append({
-                    "idx": i - 1, "start_time": timestamps[i - 1],
-                    "top": safe_float(low[i - 2]), "bottom": safe_float(high[i]), "label": "FVG",
-                })
+    # ៣) ច្រោះ Bullish OB & Bearish OB ដែលនៅសកម្ម (មិនទាន់បិទទៀនធ្លុះខូច) និងគណនាពិន្ទុគុណភាព
+    active_bull_obs: list[dict] = []
+    for ob in reversed(raw_bull_obs):
+        idx = ob["idx"]
+        b_idx = ob["break_idx"]
+        if ob["bottom"] > cur_price + last_atr * 0.50:
+            continue
+        after_closes = close[b_idx + 1:]
+        if len(after_closes) > 0 and float(np.min(after_closes)) < ob["bottom"] - last_atr * 0.12:
+            continue
+        after_lows = low[b_idx + 1:]
+        touches = int(np.sum(after_lows <= ob["top"])) if len(after_lows) > 0 else 0
+        mitigated = touches > 0
+        strength = (
+            (30 if not mitigated else (15 if touches == 1 else 5))
+            + (25 if ob["displacement"] else 10)
+            + (25 if ob["has_fvg"] else 0)
+            + (20 if ob["caused_by"] == "CHoCH" else 12)
+        )
+        active_bull_obs.append({
+            "start_time": ob["start_time"],
+            "top": ob["top"],
+            "bottom": ob["bottom"],
+            "ce": ob["ce"],
+            "label": "OB",
+            "kind": "BULLISH_OB",
+            "caused_by": ob["caused_by"],
+            "displacement": ob["displacement"],
+            "has_fvg": ob["has_fvg"],
+            "mitigated": mitigated,
+            "touches": touches,
+            "strength": min(100, strength),
+        })
 
-    active_demand = []
-    for b in reversed(raw_demand):
-        idx = b["idx"]
-        if b["bottom"] <= cur_price + last_atr * 0.4:
-            after_closes = close[idx + 1:]
-            if len(after_closes) == 0 or float(np.min(after_closes)) >= b["bottom"] - last_atr * 0.15:
-                active_demand.append({
-                    "start_time": b["start_time"], "top": b["top"],
-                    "bottom": b["bottom"], "label": b["label"],
-                })
+    active_bear_obs: list[dict] = []
+    for ob in reversed(raw_bear_obs):
+        idx = ob["idx"]
+        b_idx = ob["break_idx"]
+        if ob["top"] < cur_price - last_atr * 0.50:
+            continue
+        after_closes = close[b_idx + 1:]
+        if len(after_closes) > 0 and float(np.max(after_closes)) > ob["top"] + last_atr * 0.12:
+            continue
+        after_highs = high[b_idx + 1:]
+        touches = int(np.sum(after_highs >= ob["bottom"])) if len(after_highs) > 0 else 0
+        mitigated = touches > 0
+        strength = (
+            (30 if not mitigated else (15 if touches == 1 else 5))
+            + (25 if ob["displacement"] else 10)
+            + (25 if ob["has_fvg"] else 0)
+            + (20 if ob["caused_by"] == "CHoCH" else 12)
+        )
+        active_bear_obs.append({
+            "start_time": ob["start_time"],
+            "top": ob["top"],
+            "bottom": ob["bottom"],
+            "ce": ob["ce"],
+            "label": "OB",
+            "kind": "BEARISH_OB",
+            "caused_by": ob["caused_by"],
+            "displacement": ob["displacement"],
+            "has_fvg": ob["has_fvg"],
+            "mitigated": mitigated,
+            "touches": touches,
+            "strength": min(100, strength),
+        })
 
-    active_supply = []
-    for b in reversed(raw_supply):
-        idx = b["idx"]
-        if b["top"] >= cur_price - last_atr * 0.4:
-            after_closes = close[idx + 1:]
-            if len(after_closes) == 0 or float(np.max(after_closes)) <= b["top"] + last_atr * 0.15:
-                active_supply.append({
-                    "start_time": b["start_time"], "top": b["top"],
-                    "bottom": b["bottom"], "label": b["label"],
-                })
+    # ៤) ច្រោះ Bullish FVG & Bearish FVG ដែលមិនទាន់បំពេញពេញ (Fill < 85% និងមិនទាន់បិទទៀនធ្លុះ)
+    active_fvg_bull: list[dict] = []
+    for f in reversed(raw_fvg_bull):
+        c_idx = f["confirm_idx"]
+        if f["bottom"] > cur_price + last_atr * 0.60:
+            continue
+        after_closes = close[c_idx + 1:]
+        if len(after_closes) > 0 and float(np.min(after_closes)) < f["bottom"] - last_atr * 0.08:
+            continue
+        after_lows = low[c_idx + 1:]
+        min_low = float(np.min(after_lows)) if len(after_lows) > 0 else f["top"]
+        span = max(f["top"] - f["bottom"], 0.05)
+        fill_pct = int(round(max(0.0, min(100.0, ((f["top"] - min_low) / span) * 100.0))))
+        if fill_pct >= 85:
+            continue
+        active_fvg_bull.append({
+            "start_time": f["start_time"],
+            "top": f["top"],
+            "bottom": f["bottom"],
+            "ce": f["ce"],
+            "size": f["size"],
+            "fill_pct": fill_pct,
+            "mitigated": fill_pct > 5,
+            "displacement": f["displacement"],
+            "label": "FVG",
+            "kind": "BULLISH_FVG",
+        })
 
-    demand_blocks = _dedupe_blocks(active_demand, min_gap=last_atr * 1.1, max_items=4)
-    supply_blocks = _dedupe_blocks(active_supply, min_gap=last_atr * 1.1, max_items=3)
+    active_fvg_bear: list[dict] = []
+    for f in reversed(raw_fvg_bear):
+        c_idx = f["confirm_idx"]
+        if f["top"] < cur_price - last_atr * 0.60:
+            continue
+        after_closes = close[c_idx + 1:]
+        if len(after_closes) > 0 and float(np.max(after_closes)) > f["top"] + last_atr * 0.08:
+            continue
+        after_highs = high[c_idx + 1:]
+        max_high = float(np.max(after_highs)) if len(after_highs) > 0 else f["bottom"]
+        span = max(f["top"] - f["bottom"], 0.05)
+        fill_pct = int(round(max(0.0, min(100.0, ((max_high - f["bottom"]) / span) * 100.0))))
+        if fill_pct >= 85:
+            continue
+        active_fvg_bear.append({
+            "start_time": f["start_time"],
+            "top": f["top"],
+            "bottom": f["bottom"],
+            "ce": f["ce"],
+            "size": f["size"],
+            "fill_pct": fill_pct,
+            "mitigated": fill_pct > 5,
+            "displacement": f["displacement"],
+            "label": "FVG",
+            "kind": "BEARISH_FVG",
+        })
+
+    # តម្រៀបតាមគុណភាព + ភាពថ្មី ហើយកាត់ប្រអប់ជាន់គ្នា
+    bullish_obs = _dedupe_zones(active_bull_obs, min_gap=last_atr * 0.85, max_items=3)
+    bearish_obs = _dedupe_zones(active_bear_obs, min_gap=last_atr * 0.85, max_items=3)
+    fvg_bull = _dedupe_zones(active_fvg_bull, min_gap=last_atr * 0.65, max_items=3)
+    fvg_bear = _dedupe_zones(active_fvg_bear, min_gap=last_atr * 0.65, max_items=3)
+
+    # រក្សា demand_blocks / supply_blocks សម្រាប់ Backward Compatibility ជាមួយ UI និង Modules ចាស់ៗ
+    demand_blocks = bullish_obs[:3] + fvg_bull[:2]
+    supply_blocks = bearish_obs[:3] + fvg_bear[:2]
 
     look = min(100, n)
     offset = n - look
@@ -188,11 +452,40 @@ def compute_smc_structure(df: pd.DataFrame) -> dict:
         {"price": safe_float(low[lo_idx]), "time": timestamps[lo_idx], "label": low_label, "kind": "low"},
     ]
 
+    clean_breaks = [
+        {
+            "start_time": br["start_time"],
+            "end_time": br["end_time"],
+            "price": br["price"],
+            "type": br["type"],
+            "label": br["label"],
+            "is_choch": br["is_choch"],
+            "displacement": br["displacement"],
+            "strength": br["strength"],
+        }
+        for br in breaks[-12:]
+    ]
+
+    last_choch = next((b for b in reversed(clean_breaks) if b["is_choch"]), None)
+    last_bos = next((b for b in reversed(clean_breaks) if not b["is_choch"]), None)
+
     return {
         "demand_blocks": demand_blocks,
         "supply_blocks": supply_blocks,
+        "bullish_obs": bullish_obs,
+        "bearish_obs": bearish_obs,
+        "fvg_bull": fvg_bull,
+        "fvg_bear": fvg_bear,
         "levels": levels,
-        "breaks": breaks[-12:],
+        "breaks": clean_breaks,
+        "last_choch": last_choch,
+        "last_bos": last_bos,
+        "swings": {
+            "swing_high": safe_float(last_sh_val),
+            "swing_low": safe_float(last_sl_val),
+            "protected_high": safe_float(protected_high if protected_high > 0 else high[hi_idx]),
+            "protected_low": safe_float(protected_low if protected_low > 0 else low[lo_idx]),
+        },
         "bias": bias,
     }
 
@@ -307,9 +600,9 @@ def compute_institutional_quant(df_plot: pd.DataFrame) -> tuple[dict, list[dict]
     atr_thr = max(float(atr[-1]) * 0.4, 0.35)
     cvd_div = "NONE"
     if px_diff < -atr_thr and cvd_diff > 0.0:
-        cvd_div = "BULL_DIV"   # តម្លៃចុះ តែលុយធំលួចប្រមូលទិញ
+        cvd_div = "BULL_DIV"
     elif px_diff > atr_thr and cvd_diff < 0.0:
-        cvd_div = "BEAR_DIV"   # តម្លៃឡើង តែលុយធំលួចបញ្ចេញលក់
+        cvd_div = "BEAR_DIV"
 
     # 4) Volatility Squeeze (Bollinger Bands នៅក្នុង Keltner Channel)
     kc_up = ema20 + 1.5 * atr
@@ -431,7 +724,6 @@ def generate_chart_signals(df: pd.DataFrame) -> tuple[list[dict], dict | None, d
             last_sig_side = "SELL"
             continue
 
-        # Worst-case check: SL មានអាទិភាពមុន TP1
         if active_trade and not active_trade["tp1_hit"] and not active_trade["sl_hit"]:
             if active_trade["side"] == "BUY":
                 if low[i] <= active_trade["sl"]:
@@ -608,7 +900,7 @@ def detect_candle_pattern(df: pd.DataFrame) -> dict:
     )
 
 
-def calculate_indicators(df: pd.DataFrame) -> dict:
+def calculate_indicators(df: pd.DataFrame, interval: str = "15m") -> dict:
     df = df.copy()
     for col in ("open", "high", "low", "close"):
         df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -635,7 +927,15 @@ def calculate_indicators(df: pd.DataFrame) -> dict:
             "reasons": ["កំពុងរង់ចាំទិន្នន័យក្រាហ្វិក"], "matrix": [],
             "chart_signals": [], "active_signal": None,
             "zones": {"demand": None, "supply": None},
-            "smc": {"demand_blocks": [], "supply_blocks": [], "levels": [], "breaks": [], "bias": "NEUTRAL"},
+            "smc": {
+                "demand_blocks": [], "supply_blocks": [],
+                "bullish_obs": [], "bearish_obs": [],
+                "fvg_bull": [], "fvg_bear": [],
+                "levels": [], "breaks": [],
+                "last_choch": None, "last_bos": None,
+                "swings": {"swing_high": None, "swing_low": None, "protected_high": None, "protected_low": None},
+                "bias": "NEUTRAL",
+            },
             "quant": {
                 "vwap": None, "vwap_bias": "NEUTRAL", "vwap_dist": 0.0,
                 "poc": None, "vah": None, "val": None, "vp_zone": "IN_VA",
@@ -665,7 +965,7 @@ def calculate_indicators(df: pd.DataFrame) -> dict:
 
     df_plot = df.tail(150).reset_index(drop=True)
     chart_signals, active_signal, zones = generate_chart_signals(df_plot)
-    smc = compute_smc_structure(df_plot)
+    smc = compute_smc_structure(df_plot, interval=interval)
     quant, vwap_line = compute_institutional_quant(df_plot)
 
     latest = df_plot.iloc[-1]
@@ -690,7 +990,7 @@ def calculate_indicators(df: pd.DataFrame) -> dict:
     pattern = detect_candle_pattern(df_plot)
     session = get_market_session()
 
-    # Multi-Factor Technical Score (EMA + MACD + SMC + RSI + VWAP + CVD)
+    # Multi-Factor Technical Score (EMA + MACD + SMC + FVG/CHoCH + RSI + VWAP + CVD)
     score, reasons = 0, []
     ema_status = "BUY" if ema20 > ema50 else "SELL"
     score += 2 if ema20 > ema50 else -2
@@ -709,13 +1009,22 @@ def calculate_indicators(df: pd.DataFrame) -> dict:
     elif smc["bias"] == "BEARISH":
         score -= 1
 
+    last_choch = smc.get("last_choch")
+    if last_choch:
+        if str(last_choch.get("type", "")).endswith("_UP"):
+            score += 1
+            reasons.append(f"CHoCH ឡើងបញ្ជាក់ការប្តូរទិសនៅ ${last_choch['price']}")
+        elif str(last_choch.get("type", "")).endswith("_DOWN"):
+            score -= 1
+            reasons.append(f"CHoCH ចុះបញ្ជាក់ការប្តូរទិសនៅ ${last_choch['price']}")
+
     if quant.get("vwap") is not None:
         if quant["vwap_bias"] == "BUY":
             score += 1
-            reasons.append(f"តម្លៃនៅលើ Session VWAP (${quant['vwap']}) • POC ${quant['poc']}")
+            reasons.append(f"តម្លៃនៅលើ Session VWAP (${quant['vwap']}) | POC ${quant['poc']}")
         elif quant["vwap_bias"] == "SELL":
             score -= 1
-            reasons.append(f"តម្លៃនៅក្រោម Session VWAP (${quant['vwap']}) • POC ${quant['poc']}")
+            reasons.append(f"តម្លៃនៅក្រោម Session VWAP (${quant['vwap']}) | POC ${quant['poc']}")
 
     if quant.get("cvd_divergence") == "BULL_DIV":
         score += 2
@@ -772,7 +1081,6 @@ def calculate_indicators(df: pd.DataFrame) -> dict:
         {"name": "Price Action", "value": pattern["name"], "status": pattern["bias"]},
     ]
 
-    # Safe Unix-Second Serialization (ដំណើរការត្រូវ ១០០% លើ Pandas គ្រប់ជំនាន់)
     ts_arr = np.array([int(pd.Timestamp(t).timestamp()) for t in df_plot["datetime"]], dtype=np.int64)
     o_arr = df_plot["open"].to_numpy(dtype=float)
     h_arr = df_plot["high"].to_numpy(dtype=float)
