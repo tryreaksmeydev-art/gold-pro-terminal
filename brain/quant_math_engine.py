@@ -1,13 +1,13 @@
 """
-TRI PISAL — INSTITUTIONAL QUANTITATIVE MATHEMATICS & OPTIMAL LIMIT ENGINE (V2)
+TRI PISAL — INSTITUTIONAL QUANTITATIVE MATHEMATICS & STRICT SNIPER LIMIT/SL/TP ENGINE (V3)
 Pure NumPy vectorized implementation (< 2ms execution, Render Free safe):
 1. 1D Adaptive Kalman Filter (True Price State & Velocity)
 2. Hurst Exponent (Trending vs Mean-Reverting vs Random Walk Regime)
 3. Parkinson + EWMA Volatility Forecasting (RiskMetrics lambda=0.94)
-4. Z-Score Equilibrium & Excess Kurtosis Tail-Risk Detector
+4. Candle Wick Rejection & Liquidity Sweep Micro-Confirmation
 5. Drift-Diffusion Barrier Hit Probability P(TP before SL) & Expected Value (EV)
-6. Reflection-Principle Fill Probability P(Fill Limit) + EV-Max Optimal Limit Solver
-7. Fractional Kelly Criterion (Quarter-Kelly Risk %) & Shannon Return Entropy
+6. Zero-Mid-Air Optimal Limit Solver (Refuses fake mid-air limits; requires real POI)
+7. Clear-Path Structural SL/TP Engine (Anti-Stop-Hunt SL + TP1 placed BEFORE opposing walls)
 """
 
 import math
@@ -17,9 +17,8 @@ import numpy as np
 
 from .utils import safe_float
 
-# ដែនចម្ងាយ Limit ជាក់ស្តែង (Balanced High-Fill Mode — មិនឱ្យចាំ 100-180 នាទីទៀតឡើយ)
+# ដែនចម្ងាយ Limit ជាក់ស្តែងតាម Timeframe (Balanced High-Fill Mode)
 _TF_OPTIMAL_LIMIT_CAP: dict[str, tuple[float, float]] = {
-    # (sigma_multiplier, hard_cap_usd)
     "1m": (0.85, 2.20),
     "5m": (0.95, 3.40),
     "15m": (1.00, 4.80),
@@ -29,11 +28,11 @@ _TF_OPTIMAL_LIMIT_CAP: dict[str, tuple[float, float]] = {
 }
 
 
-def _kalman_filter_1d(closes: np.ndarray, process_var: float = 0.08, meas_var: float | None = None) -> tuple[float, float, float, np.ndarray]:
-    """
-    1D Adaptive Kalman Filter with Position + Velocity estimation.
-    Returns: (filtered_price, velocity_per_bar, innovation_std, filtered_series)
-    """
+def _kalman_filter_1d(
+    closes: np.ndarray,
+    process_var: float = 0.08,
+    meas_var: float | None = None,
+) -> tuple[float, float, float, np.ndarray]:
     n = len(closes)
     if n < 5:
         px = float(closes[-1]) if n else 0.0
@@ -65,12 +64,6 @@ def _kalman_filter_1d(closes: np.ndarray, process_var: float = 0.08, meas_var: f
 
 
 def _compute_hurst_exponent(closes: np.ndarray) -> float:
-    """
-    Fast multi-lag Variance Scaling Hurst Exponent estimator on log-prices.
-    H > 0.55 => Persistent / Trending
-    H < 0.45 => Anti-Persistent / Mean-Reverting
-    0.45..0.55 => Random Walk / Noise
-    """
     n = len(closes)
     if n < 24 or np.any(closes <= 0):
         return 0.50
@@ -81,8 +74,7 @@ def _compute_hurst_exponent(closes: np.ndarray) -> float:
         return 0.50
 
     lags = np.arange(2, max_lag + 1)
-    tau = []
-    valid_lags = []
+    tau, valid_lags = [], []
     for lag in lags:
         diff = log_p[lag:] - log_p[:-lag]
         std_val = float(np.std(diff))
@@ -94,26 +86,23 @@ def _compute_hurst_exponent(closes: np.ndarray) -> float:
         return 0.50
 
     poly = np.polyfit(np.log(valid_lags), np.log(tau), 1)
-    h = float(poly[0])
-    return round(max(0.10, min(0.90, h)), 3)
+    return round(max(0.10, min(0.90, float(poly[0]))), 3)
 
 
-def _compute_ewma_parkinson_vol(highs: np.ndarray, lows: np.ndarray, closes: np.ndarray, lam: float = 0.94) -> tuple[float, float]:
-    """
-    Combines Parkinson High-Low range variance with RiskMetrics EWMA (lambda=0.94).
-    Returns: (sigma_usd_per_bar, vol_ratio_vs_baseline)
-    """
+def _compute_ewma_parkinson_vol(
+    highs: np.ndarray,
+    lows: np.ndarray,
+    closes: np.ndarray,
+    lam: float = 0.94,
+) -> tuple[float, float]:
     n = len(closes)
     if n < 10 or np.any(closes <= 0) or np.any(lows <= 0):
         return 2.0, 1.0
 
     hl_ratio = np.maximum(highs / np.maximum(lows, 1e-6), 1.0)
     park_var = (np.log(hl_ratio) ** 2) / (4.0 * math.log(2.0))
-
     log_ret = np.diff(np.log(closes), prepend=math.log(closes[0]))
-    cc_var = log_ret ** 2
-
-    inst_var = 0.60 * park_var + 0.40 * cc_var
+    inst_var = 0.60 * park_var + 0.40 * (log_ret ** 2)
 
     ewma_var = float(inst_var[0])
     for i in range(1, n):
@@ -126,27 +115,22 @@ def _compute_ewma_parkinson_vol(highs: np.ndarray, lows: np.ndarray, closes: np.
 
 
 def _compute_shannon_entropy(closes: np.ndarray, window: int = 24) -> float:
-    """Normalized Shannon Entropy (0.0 = ordered/directional, 1.0 = pure random noise)."""
     if len(closes) < 8:
         return 0.75
-
     sub = closes[-min(window + 1, len(closes)):]
     rets = np.diff(sub)
     std = float(np.std(rets))
     if std <= 1e-9:
         return 0.50
-
     z = rets / std
     bins = np.digitize(z, [-1.0, -0.25, 0.25, 1.0])
     counts = np.bincount(bins, minlength=5).astype(float)
     probs = counts[counts > 0] / float(len(rets))
     ent = -float(np.sum(probs * np.log2(probs)))
-    norm_ent = ent / math.log2(5.0)
-    return round(max(0.0, min(1.0, norm_ent)), 3)
+    return round(max(0.0, min(1.0, ent / math.log2(5.0))), 3)
 
 
 def _compute_tail_kurtosis(closes: np.ndarray, window: int = 36) -> float:
-    """Excess Kurtosis of recent returns (> 3.0 indicates fat-tail / shock regime)."""
     if len(closes) < 12:
         return 0.0
     rets = np.diff(closes[-min(window + 1, len(closes)):])
@@ -154,20 +138,65 @@ def _compute_tail_kurtosis(closes: np.ndarray, window: int = 36) -> float:
     if std <= 1e-9:
         return 0.0
     z = (rets - float(np.mean(rets))) / std
-    kurt = float(np.mean(z ** 4)) - 3.0
-    return round(max(-2.0, min(20.0, kurt)), 2)
+    return round(max(-2.0, min(20.0, float(np.mean(z ** 4)) - 3.0)), 2)
 
 
-def compute_fill_probability(dist_usd: float, sigma_bar: float, hurst: float = 0.50, horizon_bars: float = 2.5) -> float:
+def analyze_candle_rejection(candles: list[dict]) -> dict[str, Any]:
     """
-    First-Passage Reflection Principle approximation for Limit Fill Probability
-    within `horizon_bars`: P(min_t B_t <= -d) = erfc(d / (sqrt(2) * sigma_H)).
-    Adjusts effective pullback reach down when Hurst > 0.55 (strong trend pulls back less).
+    វិភាគ Wick Rejection និង Liquidity Sweep លើទៀនបិទចុងក្រោយ ៣ ដើម
+    ដើម្បីបញ្ជាក់ថាមានស្ថាប័នចូលទប់ពិតប្រាកដ (កាត់បន្ថយការចូលលឿនពេក)
     """
+    if not candles or len(candles) < 8:
+        return {"signal": "NONE", "strength": 0, "note_km": ""}
+
+    closed = candles[:-1] if len(candles) >= 4 else candles
+    c1 = closed[-1]
+    prev_bars = closed[-10:-1] if len(closed) >= 10 else closed[:-1]
+
+    o1 = safe_float(c1.get("open"), 0.0)
+    h1 = safe_float(c1.get("high"), 0.0)
+    l1 = safe_float(c1.get("low"), 0.0)
+    cl1 = safe_float(c1.get("close"), 0.0)
+    rng = max(h1 - l1, 0.10)
+
+    upper_wick = h1 - max(o1, cl1)
+    lower_wick = min(o1, cl1) - l1
+    prev_lo = min((safe_float(c.get("low"), l1) for c in prev_bars), default=l1)
+    prev_hi = max((safe_float(c.get("high"), h1) for c in prev_bars), default=h1)
+
+    bull_sweep = (l1 < prev_lo) and (cl1 > prev_lo) and (lower_wick / rng >= 0.35)
+    bear_sweep = (h1 > prev_hi) and (cl1 < prev_hi) and (upper_wick / rng >= 0.35)
+
+    if bull_sweep:
+        return {
+            "signal": "BULL_SWEEP_REJECT",
+            "strength": 6,
+            "note_km": f"ទើបបោស Liquidity ក្រោម ${prev_lo:.2f} មាន Wick ទិញទប់ខ្លាំង",
+        }
+    if bear_sweep:
+        return {
+            "signal": "BEAR_SWEEP_REJECT",
+            "strength": 6,
+            "note_km": f"ទើបបោស Liquidity លើ ${prev_hi:.2f} មាន Wick លក់សង្កត់ខ្លាំង",
+        }
+
+    if (lower_wick / rng) >= 0.48 and cl1 >= o1:
+        return {"signal": "BULL_WICK", "strength": 3, "note_km": "មាន Wick ក្រោមទប់ទិញច្បាស់"}
+    if (upper_wick / rng) >= 0.48 and cl1 <= o1:
+        return {"signal": "BEAR_WICK", "strength": 3, "note_km": "មាន Wick លើសង្កត់លក់ច្បាស់"}
+
+    return {"signal": "NONE", "strength": 0, "note_km": ""}
+
+
+def compute_fill_probability(
+    dist_usd: float,
+    sigma_bar: float,
+    hurst: float = 0.50,
+    horizon_bars: float = 2.5,
+) -> float:
     if dist_usd <= 0.15:
         return 0.96
     sig = max(sigma_bar, 0.50)
-    # ពេលនិន្នាការខ្លាំង (Hurst > 0.55) ទីផ្សារថយខ្លីជាងធម្មតា -> កាត់បន្ថយ pullback reach បន្តិច
     trend_damp = 0.84 if hurst >= 0.56 else (1.12 if hurst <= 0.44 else 1.0)
     sigma_h = sig * math.sqrt(max(0.5, horizon_bars)) * trend_damp
     p_fill = math.erfc(dist_usd / (math.sqrt(2.0) * max(sigma_h, 0.35)))
@@ -183,33 +212,17 @@ def compute_barrier_probability(
     sigma_per_bar: float,
     spread: float = 0.25,
 ) -> dict[str, float]:
-    """
-    Closed-form First-Passage Barrier Hit Probability for Drift-Diffusion Process:
-    P(Hit TP1 before SL) given signed drift mu and volatility sigma.
-    """
     if side not in ("BUY", "SELL") or entry <= 1000.0 or sl <= 1000.0 or tp1 <= 1000.0:
-        return {
-            "win_prob_pct": 50.0,
-            "ev_r": 0.0,
-            "kelly_risk_pct": 0.50,
-            "edge_grade": "NEUTRAL",
-        }
+        return {"win_prob_pct": 50.0, "ev_r": 0.0, "kelly_risk_pct": 0.50, "edge_grade": "NEUTRAL"}
 
     d_sl = abs(entry - sl)
     d_tp = abs(tp1 - entry)
     if d_sl < 0.2 or d_tp < 0.2:
-        return {
-            "win_prob_pct": 50.0,
-            "ev_r": 0.0,
-            "kelly_risk_pct": 0.50,
-            "edge_grade": "NEUTRAL",
-        }
+        return {"win_prob_pct": 50.0, "ev_r": 0.0, "kelly_risk_pct": 0.50, "edge_grade": "NEUTRAL"}
 
     mu = drift_per_bar if side == "BUY" else -drift_per_bar
     sig2 = max(sigma_per_bar ** 2, 0.25)
-
-    raw_k = (2.0 * mu) / sig2
-    k = max(-0.22, min(0.22, raw_k))
+    k = max(-0.22, min(0.22, (2.0 * mu) / sig2))
 
     if abs(k) < 1e-5:
         p_win = d_sl / (d_sl + d_tp)
@@ -217,15 +230,11 @@ def compute_barrier_probability(
         exp_sl = math.exp(max(-20.0, min(20.0, -k * d_sl)))
         exp_tot = math.exp(max(-20.0, min(20.0, -k * (d_sl + d_tp))))
         denom = 1.0 - exp_tot
-        if abs(denom) < 1e-9:
-            p_win = d_sl / (d_sl + d_tp)
-        else:
-            p_win = (1.0 - exp_sl) / denom
+        p_win = (d_sl / (d_sl + d_tp)) if abs(denom) < 1e-9 else ((1.0 - exp_sl) / denom)
 
     p_win = max(0.20, min(0.84, p_win))
     rr = d_tp / d_sl
     cost_r = max(0.0, spread) / d_sl
-
     ev_r = (p_win * rr) - (1.0 - p_win) - cost_r
 
     full_kelly = ((p_win * rr) - (1.0 - p_win)) / max(rr, 0.5)
@@ -234,7 +243,7 @@ def compute_barrier_probability(
 
     edge_grade = (
         "STRONG_EDGE" if ev_r >= 0.35
-        else ("POSITIVE_EDGE" if ev_r >= 0.12 else ("MARGINAL" if ev_r > 0.0 else "NEGATIVE_EDGE"))
+        else ("POSITIVE_EDGE" if ev_r >= 0.14 else ("MARGINAL" if ev_r > 0.0 else "NEGATIVE_EDGE"))
     )
 
     return {
@@ -246,10 +255,6 @@ def compute_barrier_probability(
 
 
 def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
-    """
-    Main entrypoint for Quantitative Math Engine.
-    Computes Kalman state, Hurst regime, EWMA-Parkinson volatility, Z-Score, Entropy & Tail Risk.
-    """
     empty = {
         "ready": False,
         "kalman_price": round(price, 2),
@@ -263,6 +268,7 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
         "entropy": 0.75,
         "kurtosis": 0.0,
         "tail_shock": False,
+        "rejection": {"signal": "NONE", "strength": 0, "note_km": ""},
         "math_buy_adj": 0,
         "math_sell_adj": 0,
         "notes_buy": [],
@@ -275,7 +281,6 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
     closes = np.array([safe_float(c.get("close"), price) for c in candles[-96:]], dtype=float)
     highs = np.array([safe_float(c.get("high"), price) for c in candles[-96:]], dtype=float)
     lows = np.array([safe_float(c.get("low"), price) for c in candles[-96:]], dtype=float)
-
     if np.any(closes <= 0):
         return empty
 
@@ -284,26 +289,21 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
     sigma_bar, vol_ratio = _compute_ewma_parkinson_vol(highs, lows, closes)
     entropy = _compute_shannon_entropy(closes)
     kurtosis = _compute_tail_kurtosis(closes)
+    rej = analyze_candle_rejection(candles)
 
     cur_px = price if price > 1000.0 else float(closes[-1])
     z_score = round((cur_px - kf_px) / max(innov_std, sigma_bar * 0.45, 0.35), 2)
     tail_shock = bool(kurtosis >= 3.5 or vol_ratio >= 1.85)
 
     if hurst >= 0.56:
-        regime = "TRENDING"
-        regime_km = f"និន្នាការរឹងមាំ (Hurst {hurst:.2f})"
+        regime, regime_km = "TRENDING", f"និន្នាការរឹងមាំ (Hurst {hurst:.2f})"
     elif hurst <= 0.44:
-        regime = "MEAN_REVERTING"
-        regime_km = f"ទំនោរវិលរកលំនឹង (Hurst {hurst:.2f})"
+        regime, regime_km = "MEAN_REVERTING", f"ទំនោរវិលរកលំនឹង (Hurst {hurst:.2f})"
     else:
-        regime = "RANDOM_WALK"
-        regime_km = f"ទីផ្សាររញ៉េរញ៉ៃ/Noise (Hurst {hurst:.2f})"
+        regime, regime_km = "RANDOM_WALK", f"ទីផ្សាររញ៉េរញ៉ៃ/Noise (Hurst {hurst:.2f})"
 
-    buy_adj = 0
-    sell_adj = 0
-    notes_buy: list[str] = []
-    notes_sell: list[str] = []
-    warnings: list[str] = []
+    buy_adj, sell_adj = 0, 0
+    notes_buy, notes_sell, warnings = [], [], []
 
     slope_thr = max(sigma_bar * 0.12, 0.15)
     if regime == "TRENDING":
@@ -316,22 +316,33 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
     elif regime == "MEAN_REVERTING":
         if z_score <= -1.35:
             buy_adj += 7
-            notes_buy.append(f"Mean-Reversion តម្លៃថោកជ្រុល (Z={z_score:+.2f} | H={hurst:.2f})")
+            notes_buy.append(f"Mean-Reversion តម្លៃថោកជ្រុល (Z={z_score:+.2f})")
         elif z_score >= 1.35:
             sell_adj += 7
-            notes_sell.append(f"Mean-Reversion តម្លៃថ្លៃជ្រុល (Z={z_score:+.2f} | H={hurst:.2f})")
-    else:
-        if entropy >= 0.86:
-            buy_adj -= 5
-            sell_adj -= 5
-            warnings.append(f"Entropy ខ្ពស់ ({entropy:.2f}) — ទីផ្សាររញ៉េរញ៉ៃ គួរដាក់ Limit ឬរង់ចាំ")
+            notes_sell.append(f"Mean-Reversion តម្លៃថ្លៃជ្រុល (Z={z_score:+.2f})")
+    elif entropy >= 0.86:
+        buy_adj -= 6
+        sell_adj -= 6
+        warnings.append(f"Entropy ខ្ពស់ ({entropy:.2f}) — ទីផ្សារ Noise ហាមប្រញាប់ចូល")
 
-    if z_score >= 2.25:
+    # បូកពិន្ទុ Wick Rejection / Liquidity Sweep ពិតប្រាកដ
+    if rej["signal"].startswith("BULL_"):
+        buy_adj += rej["strength"]
+        sell_adj -= rej["strength"] // 2
+        if rej["note_km"]:
+            notes_buy.insert(0, rej["note_km"])
+    elif rej["signal"].startswith("BEAR_"):
+        sell_adj += rej["strength"]
+        buy_adj -= rej["strength"] // 2
+        if rej["note_km"]:
+            notes_sell.insert(0, rej["note_km"])
+
+    if z_score >= 2.20:
         buy_adj -= 7
-        warnings.append(f"តម្លៃហួសលំនឹង Kalman ខ្លាំង (Z=+{z_score:.2f}) — ហាមដេញ BUY Market")
-    elif z_score <= -2.25:
+        warnings.append(f"តម្លៃហួស Kalman ខ្លាំង (Z=+{z_score:.2f}) — ហាមដេញ BUY Market")
+    elif z_score <= -2.20:
         sell_adj -= 7
-        warnings.append(f"តម្លៃធ្លាក់ហួសលំនឹង Kalman ខ្លាំង (Z={z_score:.2f}) — ហាមដេញ SELL Market")
+        warnings.append(f"តម្លៃធ្លាក់ហួស Kalman ខ្លាំង (Z={z_score:.2f}) — ហាមដេញ SELL Market")
 
     if tail_shock:
         warnings.append(f"រំញ័រខុសប្រក្រតី (Vol {vol_ratio:.1f}x | Kurt {kurtosis:.1f}) — បន្ថយ Lot សុវត្ថិភាព")
@@ -349,11 +360,196 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
         "entropy": entropy,
         "kurtosis": kurtosis,
         "tail_shock": tail_shock,
-        "math_buy_adj": max(-10, min(10, buy_adj)),
-        "math_sell_adj": max(-10, min(10, sell_adj)),
+        "rejection": rej,
+        "math_buy_adj": max(-12, min(12, buy_adj)),
+        "math_sell_adj": max(-12, min(12, sell_adj)),
         "notes_buy": notes_buy,
         "notes_sell": notes_sell,
         "warnings": warnings,
+    }
+
+
+def solve_structural_sl_tp(
+    side: str,
+    entry: float,
+    candles: list[dict],
+    atr: float,
+    spread: float,
+    sl_min: float,
+    sl_max: float,
+    be_mult: float,
+    tp1_mult: float,
+    tp2_mult: float,
+    tp3_mult: float,
+    min_rr: float,
+    matched_ob: dict | None,
+    bull_obs: list[dict],
+    bear_obs: list[dict],
+    fvg_bull: list[dict],
+    fvg_bear: list[dict],
+    smc: dict,
+    inst: dict,
+) -> dict[str, Any]:
+    """
+    Anti-Stop-Hunt SL + Clear-Path TP1/TP2/TP3 Engine:
+    1. ដាក់ SL ហួស Structural Swing / OB Invalidation + Sweep Buffer (0.35 * ATR) ជានិច្ច មិនកាត់ SL ចំតំបន់បោសទេ។
+    2. ស្កេនរកជញ្ជាំងទប់ទល់ជិតបំផុត (Opposing OB, FVG, Swing, PDH/PDL) ហើយដាក់ TP1 នៅពីមុខជញ្ជាំងនោះ $0.40។
+    3. បើផ្លូវស្រឡះមុនដល់ជញ្ជាំងមាន R:R < min_rr -> បញ្ជាក់ path_clear = False ដើម្បីហាមចូលបុកជញ្ជាំង!
+    """
+    closed = candles[:-1] if len(candles) >= 4 else candles
+    recent_8 = closed[-8:] if len(closed) >= 8 else closed
+    struct_16 = closed[-16:] if len(closed) >= 16 else closed
+
+    sweep_buf = max(atr * 0.35, spread * 1.40, 0.55)
+    wall_front_buf = max(spread * 1.25, 0.40)
+
+    act_lo = min((safe_float(c.get("low"), entry) for c in recent_8), default=entry - atr)
+    act_hi = max((safe_float(c.get("high"), entry) for c in recent_8), default=entry + atr)
+    str_lo = min((safe_float(c.get("low"), entry) for c in struct_16), default=act_lo)
+    str_hi = max((safe_float(c.get("high"), entry) for c in struct_16), default=act_hi)
+
+    sl_anchor_type = "SWING_PROTECTED"
+    sl_oversized = False
+    path_clear = True
+    wall_note_km = ""
+
+    if side == "BUY":
+        anchor = act_lo
+        if 1000.0 < str_lo < entry and (entry - str_lo) <= sl_max * 1.15:
+            anchor = min(anchor, str_lo)
+            sl_anchor_type = "STRUCTURAL_SWING"
+        if matched_ob:
+            ob_bot = safe_float(matched_ob.get("bottom"), 0.0)
+            if 1000.0 < ob_bot < entry and (entry - ob_bot) <= sl_max * 1.15:
+                anchor = min(anchor, ob_bot)
+                sl_anchor_type = "OB_INVALIDATION"
+
+        raw_sl_dist = entry - (anchor - sweep_buf)
+        if raw_sl_dist > sl_max * 1.15:
+            sl_oversized = True
+        sl_dist = max(sl_min, min(sl_max, raw_sl_dist))
+        sl = round(entry - sl_dist, 2)
+        risk = max(1.0, entry - sl)
+
+        # ប្រមូលជញ្ជាំងទប់ទល់ទាំងអស់ពីលើ Entry (Opposing Bearish OB, FVG, Swing High, PDH/Asian High)
+        walls: list[float] = []
+        for b in bear_obs:
+            v = safe_float(b.get("bottom"), 0.0)
+            if v > entry + risk * 0.50:
+                walls.append(v - wall_front_buf)
+        for f in fvg_bear:
+            v = safe_float(f.get("bottom"), 0.0)
+            if v > entry + risk * 0.50:
+                walls.append(v - wall_front_buf)
+        for lv in (smc.get("levels") or []):
+            if lv.get("kind") == "high":
+                v = safe_float(lv.get("price"), 0.0)
+                if v > entry + risk * 0.50:
+                    walls.append(v - wall_front_buf)
+        for k in ("pdh", "asian_high"):
+            v = safe_float(inst.get(k), 0.0)
+            if v > entry + risk * 0.50:
+                walls.append(v - wall_front_buf)
+
+        walls = sorted(set(round(w, 2) for w in walls))
+        nearest_wall = walls[0] if walls else None
+
+        tp1_ideal = round(entry + risk * tp1_mult, 2)
+        if nearest_wall is not None and nearest_wall < tp1_ideal:
+            wall_rr = (nearest_wall - entry) / risk
+            if wall_rr < min_rr:
+                # ជញ្ជាំងទប់នៅកៀកពេក (< min_rr) -> ហាមចូលបុកជញ្ជាំង!
+                path_clear = False
+                wall_note_km = f"ជាប់ជញ្ជាំងទប់នៅ ${nearest_wall + wall_front_buf:.2f} (សល់តែ {wall_rr:.1f}R)"
+                tp1 = round(nearest_wall, 2)
+            else:
+                # ផ្លូវស្រឡះគ្រប់ R:R -> ដាក់ TP1 ចំពីមុខជញ្ជាំងដើម្បីកាត់ចំណេញមុនតម្លៃបក!
+                tp1 = round(nearest_wall, 2)
+                wall_note_km = f"TP1 តម្រឹមមុនជញ្ជាំង ${nearest_wall + wall_front_buf:.2f}"
+        else:
+            tp1 = tp1_ideal
+
+        tp2 = round(max(entry + risk * tp2_mult, tp1 + risk * 1.00), 2)
+        for w in walls:
+            if tp1 + risk * 0.70 < w < tp2:
+                tp2 = round(w, 2)
+                break
+        tp3 = round(max(entry + risk * tp3_mult, tp2 + risk * 1.15), 2)
+        be = round(min(entry + risk * be_mult, (entry + tp1) * 0.52), 2)
+    else:
+        anchor = act_hi
+        if str_hi > entry and (str_hi - entry) <= sl_max * 1.15:
+            anchor = max(anchor, str_hi)
+            sl_anchor_type = "STRUCTURAL_SWING"
+        if matched_ob:
+            ob_top = safe_float(matched_ob.get("top"), 0.0)
+            if ob_top > entry and (ob_top - entry) <= sl_max * 1.15:
+                anchor = max(anchor, ob_top)
+                sl_anchor_type = "OB_INVALIDATION"
+
+        raw_sl_dist = (anchor + sweep_buf) - entry
+        if raw_sl_dist > sl_max * 1.15:
+            sl_oversized = True
+        sl_dist = max(sl_min, min(sl_max, raw_sl_dist))
+        sl = round(entry + sl_dist, 2)
+        risk = max(1.0, sl - entry)
+
+        walls = []
+        for b in bull_obs:
+            v = safe_float(b.get("top"), 0.0)
+            if 1000.0 < v < entry - risk * 0.50:
+                walls.append(v + wall_front_buf)
+        for f in fvg_bull:
+            v = safe_float(f.get("top"), 0.0)
+            if 1000.0 < v < entry - risk * 0.50:
+                walls.append(v + wall_front_buf)
+        for lv in (smc.get("levels") or []):
+            if lv.get("kind") == "low":
+                v = safe_float(lv.get("price"), 0.0)
+                if 1000.0 < v < entry - risk * 0.50:
+                    walls.append(v + wall_front_buf)
+        for k in ("pdl", "asian_low"):
+            v = safe_float(inst.get(k), 0.0)
+            if 1000.0 < v < entry - risk * 0.50:
+                walls.append(v + wall_front_buf)
+
+        walls = sorted(set(round(w, 2) for w in walls), reverse=True)
+        nearest_wall = walls[0] if walls else None
+
+        tp1_ideal = round(entry - risk * tp1_mult, 2)
+        if nearest_wall is not None and nearest_wall > tp1_ideal:
+            wall_rr = (entry - nearest_wall) / risk
+            if wall_rr < min_rr:
+                path_clear = False
+                wall_note_km = f"ជាប់បាតទប់នៅ ${nearest_wall - wall_front_buf:.2f} (សល់តែ {wall_rr:.1f}R)"
+                tp1 = round(nearest_wall, 2)
+            else:
+                tp1 = round(nearest_wall, 2)
+                wall_note_km = f"TP1 តម្រឹមមុនបាតទប់ ${nearest_wall - wall_front_buf:.2f}"
+        else:
+            tp1 = tp1_ideal
+
+        tp2 = round(min(entry - risk * tp2_mult, tp1 - risk * 1.00), 2)
+        for w in walls:
+            if tp2 < w < tp1 - risk * 0.70:
+                tp2 = round(w, 2)
+                break
+        tp3 = round(min(entry - risk * tp3_mult, tp2 - risk * 1.15), 2)
+        be = round(max(entry - risk * be_mult, (entry + tp1) * 0.48), 2)
+
+    rr_final = round(abs(tp1 - entry) / max(0.5, risk), 2)
+    return {
+        "sl": sl,
+        "be": be,
+        "tp1": tp1,
+        "tp2": tp2,
+        "tp3": tp3,
+        "risk": round(risk, 2),
+        "rr": rr_final,
+        "sl_anchor_type": sl_anchor_type,
+        "sl_oversized": sl_oversized,
+        "path_clear": path_clear,
+        "wall_note_km": wall_note_km,
     }
 
 
@@ -377,12 +573,9 @@ def solve_optimal_limit(
     qmath: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
-    EV-Max Optimal Limit Solver (Balanced High-Fill Institutional Mode):
-    1. Builds multi-candidate institutional pool within a strict actionable cap (1H <= $6.50, 4H <= $10.50).
-    2. Computes Confluence Clustering (multiple overlapping institutional levels).
-    3. Applies MT5 Front-Run Buffer (+spread for BUY LIMIT, -spread for SELL LIMIT).
-    4. Evaluates every candidate with Score = P_fill(L) * max(0.05, EV_net(L)) * (1 + ConfluenceBonus).
-    5. Picks the single highest-scoring Limit that maximizes real-world fill rate AND expected profit.
+    Zero-Mid-Air EV-Max Optimal Limit Solver:
+    - ជ្រើសរើសតែតំបន់ស្ថាប័នពិតប្រាកដ (OB+FVG, OB, FVG CE, Breakout Retest, Kalman, EMA20, VWAP, POC)
+    - មិនបង្កើត Limit កណ្តាលអាកាសទៀតទេ៖ បើគ្មានបេក្ខជនពិត ត្រឡប់ valid_poi = False ដើម្បីកុំឱ្យចូលខុស
     """
     tf = str(interval or "1h").lower()
     qm = qmath if (qmath and qmath.get("ready")) else analyze_quant_math(candles, price)
@@ -392,12 +585,10 @@ def solve_optimal_limit(
     kf_slope = safe_float(qm.get("kalman_slope"), 0.0)
 
     sig_mult, hard_cap = _TF_OPTIMAL_LIMIT_CAP.get(tf, (1.00, 5.50))
-    # ដែនចម្ងាយ Limit តឹងរ៉ឹងមិនឱ្យឆ្ងាយដល់ $15 លើ 1H ឡើយ
     max_dist = min(hard_cap, max(2.00, sigma_bar * sig_mult))
     min_dist = max(spread * 1.80, 0.90 if tf in ("1h", "4h", "1d") else 0.55)
-    front_run = min(max(spread * 0.85, 0.25), 0.75)
+    front_run = min(max(spread * 0.85, 0.25), 0.70)
 
-    # ប្រើទៀនបិទរួច + ទៀនចុងក្រោយសម្រាប់ Breakout-Retest Level
     closed = candles[:-1] if len(candles) >= 4 else candles
     c_last = candles[-1] if candles else {}
     c_prev = closed[-1] if closed else c_last
@@ -406,19 +597,11 @@ def solve_optimal_limit(
     prev_lo = safe_float(c_prev.get("low"), price)
     cur_open = safe_float(c_last.get("open"), price)
 
-    recent_6 = closed[-6:] if len(closed) >= 6 else closed
-    r6_hi = max((safe_float(c.get("high"), price) for c in recent_6), default=price + atr * 0.5)
-    r6_lo = min((safe_float(c.get("low"), price) for c in recent_6), default=price - atr * 0.5)
-    leg_hi = max(r6_hi, price)
-    leg_lo = min(r6_lo, price)
-    leg_span = max(1.0, leg_hi - leg_lo)
-
     candidates: list[dict[str, Any]] = []
 
     def _add_cand(raw_px: float, poi_type: str, label_km: str, base_weight: float, ob_ref: dict | None = None):
         if raw_px <= 1000.0:
             return
-        # Front-Run Buffer សម្រាប់ MT5 (BUY LIMIT បូកបន្តិចឱ្យងាយប៉ះ Ask, SELL LIMIT ដកបន្តិចឱ្យងាយប៉ះ Bid)
         adj_px = round(raw_px + front_run, 2) if side == "BUY" else round(raw_px - front_run, 2)
         dist = (price - adj_px) if side == "BUY" else (adj_px - price)
         if min_dist <= dist <= max_dist:
@@ -433,87 +616,66 @@ def solve_optimal_limit(
             })
 
     if side == "BUY":
-        # 1) Near Bullish OB & OB+FVG
         for ob in bull_obs[:3]:
             top_v, bot_v = safe_float(ob.get("top")), safe_float(ob.get("bottom"))
             has_fvg = bool(ob.get("has_fvg", False))
             tag = "Bullish OB+FVG" if has_fvg else "Bullish OB"
-            _add_cand(top_v, "OB+FVG" if has_fvg else "BULLISH_OB", f"{tag} (${bot_v:.2f}-${top_v:.2f})", 1.35 if has_fvg else 1.22, ob)
-
-        # 2) Near Bullish FVG 50% CE & Top
+            _add_cand(top_v, "OB+FVG" if has_fvg else "BULLISH_OB", f"{tag} (${bot_v:.2f}-${top_v:.2f})", 1.40 if has_fvg else 1.25, ob)
         for fg in fvg_bull[:3]:
             ce_v, top_v, bot_v = safe_float(fg.get("ce")), safe_float(fg.get("top")), safe_float(fg.get("bottom"))
-            _add_cand(ce_v, "BULLISH_FVG_CE", f"Bullish FVG CE (${bot_v:.2f}-${top_v:.2f})", 1.20)
+            _add_cand(ce_v, "BULLISH_FVG_CE", f"Bullish FVG CE (${bot_v:.2f}-${top_v:.2f})", 1.24)
             _add_cand(top_v, "BULLISH_FVG_TOP", f"Bullish FVG Top (${top_v:.2f})", 1.12)
 
-        # 3) Breakout-Retest Flip (កំពូលទៀនមុន / តម្លៃបើកទៀនថ្មី — ខ្លាំងបំផុតពេល Strong Uptrend!)
-        _add_cand(prev_hi, "BREAKOUT_RETEST", f"Breakout Retest (${prev_hi:.2f})", 1.25 if hurst >= 0.54 else 1.08)
-        _add_cand(cur_open, "CANDLE_OPEN_FLIP", f"Impulse Open Flip (${cur_open:.2f})", 1.14)
-
-        # 4) Kalman Equilibrium, EMA20, VWAP, POC
+        _add_cand(prev_hi, "BREAKOUT_RETEST", f"Breakout Retest (${prev_hi:.2f})", 1.22 if hurst >= 0.54 else 1.06)
+        _add_cand(cur_open, "CANDLE_OPEN_FLIP", f"Impulse Open Flip (${cur_open:.2f})", 1.10)
         _add_cand(kf_px, "KALMAN_EQ", f"Kalman Equilibrium (${kf_px:.2f})", 1.18)
-        _add_cand(ema20, "EMA20_SHELF", f"EMA20 Support (${ema20:.2f})", 1.15)
+        _add_cand(ema20, "EMA20_SHELF", f"EMA20 Support (${ema20:.2f})", 1.16)
         if vwap > 1000.0:
-            _add_cand(vwap, "VWAP_SUPPORT", f"Session VWAP (${vwap:.2f})", 1.16)
+            _add_cand(vwap, "VWAP_SUPPORT", f"Session VWAP (${vwap:.2f})", 1.18)
         if poc > 1000.0:
-            _add_cand(poc, "POC_SUPPORT", f"Volume POC (${poc:.2f})", 1.14)
-
-        # 5) Shallow & Standard Fib Retracements (23.6% សម្រាប់ Strong Trend, 38.2% សម្រាប់ Normal)
-        fib23 = leg_hi - leg_span * 0.236
-        fib38 = leg_hi - leg_span * 0.382
-        _add_cand(fib23, "FIB_236_SHALLOW", f"Shallow Pullback 23.6% (${fib23:.2f})", 1.12 if hurst >= 0.55 else 1.00)
-        _add_cand(fib38, "FIB_382_OTE", f"Pullback 38.2% (${fib38:.2f})", 1.10)
-
-        # Fallback បើតម្លៃហក់ខ្លាំងហួសគ្រប់បេក្ខជន -> បង្កើត Optimal Shallow Retest នៅ ~35% នៃ max_dist
-        if not candidates:
-            opt_pull = min(max_dist * 0.45, max(min_dist + 0.35, sigma_bar * 0.40))
-            fb_px = round(price - opt_pull, 2)
-            candidates.append({
-                "price": fb_px, "raw_price": fb_px, "dist": round(price - fb_px, 2),
-                "poi_type": "KALMAN_SHALLOW_RETEST",
-                "label_km": f"Optimal Shallow Retest (${fb_px:.2f})",
-                "weight": 1.05, "ob_ref": None,
-            })
+            _add_cand(poc, "POC_SUPPORT", f"Volume POC (${poc:.2f})", 1.15)
     else:
         for sob in bear_obs[:3]:
             top_v, bot_v = safe_float(sob.get("top")), safe_float(sob.get("bottom"))
             has_fvg = bool(sob.get("has_fvg", False))
             tag = "Bearish OB+FVG" if has_fvg else "Bearish OB"
-            _add_cand(bot_v, "OB+FVG" if has_fvg else "BEARISH_OB", f"{tag} (${bot_v:.2f}-${top_v:.2f})", 1.35 if has_fvg else 1.22, sob)
-
+            _add_cand(bot_v, "OB+FVG" if has_fvg else "BEARISH_OB", f"{tag} (${bot_v:.2f}-${top_v:.2f})", 1.40 if has_fvg else 1.25, sob)
         for fg in fvg_bear[:3]:
             ce_v, top_v, bot_v = safe_float(fg.get("ce")), safe_float(fg.get("top")), safe_float(fg.get("bottom"))
-            _add_cand(ce_v, "BEARISH_FVG_CE", f"Bearish FVG CE (${bot_v:.2f}-${top_v:.2f})", 1.20)
+            _add_cand(ce_v, "BEARISH_FVG_CE", f"Bearish FVG CE (${bot_v:.2f}-${top_v:.2f})", 1.24)
             _add_cand(bot_v, "BEARISH_FVG_BOT", f"Bearish FVG Bottom (${bot_v:.2f})", 1.12)
 
-        _add_cand(prev_lo, "BREAKOUT_RETEST", f"Breakdown Retest (${prev_lo:.2f})", 1.25 if hurst >= 0.54 else 1.08)
-        _add_cand(cur_open, "CANDLE_OPEN_FLIP", f"Impulse Open Flip (${cur_open:.2f})", 1.14)
-
+        _add_cand(prev_lo, "BREAKOUT_RETEST", f"Breakdown Retest (${prev_lo:.2f})", 1.22 if hurst >= 0.54 else 1.06)
+        _add_cand(cur_open, "CANDLE_OPEN_FLIP", f"Impulse Open Flip (${cur_open:.2f})", 1.10)
         _add_cand(kf_px, "KALMAN_EQ", f"Kalman Equilibrium (${kf_px:.2f})", 1.18)
-        _add_cand(ema20, "EMA20_SHELF", f"EMA20 Resistance (${ema20:.2f})", 1.15)
+        _add_cand(ema20, "EMA20_SHELF", f"EMA20 Resistance (${ema20:.2f})", 1.16)
         if vwap > 1000.0:
-            _add_cand(vwap, "VWAP_RESIST", f"Session VWAP (${vwap:.2f})", 1.16)
+            _add_cand(vwap, "VWAP_RESIST", f"Session VWAP (${vwap:.2f})", 1.18)
         if poc > 1000.0:
-            _add_cand(poc, "POC_RESIST", f"Volume POC (${poc:.2f})", 1.14)
+            _add_cand(poc, "POC_RESIST", f"Volume POC (${poc:.2f})", 1.15)
 
-        fib23 = leg_lo + leg_span * 0.236
-        fib38 = leg_lo + leg_span * 0.382
-        _add_cand(fib23, "FIB_236_SHALLOW", f"Shallow Pullback 23.6% (${fib23:.2f})", 1.12 if hurst >= 0.55 else 1.00)
-        _add_cand(fib38, "FIB_382_OTE", f"Pullback 38.2% (${fib38:.2f})", 1.10)
+    # គ្មានតំបន់ស្ថាប័នពិតប្រាកដនៅជិត -> កុំបង្កើត Limit កណ្តាលអាកាស! ផ្តល់ valid_poi = False
+    if not candidates:
+        nearest_ref = round(kf_px if kf_px > 1000.0 else ema20, 2)
+        return {
+            "valid_poi": False,
+            "limit_entry": nearest_ref,
+            "limit_dist": round(abs(price - nearest_ref), 2),
+            "max_limit_dist": round(max_dist, 2),
+            "poi_type": "NO_VALID_POI",
+            "zone_km": f"គ្មាន OB/FVG/VWAP ជិត — រង់ចាំតម្លៃថយរក ${nearest_ref:.2f}",
+            "ob_ref": None,
+            "confluence_count": 0,
+            "fill_prob_pct": 0.0,
+            "win_prob_pct": 50.0,
+            "ev_r": 0.0,
+            "kelly_risk_pct": 0.25,
+            "edge_grade": "NO_POI",
+            "quant_math": qm,
+        }
 
-        if not candidates:
-            opt_pull = min(max_dist * 0.45, max(min_dist + 0.35, sigma_bar * 0.40))
-            fb_px = round(price + opt_pull, 2)
-            candidates.append({
-                "price": fb_px, "raw_price": fb_px, "dist": round(fb_px - price, 2),
-                "poi_type": "KALMAN_SHALLOW_RETEST",
-                "label_km": f"Optimal Shallow Retest (${fb_px:.2f})",
-                "weight": 1.05, "ob_ref": None,
-            })
-
-    # វាយតម្លៃបេក្ខជននីមួយៗតាមសមីការ៖ Score = P_fill * max(0.08, EV_net + 0.35) * Weight * (1 + Confluence)
     cluster_tol = max(0.45, sigma_bar * 0.30)
-    est_sl_dist = max(sl_min, min(sl_max, max(atr * 0.85, sigma_bar * 1.15)))
+    est_sl_dist = max(sl_min, min(sl_max, max(atr * 0.90, sigma_bar * 1.15)))
 
     best = None
     best_score = -1e9
@@ -521,10 +683,8 @@ def solve_optimal_limit(
     for cand in candidates:
         px_c = cand["price"]
         dist_c = cand["dist"]
-
-        # រាប់ចំនួនកត្តាស្ថាប័នដែលត្រួតស៊ីគ្នានៅជិតតម្លៃនេះ (Confluence Cluster)
         conf_cnt = sum(1 for other in candidates if abs(other["price"] - px_c) <= cluster_tol)
-        conf_bonus = min(0.45, max(0, conf_cnt - 1) * 0.14)
+        conf_bonus = min(0.50, max(0, conf_cnt - 1) * 0.16)
 
         p_fill = compute_fill_probability(dist_c, sigma_bar, hurst=hurst, horizon_bars=2.5)
         sl_est = (px_c - est_sl_dist) if side == "BUY" else (px_c + est_sl_dist)
@@ -540,13 +700,12 @@ def solve_optimal_limit(
             spread=spread,
         )
         ev_r = barrier["ev_r"]
-
-        # ពិន្ទុរួម៖ ផ្តល់តុល្យភាពខ្ពស់ដល់ឱកាសប៉ះ Limit (P_fill) និងគុណភាពចំណេញ (EV + Confluence)
-        score = (p_fill ** 1.15) * max(0.08, ev_r + 0.40) * cand["weight"] * (1.0 + conf_bonus)
+        score = (p_fill ** 1.10) * max(0.08, ev_r + 0.40) * cand["weight"] * (1.0 + conf_bonus)
 
         if score > best_score:
             best_score = score
             best = {
+                "valid_poi": True,
                 "limit_entry": px_c,
                 "limit_dist": dist_c,
                 "max_limit_dist": round(max_dist, 2),

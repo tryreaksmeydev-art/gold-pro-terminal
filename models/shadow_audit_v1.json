@@ -1,0 +1,31 @@
+{
+  "active_signals": {
+    "15m": {
+      "signal_id": "XAU_15M_SELL_461DBE87",
+      "tf": "15m",
+      "side": "SELL",
+      "order_type": "LIMIT",
+      "entry": 3657.48,
+      "sl": 3665.36,
+      "be": 3650.78,
+      "tp1": 3644.48,
+      "orig_risk": 7.88,
+      "filled": false,
+      "be_locked": false,
+      "session_code": "ASIAN_RANGE",
+      "created_ts": 1796274427,
+      "filled_ts": 0
+    }
+  },
+  "history": [],
+  "daily": {
+    "date_kh": "2026-12-03",
+    "loss_streak": 0,
+    "net_r": 0.0,
+    "trades_today": 0,
+    "wins_today": 0,
+    "losses_today": 0,
+    "locked_until_ts": 0,
+    "lock_reason_km": ""
+  }
+}

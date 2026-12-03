@@ -1,29 +1,22 @@
 import './superCouncilWidget.js';
-import { COMM_PIPS, TF_SECONDS } from '../core/config.js';
+import { COMM_PIPS } from '../core/config.js';
 import { bus } from '../core/eventBus.js';
 import { Store } from '../core/storage.js';
 import { $, escHtml, toNum } from '../core/utils.js';
 import { directFeed } from '../services/directFeed.js';
 import { tpslTracker } from './tpslTracker.js';
 
-const FALLBACK_TF_SEC = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 };
-const ENTRY_WINDOW_SEC = { '1m': 40, '5m': 90, '15m': 180, '1h': 300, '4h': 600, '1d': 900 };
-const STATE_MIN_HOLD_MS = 15000;
-
 const RADAR_SVG = {
   layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   'shield-alert': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
-  'shield-check': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
-  'trending-up': '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
-  'trending-down': '<polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   'map-pin': '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
   pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
-  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
-  'alert-triangle': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
 };
 
@@ -55,15 +48,6 @@ function getTimeUntilMarketOpenKm() {
   return `${String(h).padStart(2, '0')}ម៉ោង ${String(m).padStart(2, '0')}នាទី ${String(s).padStart(2, '0')}វិ`;
 }
 
-function getCambodiaSessionTag() {
-  const kh = new Date(Date.now() + 7 * 3600 * 1000);
-  const hm = kh.getUTCHours() + kh.getUTCMinutes() / 60;
-  if (hm >= 19.33 && hm < 23.0) return { isGolden: true, isDead: false, label: 'វគ្គមាស NY Overlap (90%)' };
-  if (hm >= 14.0 && hm < 17.5) return { isGolden: true, isDead: false, label: 'វគ្គមាស London Open (78%)' };
-  if (hm >= 2.5 && hm < 7.0) return { isGolden: false, isDead: true, label: 'ម៉ោងងាប់ 02:30-07:00 (Spread រីក)' };
-  return { isGolden: false, isDead: false, label: 'វគ្គធម្មតា (យកតែចំណុចស្អាត)' };
-}
-
 class AiRadarWidget {
   constructor() {
     this.el = null;
@@ -76,26 +60,25 @@ class AiRadarWidget {
     this.minimized = false;
     this.userMoved = false;
     this.userResized = false;
-    this.isCompactLandscape = false;
 
     this.auditLot = 0.01;
     this.lastData = null;
     this.lastBrain = null;
+    this.lastDeck = null;
     this.lastSetup = null;
     this.lastPrice = null;
+    this.lastBid = null;
+    this.lastAsk = null;
+    this.lastSpread = null;
     this.lastInterval = '1h';
     this.lastRemSec = 60;
     this.lastRemText = '--:--';
     this.wasWeekend = isForexWeekendUTC();
 
-    this.frozenPlan = null;
-    this.lockedState = null; // 'ENTER' | 'LIMIT' | 'BLOCKED' | 'WAIT'
-    this.lockedAtTs = 0;
-
-    this.lastWaitEta = null;
     this.currentTicket = null;
     this.depth = { bidPct: 50, askPct: 50 };
-    this.lastEvalTs = 0;
+    this._tickRaf = null;
+    this._pendingPx = null;
     this.statusTimer = null;
   }
 
@@ -104,12 +87,11 @@ class AiRadarWidget {
     this.visible = Boolean(prefs.showScanner);
     this.auditLot = Number(prefs.auditLot) || 0.01;
 
-    // លុបផ្ទាំង Popup កណ្តាលចាស់ចេញទាំងស្រុង (ទុកឱ្យ toastManager.js គ្រប់គ្រងតែមួយកន្លែងស្តង់ដា)
     $('nsEntrySidekick')?.remove();
     $('srActionAlertBanner')?.remove();
 
     this._portalToViewport();
-    this._buildCleanSniperUI();
+    this._buildCleanTicketUI();
 
     if (this.el) {
       this._initViewportDrag(this.el);
@@ -121,8 +103,8 @@ class AiRadarWidget {
     bus.on('interval:changed', ({ interval }) => {
       if (!interval) return;
       this.lastInterval = interval;
-      this._resetDecisionLock();
-      this._renderLiveState(true);
+      this._updateTimersOnly();
+      this._renderLiveState();
     });
 
     bus.on('market:full', ({ data }) => {
@@ -130,22 +112,42 @@ class AiRadarWidget {
       this.update(data);
     });
 
-    bus.on('price:updated', ({ price }) => this._onLiveTick(price));
+    bus.on('price:updated', ({ price, bid, ask, spread }) => {
+      if (toNum(bid) !== null) this.lastBid = Number(bid);
+      if (toNum(ask) !== null) this.lastAsk = Number(ask);
+      if (toNum(spread) !== null) this.lastSpread = Number(spread);
+      const px = toNum(bid) ?? toNum(price);
+      if (px === null || px <= 1000) return;
+      this.lastPrice = px;
+      this._pendingPx = px;
+      if (!this._tickRaf) {
+        this._tickRaf = requestAnimationFrame(() => {
+          this._tickRaf = null;
+          if (this._pendingPx !== null) {
+            this._onLiveTick(this._pendingPx);
+            this._pendingPx = null;
+          }
+        });
+      }
+    });
+
     bus.on('market:depth', (d) => {
       this.depth = d || { bidPct: 50, askPct: 50 };
       if (this.visible && this.dom.bookLine && !isForexWeekendUTC()) {
         this.dom.bookLine.textContent = `Book: B ${this.depth.bidPct}% / S ${this.depth.askPct}%`;
       }
     });
+
     bus.on('candle:countdown', ({ text, remSec }) => {
       this.lastRemText = text;
       this.lastRemSec = remSec;
       this._updateTimersOnly();
     });
+
     bus.on('chart:resized', () => this._syncResponsiveLayout(false));
     bus.on('audit:lotChanged', ({ lot }) => {
       this.auditLot = Number(lot) || 0.01;
-      if (this.visible) this._renderLiveState(true);
+      if (this.visible) this._renderLiveState();
     });
 
     window.addEventListener('resize', () => this._syncResponsiveLayout(false), { passive: true });
@@ -161,25 +163,12 @@ class AiRadarWidget {
         this._updateWeekendTimer();
       } else if (this.wasWeekend && !wknd) {
         this.wasWeekend = false;
-        this._resetDecisionLock();
         if (this.lastData) this.update(this.lastData);
       } else {
         this._updateTimersOnly();
       }
       this.wasWeekend = wknd;
     }, 1000);
-  }
-
-  _getCurrentCandleBucket() {
-    const tfSec = (TF_SECONDS && TF_SECONDS[this.lastInterval]) || FALLBACK_TF_SEC[this.lastInterval] || 300;
-    return Math.floor(Date.now() / 1000 / tfSec);
-  }
-
-  _resetDecisionLock() {
-    this.frozenPlan = null;
-    this.lockedState = null;
-    this.lockedAtTs = 0;
-    this.lastWaitEta = null;
   }
 
   _portalToViewport() {
@@ -194,7 +183,7 @@ class AiRadarWidget {
     this.el.style.maxWidth = 'calc(100vw - 16px)';
   }
 
-  _buildCleanSniperUI() {
+  _buildCleanTicketUI() {
     if (!this.el) return;
 
     const closeBtn = this.el.querySelector('#btnCloseRadar');
@@ -216,9 +205,9 @@ class AiRadarWidget {
       strip.className = 'flex items-center gap-1 ml-auto mr-1 tabular-nums shrink-0';
       strip.innerHTML = `
         <span id="srMiniDecision" class="hidden max-w-[130px] truncate px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-[9px] font-black text-amber-200">--</span>
-        <span id="srTfBadge" class="px-1.5 py-0.5 rounded bg-yellow-400/15 border border-yellow-400/35 text-[9px] font-black text-yellow-300 uppercase">1H</span>
+        <span id="srTfBadge" class="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-[9px] font-black text-violet-200 uppercase">1H</span>
         <span id="srCandleTimer" class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-[9px] font-black text-sky-300">--:--</span>
-        <button id="srBtnMin" type="button" title="បង្រួម ឬពង្រីក" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 text-gray-200 text-[11px] font-black flex items-center justify-center transition">-</button>
+        <button id="srBtnMin" type="button" title="បង្រួម ឬពង្រីក" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-black flex items-center justify-center transition">-</button>
       `;
       closeBtn.parentElement.insertBefore(strip, closeBtn);
     }
@@ -232,102 +221,114 @@ class AiRadarWidget {
     $('nsScrollBody')?.remove();
     const body = document.createElement('div');
     body.id = 'nsScrollBody';
-    body.className = 'ns-scroll-body p-2 space-y-2 text-[10.5px] overflow-y-auto';
+    body.className = 'ns-scroll-body p-2.5 space-y-2 text-[10.5px] overflow-y-auto';
     body.style.overscrollBehavior = 'contain';
+
+    // រក្សាទុកតែ Multi-Brain API Sync Strip + Standardized MT5 Limit/SL/TP Ticket + Multi-TF Scanner
     body.innerHTML = `
-      <div id="srMainGrid" class="grid grid-cols-1 gap-2">
-        <!-- STATUS & 100 BRAINS -->
-        <div class="space-y-1.5 min-w-0">
-          <div id="srStatusCard" class="rounded-xl bg-black/50 border border-white/15 p-2 space-y-1.5">
-            <div class="flex items-center justify-between gap-1 text-[9px] tabular-nums pb-1 border-b border-white/10">
-              <span id="srBrains100Badge" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 font-black text-purple-200">${renderIcon('layers', 'w-2.5 h-2.5')}<span>100B: --/100</span></span>
-              <span id="srBrains100Regime" class="font-black text-cyan-300 truncate">SYNC</span>
-            </div>
+      <!-- 1. Multi-Brain Consensus & API Lock Sync Strip -->
+      <div class="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-black/50 border border-white/10 text-[9px] font-black tabular-nums">
+        <span id="srBrainSyncLine" class="text-slate-200 truncate">100B -- | V8 -- | H -- | EV --</span>
+        <span id="srLockPill" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 shrink-0">
+          ${renderIcon('lock', 'w-2.5 h-2.5')}<span id="srPlanIdTxt">API SYNC</span>
+        </span>
+      </div>
 
-            <div class="flex items-center justify-between gap-1.5">
-              <div id="srDecision" class="inline-flex items-center gap-1.5 text-[12px] font-black text-yellow-300 leading-tight">${renderIcon('clock', 'w-3.5 h-3.5')}<span>កំពុងវិភាគ 100 Brains...</span></div>
-              <span id="srPrepBadge" class="shrink-0 px-1.5 py-0.5 rounded-lg bg-white/10 text-[9px] font-black text-gray-200 tabular-nums">SYNC</span>
-            </div>
-            <div id="srWhenLine" class="flex items-center gap-1 text-[10px] font-bold text-cyan-300 tabular-nums leading-snug">${renderIcon('clock', 'w-3 h-3')}<span>រង់ចាំទិន្នន័យផ្ទាល់...</span></div>
-            <div id="srEtaLine" class="flex items-center gap-1.5 rounded-lg bg-sky-500/12 border border-sky-400/30 px-2 py-1 text-[9.5px] font-black text-sky-200 tabular-nums leading-snug">${renderIcon('target', 'w-3 h-3')}<span>ប៉ាន់ស្មានពេលចូល៖ កំពុងគណនា...</span></div>
+      <!-- 2. Hard Block / Weekend Banner (បង្ហាញតែពេល Hard Block ឬបិទផ្សារ មិនលាក់ Limit ពេល ANTI-CHASE) -->
+      <div id="srBlockBox" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/60 px-2.5 py-2 space-y-1">
+        <div id="srBlockTitle" class="inline-flex items-center gap-1.5 text-[11px] font-black text-rose-300">
+          ${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>ផ្អាកជួញដូរ — ការពារដើមទុន</span>
+        </div>
+        <div id="srBlockMsg" class="text-[9.5px] font-semibold text-rose-200/90 leading-snug">--</div>
+      </div>
 
-            <div id="srProofBar" class="grid grid-cols-4 gap-1 text-center text-[8.5px] font-black tabular-nums pt-0.5">
-              <div id="srProofMtf" class="rounded-md bg-white/[.05] border border-white/10 py-0.5 text-gray-400">MTF --</div>
-              <div id="srProofSmc" class="rounded-md bg-white/[.05] border border-white/10 py-0.5 text-gray-400">OB --</div>
-              <div id="srProofFlow" class="rounded-md bg-white/[.05] border border-white/10 py-0.5 text-gray-400">Flow --</div>
-              <div id="srProofRr" class="rounded-md bg-white/[.05] border border-white/10 py-0.5 text-gray-400">R:R --</div>
+      <!-- 3. Standardized MT5 Execution Ticket (100% ដូចគ្នាជាមួយ /api/mobile/signal) -->
+      <div id="srTicketBox" class="rounded-xl bg-[#0a071d] border border-violet-400/35 p-2.5 space-y-2">
+        <div class="space-y-1">
+          <div class="flex items-center justify-between gap-1.5 text-[9.5px] tabular-nums">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span id="srOrderType" class="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/45 text-amber-200 font-black uppercase truncate">LIMIT PLAN</span>
+              <span id="srLimitState" class="text-[8.5px] font-bold text-sky-300 truncate">WAITING</span>
             </div>
-
-            <div id="srStopLine" class="flex items-center gap-1 pt-1 border-t border-white/10 text-[9.5px] font-bold text-amber-200 leading-snug">${renderIcon('shield-alert', 'w-3 h-3')}<span>SL / BE៖ --</span></div>
+            <span id="srRrNet" class="font-black text-emerald-300 shrink-0">R:R --</span>
           </div>
-
-          <div id="srReasonCard" class="rounded-xl bg-white/[.035] border border-white/10 p-2 space-y-1">
-            <div id="srReasonTitle" class="inline-flex items-center gap-1 text-[9.5px] font-black text-sky-300">${renderIcon('layers', 'w-3 h-3')}<span>មូលហេតុស្នូល (V8 + 100 Brains)</span></div>
-            <ul id="srReasonList" class="space-y-0.5 text-[10px] font-semibold text-gray-200 leading-snug"></ul>
+          <div id="srZoneLine" class="flex items-center gap-1 text-[9.5px] font-bold text-amber-200/90 truncate">
+            ${renderIcon('map-pin', 'w-3 h-3')}<span>តំបន់ Limit៖ --</span>
           </div>
         </div>
 
-        <!-- PRECISION MT5 TICKET -->
-        <div id="srTicketBox" class="rounded-xl bg-[#071020] border border-white/15 p-2 space-y-1.5 flex flex-col justify-between min-w-0">
-          <div class="space-y-1">
-            <div class="flex items-center justify-between gap-1 text-[9px] tabular-nums">
-              <span id="srOrderType" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-black truncate">ORDER PLAN</span>
-              <span id="srRrNet" class="font-black text-gray-200 truncate">R:R --</span>
+        <!-- Row 1: Market vs Server-Locked Optimal Limit -->
+        <div class="grid grid-cols-2 gap-1.5 tabular-nums">
+          <button type="button" data-sr-copy="market_entry" id="srBtnMarket" title="ចុច Copy តម្លៃ Market ផ្ទាល់" class="rounded-xl bg-white/[.04] hover:bg-white/[.10] border border-white/15 px-2.5 py-1.5 text-left active:scale-95 transition">
+            <div class="flex items-center justify-between text-[8px] font-bold text-slate-300">
+              <span id="srLblMarket">MARKET</span>
+              <span id="srSpreadTxt" class="text-slate-400">Spd --</span>
             </div>
-            <div id="srZoneLine" class="flex items-center gap-1 text-[9px] font-bold text-amber-200/90 truncate">${renderIcon('map-pin', 'w-3 h-3')}<span>តំបន់ Limit៖ --</span></div>
-          </div>
+            <div id="srValMarket" class="text-[12px] font-black text-white mt-0.5">--</div>
+          </button>
 
-          <!-- Row 1: Market Entry & Limit Entry -->
-          <div class="grid grid-cols-2 gap-1.5 tabular-nums">
-            <button type="button" data-sr-copy="market_entry" title="ចុច Copy តម្លៃចូល Market ឥឡូវ" class="rounded-lg bg-emerald-500/12 hover:bg-emerald-500/22 border border-emerald-400/45 px-2 py-1 text-left active:scale-95 transition">
-              <div id="srLblMarket" class="text-[8px] font-bold text-emerald-200">MARKET (ចូលឥឡូវ)</div>
-              <div id="srValMarket" class="text-[11px] font-black text-white">--</div>
-            </button>
-            <button type="button" data-sr-copy="limit_entry" title="ចុច Copy តម្លៃ Limit ដាក់ចាំ" class="rounded-lg bg-yellow-400/12 hover:bg-yellow-400/22 border border-yellow-400/45 px-2 py-1 text-left active:scale-95 transition">
-              <div id="srLblLimit" class="text-[8px] font-bold text-yellow-200/90">LIMIT (ដាក់ចាំ)</div>
-              <div id="srValLimit" class="text-[11px] font-black text-yellow-300">--</div>
-            </button>
-          </div>
+          <button type="button" data-sr-copy="limit_entry" id="srBtnLimit" title="ចុច Copy តម្លៃ Limit ដាក់ចាំ" class="rounded-xl bg-amber-400/14 hover:bg-amber-400/24 border-2 border-amber-400/55 px-2.5 py-1.5 text-left active:scale-95 transition">
+            <div class="flex items-center justify-between text-[8px] font-bold text-amber-200">
+              <span id="srLblLimit">LIMIT</span>
+              <span id="srLimDistTxt" class="text-amber-300">--</span>
+            </div>
+            <div id="srValLimit" class="text-[12px] font-black text-amber-300 mt-0.5">--</div>
+          </button>
+        </div>
 
-          <!-- Row 2: SL & BE -->
-          <div class="grid grid-cols-2 gap-1.5 tabular-nums">
-            <button type="button" data-sr-copy="sl" title="ចុច Copy Stop Loss" class="rounded-lg bg-rose-500/14 hover:bg-rose-500/24 border border-rose-400/45 px-2 py-1 text-left active:scale-95 transition">
-              <div class="text-[8px] font-bold text-rose-200/85">SL (ឈប់ខាត)</div>
-              <div id="srValSl" class="text-[11px] font-black text-rose-300">--</div>
-            </button>
-            <button type="button" data-sr-copy="be" title="ចុច Copy Breakeven" class="rounded-lg bg-sky-500/12 hover:bg-sky-500/22 border border-sky-400/40 px-2 py-1 text-left active:scale-95 transition">
-              <div class="text-[8px] font-bold text-sky-200/85">BE (ស្មើដើម)</div>
-              <div id="srValBe" class="text-[11px] font-black text-sky-300">--</div>
-            </button>
-          </div>
+        <!-- Row 2: SL & BE -->
+        <div class="grid grid-cols-2 gap-1.5 tabular-nums">
+          <button type="button" data-sr-copy="sl" title="ចុច Copy Stop Loss" class="rounded-xl bg-rose-500/14 hover:bg-rose-500/24 border border-rose-400/45 px-2.5 py-1.5 text-left active:scale-95 transition">
+            <div class="flex items-center justify-between text-[8px] font-bold text-rose-200/90">
+              <span>SL (ឈប់ខាត)</span>
+              <span id="srSlPips">--p</span>
+            </div>
+            <div id="srValSl" class="text-[11.5px] font-black text-rose-300 mt-0.5">--</div>
+          </button>
 
-          <!-- Row 3: TP1, TP2, TP3 -->
-          <div class="grid grid-cols-3 gap-1 tabular-nums">
-            <button type="button" data-sr-copy="tp1" title="ចុច Copy TP1" class="rounded-lg bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-400/45 px-1.5 py-1 text-left active:scale-95 transition">
-              <div class="text-[7.5px] font-bold text-emerald-200/85">TP 1 (50%)</div>
-              <div id="srValTp1" class="text-[10.5px] font-black text-emerald-300">--</div>
-            </button>
-            <button type="button" data-sr-copy="tp2" title="ចុច Copy TP2" class="rounded-lg bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-400/40 px-1.5 py-1 text-left active:scale-95 transition">
-              <div class="text-[7.5px] font-bold text-cyan-200/85">TP 2</div>
-              <div id="srValTp2" class="text-[10.5px] font-black text-cyan-300">--</div>
-            </button>
-            <button type="button" data-sr-copy="tp3" title="ចុច Copy TP3" class="rounded-lg bg-purple-500/14 hover:bg-purple-500/24 border border-purple-400/40 px-1.5 py-1 text-left active:scale-95 transition">
-              <div class="text-[7.5px] font-bold text-purple-200/85">TP 3 (Max)</div>
-              <div id="srValTp3" class="text-[10.5px] font-black text-purple-300">--</div>
-            </button>
-          </div>
+          <button type="button" data-sr-copy="be" title="ចុច Copy Breakeven" class="rounded-xl bg-sky-500/12 hover:bg-sky-500/22 border border-sky-400/40 px-2.5 py-1.5 text-left active:scale-95 transition">
+            <div class="flex items-center justify-between text-[8px] font-bold text-sky-200/90">
+              <span>BE (ស្មើដើម)</span>
+              <span>1:1</span>
+            </div>
+            <div id="srValBe" class="text-[11.5px] font-black text-sky-300 mt-0.5">--</div>
+          </button>
+        </div>
 
-          <div class="grid grid-cols-2 gap-1.5 pt-0.5">
-            <button id="srBtnCopyAll" type="button" class="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[9.5px] font-black text-white active:scale-95 transition">${renderIcon('copy', 'w-3 h-3')}<span>Copy MT5</span></button>
-            <button id="srBtnPlotChart" type="button" class="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-yellow-400 hover:bg-yellow-300 text-[#070b13] text-[9.5px] font-black active:scale-95 transition">${renderIcon('map-pin', 'w-3 h-3')}<span>ដាក់លើក្រាហ្វិក</span></button>
-          </div>
+        <!-- Row 3: TP1, TP2, TP3 -->
+        <div class="grid grid-cols-3 gap-1 tabular-nums">
+          <button type="button" data-sr-copy="tp1" title="ចុច Copy TP1" class="rounded-lg bg-emerald-500/14 hover:bg-emerald-500/24 border border-emerald-400/45 px-1.5 py-1 text-left active:scale-95 transition">
+            <div class="text-[7.5px] font-bold text-emerald-200/90">TP1 (50%)</div>
+            <div id="srValTp1" class="text-[10.5px] font-black text-emerald-300 mt-0.5">--</div>
+          </button>
+          <button type="button" data-sr-copy="tp2" title="ចុច Copy TP2" class="rounded-lg bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-400/40 px-1.5 py-1 text-left active:scale-95 transition">
+            <div class="text-[7.5px] font-bold text-cyan-200/90">TP2</div>
+            <div id="srValTp2" class="text-[10.5px] font-black text-cyan-300 mt-0.5">--</div>
+          </button>
+          <button type="button" data-sr-copy="tp3" title="ចុច Copy TP3" class="rounded-lg bg-violet-500/14 hover:bg-violet-500/24 border border-violet-400/40 px-1.5 py-1 text-left active:scale-95 transition">
+            <div class="text-[7.5px] font-bold text-violet-200/90">TP3 (Max)</div>
+            <div id="srValTp3" class="text-[10.5px] font-black text-violet-200 mt-0.5">--</div>
+          </button>
+        </div>
+
+        <!-- Cent Account Safe Lot Guide ($10 / $20 / $50) -->
+        <div id="srCentLine" class="rounded-lg bg-black/45 border border-white/10 px-2 py-1 text-[9px] font-bold text-emerald-300/95 tabular-nums truncate">
+          Cent Lot: $10→-- | $20→-- | $50→--
+        </div>
+
+        <!-- Quick Actions: Copy MT5 | Plot Chart | Copy Mobile API URL -->
+        <div class="grid grid-cols-12 gap-1.5 pt-0.5">
+          <button id="srBtnCopyAll" type="button" class="col-span-5 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[9.5px] font-black text-white active:scale-95 transition">${renderIcon('copy', 'w-3 h-3')}<span>Copy MT5</span></button>
+          <button id="srBtnPlotChart" type="button" class="col-span-5 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#070b13] text-[9.5px] font-black active:scale-95 transition">${renderIcon('target', 'w-3 h-3')}<span>ដាក់ក្រាហ្វិក</span></button>
+          <button id="srBtnCopyApi" type="button" title="Copy Mobile API URL (/api/mobile/signal)" class="col-span-2 inline-flex items-center justify-center py-1.5 px-1 rounded-lg bg-violet-600/80 hover:bg-violet-500 text-white active:scale-95 transition">${renderIcon('link', 'w-3.5 h-3.5')}</button>
         </div>
       </div>
 
+      <!-- 4. Multi-Timeframe Scanner Bar (1m / 5m / 15m / 1H / 4H) -->
       <div class="pt-1 border-t border-white/10 space-y-1">
-        <div class="flex items-center justify-between text-[8.5px] text-gray-400 tabular-nums">
-          <span id="srBookLine">Book 50/50</span>
-          <span id="srBestTf" class="font-black text-gray-300">--</span>
+        <div class="flex items-center justify-between text-[8.5px] text-slate-400 tabular-nums">
+          <span id="srBookLine">Book: B 50% / S 50%</span>
+          <span id="srBestTf" class="font-black text-slate-300">--</span>
         </div>
         <div id="srTfBar" class="grid grid-cols-5 gap-1"></div>
       </div>
@@ -338,41 +339,39 @@ class AiRadarWidget {
     this.scrollBody = body;
 
     this.dom = {
-      mainGrid: $('srMainGrid'),
       miniDecision: $('srMiniDecision'),
       btnMin: $('srBtnMin'),
       tfBadge: $('srTfBadge'),
       candleTimer: $('srCandleTimer'),
-      statusCard: $('srStatusCard'),
-      brains100Badge: $('srBrains100Badge'),
-      brains100Regime: $('srBrains100Regime'),
-      decision: $('srDecision'),
-      prepBadge: $('srPrepBadge'),
-      whenLine: $('srWhenLine'),
-      etaLine: $('srEtaLine'),
-      proofMtf: $('srProofMtf'),
-      proofSmc: $('srProofSmc'),
-      proofFlow: $('srProofFlow'),
-      proofRr: $('srProofRr'),
-      stopLine: $('srStopLine'),
+      brainSyncLine: $('srBrainSyncLine'),
+      lockPill: $('srLockPill'),
+      planIdTxt: $('srPlanIdTxt'),
+      blockBox: $('srBlockBox'),
+      blockTitle: $('srBlockTitle'),
+      blockMsg: $('srBlockMsg'),
       ticketBox: $('srTicketBox'),
       orderType: $('srOrderType'),
+      limitState: $('srLimitState'),
       rrNet: $('srRrNet'),
       zoneLine: $('srZoneLine'),
+      btnMarket: $('srBtnMarket'),
+      btnLimit: $('srBtnLimit'),
       lblMarket: $('srLblMarket'),
       lblLimit: $('srLblLimit'),
+      spreadTxt: $('srSpreadTxt'),
+      limDistTxt: $('srLimDistTxt'),
       valMarket: $('srValMarket'),
       valLimit: $('srValLimit'),
+      slPips: $('srSlPips'),
       valSl: $('srValSl'),
       valBe: $('srValBe'),
       valTp1: $('srValTp1'),
       valTp2: $('srValTp2'),
       valTp3: $('srValTp3'),
+      centLine: $('srCentLine'),
       btnCopyAll: $('srBtnCopyAll'),
       btnPlotChart: $('srBtnPlotChart'),
-      reasonCard: $('srReasonCard'),
-      reasonTitle: $('srReasonTitle'),
-      reasonList: $('srReasonList'),
+      btnCopyApi: $('srBtnCopyApi'),
       bookLine: $('srBookLine'),
       bestTf: $('srBestTf'),
       tfBar: $('srTfBar'),
@@ -387,8 +386,13 @@ class AiRadarWidget {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (!this.currentTicket) return;
-        const val = this.currentTicket[btn.dataset.srCopy];
-        if (val != null) this._copyText(Number(val).toFixed(2), btn.querySelector('div:last-child'));
+        const key = btn.dataset.srCopy;
+        const val = key === 'market_entry'
+          ? (this.lastPrice || this.currentTicket.market_entry)
+          : this.currentTicket[key];
+        if (val != null && Number(val) > 0) {
+          this._copyText(Number(val).toFixed(2), btn.querySelector('div:last-child'));
+        }
       });
     });
 
@@ -396,7 +400,7 @@ class AiRadarWidget {
       e.stopPropagation();
       const t = this.currentTicket;
       if (!t || t.sl == null) return;
-      const txt = `${t.orderType} | Market ${t.market_entry.toFixed(2)} | Limit ${t.limit_entry.toFixed(2)} | SL ${t.sl.toFixed(2)} | BE ${t.be.toFixed(2)} | TP1 ${t.tp1.toFixed(2)} | TP2 ${t.tp2.toFixed(2)} | TP3 ${t.tp3.toFixed(2)}`;
+      const txt = `${t.orderType} | Limit ${t.limit_entry.toFixed(2)} | SL ${t.sl.toFixed(2)} | BE ${t.be.toFixed(2)} | TP1 ${t.tp1.toFixed(2)} | TP2 ${t.tp2.toFixed(2)} | TP3 ${t.tp3.toFixed(2)}${t.plan_id ? ` | #${t.plan_id}` : ''}`;
       this._copyText(txt, this.dom.btnCopyAll);
     });
 
@@ -412,6 +416,13 @@ class AiRadarWidget {
       if ($('msLot')) $('msLot').value = this.auditLot.toFixed(2);
     });
 
+    this.dom.btnCopyApi?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const origin = window.location.origin || 'http://127.0.0.1:8000';
+      const apiUrl = `${origin}/api/mobile/signal?tf=${encodeURIComponent(this.lastInterval)}&balance=20&risk_pct=2.0&mode=auto`;
+      this._copyText(apiUrl, this.dom.btnCopyApi);
+    });
+
     this.dom.tfBar?.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-scan-tf]');
       if (!btn) return;
@@ -423,111 +434,6 @@ class AiRadarWidget {
     });
 
     this._syncResponsiveLayout(true);
-  }
-
-  _updateBrains100Bar(b100) {
-    if (!this.dom.brains100Badge || !this.dom.brains100Regime) return;
-    if (!b100) {
-      this.dom.brains100Badge.innerHTML = `${renderIcon('layers', 'w-2.5 h-2.5')}<span>100B: SYNC</span>`;
-      this.dom.brains100Badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-black text-gray-300';
-      this.dom.brains100Regime.textContent = '--';
-      return;
-    }
-
-    const pass = Number(b100.pass_count || 0);
-    const veto = Number(b100.veto_count || 0);
-    const regime = String(b100.regime_label || 'NEUTRAL');
-
-    if (veto > 0) {
-      this.dom.brains100Badge.innerHTML = `${renderIcon('shield-alert', 'w-2.5 h-2.5')}<span>100B: ${pass}/100 | ${veto} VETO</span>`;
-      this.dom.brains100Badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 font-black text-rose-200';
-    } else if (pass >= 62) {
-      this.dom.brains100Badge.innerHTML = `${renderIcon('shield-check', 'w-2.5 h-2.5')}<span>100B: ${pass}/100 (0 VETO)</span>`;
-      this.dom.brains100Badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 font-black text-emerald-200';
-    } else {
-      this.dom.brains100Badge.innerHTML = `${renderIcon('layers', 'w-2.5 h-2.5')}<span>100B: ${pass}/100 | 0 VETO</span>`;
-      this.dom.brains100Badge.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/40 font-black text-purple-200';
-    }
-
-    this.dom.brains100Regime.textContent = regime;
-    this.dom.brains100Regime.className = regime.includes('UP') || regime.includes('BUY')
-      ? 'font-black text-emerald-300 truncate'
-      : (regime.includes('DOWN') || regime.includes('SELL')
-        ? 'font-black text-rose-300 truncate'
-        : 'font-black text-amber-300 truncate');
-  }
-
-  _updateProofStrip(side, b, planRr) {
-    const setPill = (el, txt, state) => {
-      if (!el) return;
-      el.textContent = txt;
-      if (state === 'ok') {
-        el.className = 'rounded-md bg-emerald-500/20 border border-emerald-400/45 py-0.5 text-emerald-300';
-      } else if (state === 'bad') {
-        el.className = 'rounded-md bg-rose-500/20 border border-rose-400/45 py-0.5 text-rose-300';
-      } else {
-        el.className = 'rounded-md bg-white/[.05] border border-white/10 py-0.5 text-gray-400';
-      }
-    };
-
-    if (!side || !b) {
-      const mtfAl = String(this.lastData?.mtf?.aligned || 'MIXED').toUpperCase();
-      setPill(this.dom.proofMtf, mtfAl === 'MIXED' ? 'MTF --' : `MTF ${mtfAl[0]}`, mtfAl === 'MIXED' ? 'mid' : 'ok');
-      const smcBias = String(this.lastData?.smc?.bias || 'NEUTRAL').toUpperCase();
-      setPill(this.dom.proofSmc, smcBias === 'NEUTRAL' ? 'SMC --' : (smcBias === 'BULLISH' ? 'SMC UP' : 'SMC DN'), smcBias === 'NEUTRAL' ? 'mid' : 'ok');
-      setPill(this.dom.proofFlow, `B${this.depth.bidPct}%`, 'mid');
-      setPill(this.dom.proofRr, planRr > 0 ? `${planRr.toFixed(1)}:1` : 'R:R --', planRr >= 1.5 ? 'ok' : 'mid');
-      return;
-    }
-
-    const mtfAl = String(this.lastData?.mtf?.aligned || 'MIXED').toUpperCase();
-    const mtfOk = mtfAl === side || (b.pillars?.structure_smc?.[side.toLowerCase()] >= 24);
-    const mtfBad = (side === 'BUY' && mtfAl === 'SELL') || (side === 'SELL' && mtfAl === 'BUY');
-    setPill(this.dom.proofMtf, mtfOk ? 'MTF OK' : (mtfBad ? 'MTF NO' : 'MTF --'), mtfOk ? 'ok' : (mtfBad ? 'bad' : 'mid'));
-
-    const smcBias = String(this.lastData?.smc?.bias || 'NEUTRAL').toUpperCase();
-    const smcOk = (side === 'BUY' && smcBias === 'BULLISH') || (side === 'SELL' && smcBias === 'BEARISH');
-    const smcBad = (side === 'BUY' && smcBias === 'BEARISH') || (side === 'SELL' && smcBias === 'BULLISH');
-    setPill(this.dom.proofSmc, smcOk ? 'SMC OK' : (smcBad ? 'SMC NO' : 'SMC --'), smcOk ? 'ok' : (smcBad ? 'bad' : 'mid'));
-
-    const favPct = side === 'BUY' ? this.depth.bidPct : this.depth.askPct;
-    const flowState = favPct >= 54 ? 'ok' : (favPct <= 40 ? 'bad' : 'mid');
-    setPill(this.dom.proofFlow, `Flow ${favPct}%`, flowState);
-
-    const rrVal = Number(planRr || 0);
-    setPill(this.dom.proofRr, rrVal > 0 ? `${rrVal.toFixed(1)}:1` : 'R:R --', rrVal >= 1.5 ? 'ok' : (rrVal > 0 && rrVal < 1.2 ? 'bad' : 'mid'));
-  }
-
-  _computeEntryEta(price, atr, b, targetPx = null, targetSide = null) {
-    const tfSec = (TF_SECONDS && TF_SECONDS[this.lastInterval]) || FALLBACK_TF_SEC[this.lastInterval] || 300;
-    const tfMin = Math.max(1, Math.round(tfSec / 60));
-    const speedPerBar = Math.max(0.9, atr * 0.65);
-
-    if (targetPx !== null && price > 0) {
-      const dist = Math.abs(price - targetPx);
-      const barsEst = Math.max(1, Math.min(6, Math.ceil(dist / speedPerBar)));
-      const minLow = Math.max(1, Math.round((barsEst - 1) * tfMin + Math.ceil(this.lastRemSec / 60)));
-      const minHigh = Math.max(minLow + tfMin, barsEst * tfMin + tfMin);
-      const sideKm = targetSide === 'BUY' ? 'ទិញ (BUY)' : 'លក់ (SELL)';
-      const near = dist <= Math.max(1.8, atr * 0.85);
-      return {
-        near,
-        side: targetSide,
-        levelPx: targetPx,
-        dist,
-        text: near
-          ? `ជិតដល់ Limit ហើយ (~1-${tfMin} នាទី) | ${sideKm} $${targetPx.toFixed(2)} (សល់ $${dist.toFixed(2)})`
-          : `ប៉ាន់ស្មាន ~${minLow}-${minHigh} នាទីទៀត | ចាំ${sideKm} Limit $${targetPx.toFixed(2)} (សល់ $${dist.toFixed(2)})`,
-      };
-    }
-
-    return {
-      near: false,
-      side: null,
-      levelPx: null,
-      dist: null,
-      text: `ប៉ាន់ស្មាន៖ រង់ចាំ ~${tfMin}-${tfMin * 2} នាទីទៀត (បិទទៀន ${this.lastRemText})`,
-    };
   }
 
   setMinimized(flag) {
@@ -548,35 +454,23 @@ class AiRadarWidget {
     if (!this.el) return;
     const vw = window.innerWidth || 390;
     const vh = window.innerHeight || 700;
-    const landscapeMobile = vh <= 520 && vw >= 500;
-    this.isCompactLandscape = landscapeMobile;
-
-    const ticketHidden = this.dom.ticketBox?.classList.contains('hidden');
-    if (this.dom.mainGrid) {
-      this.dom.mainGrid.className = (landscapeMobile && !ticketHidden)
-        ? 'grid grid-cols-2 gap-2 items-stretch'
-        : 'grid grid-cols-1 gap-2';
-    }
 
     if (!this.minimized && !this.userResized) {
-      const targetW = (landscapeMobile && !ticketHidden)
-        ? Math.min(540, Math.max(440, vw - 44))
-        : Math.min(340, Math.max(276, vw - 20));
+      const targetW = Math.min(336, Math.max(278, vw - 20));
       this.el.style.width = `${Math.round(targetW)}px`;
     }
 
-    const maxBodyH = Math.max(160, vh - 54);
-    this.el.style.maxHeight = `${Math.max(200, vh - 12)}px`;
-    if (this.scrollBody) this.scrollBody.style.maxHeight = `${maxBodyH}px`;
+    this.el.style.maxHeight = `${Math.max(180, vh - 14)}px`;
+    if (this.scrollBody) this.scrollBody.style.maxHeight = `${Math.max(140, vh - 56)}px`;
 
     if (resetPos && !this.userMoved) {
-      const w = parseFloat(this.el.style.width) || 332;
-      const safeLeft = landscapeMobile ? Math.max(24, Math.round((vw - w) / 2)) : Math.max(8, vw - w - 12);
-      const safeTop = landscapeMobile ? 8 : Math.min(84, Math.max(10, Math.round(vh * 0.12)));
+      const w = parseFloat(this.el.style.width) || 328;
+      const safeLeft = Math.max(8, vw - w - 12);
+      const safeTop = Math.max(64, vh - 360);
       this.el.style.right = 'auto';
       this.el.style.bottom = 'auto';
       this.el.style.left = `${safeLeft}px`;
-      this.el.style.top = `${safeTop}px`;
+      this.el.style.top = `${Math.min(safeTop, Math.max(12, vh - 300))}px`;
     }
 
     requestAnimationFrame(() => this._clampToViewport());
@@ -667,7 +561,7 @@ class AiRadarWidget {
 
   _initViewportResize(el, handle) {
     if (!el || !handle) return;
-    let resizing = false, pointerId = null, startX = 0, startW = 320;
+    let resizing = false, pointerId = null, startX = 0, startW = 328;
 
     handle.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -683,15 +577,9 @@ class AiRadarWidget {
       if (!resizing || e.pointerId !== pointerId) return;
       const vw = window.innerWidth || 390;
       const r = el.getBoundingClientRect();
-      const maxW = Math.min(580, Math.max(264, vw - r.left - 8));
-      const nextW = Math.max(260, Math.min(maxW, startW + (e.clientX - startX)));
+      const maxW = Math.min(480, Math.max(270, vw - r.left - 8));
+      const nextW = Math.max(270, Math.min(maxW, startW + (e.clientX - startX)));
       el.style.width = `${Math.round(nextW)}px`;
-      const ticketHidden = this.dom.ticketBox?.classList.contains('hidden');
-      if (this.dom.mainGrid) {
-        this.dom.mainGrid.className = (nextW >= 440 && !ticketHidden)
-          ? 'grid grid-cols-2 gap-2 items-stretch'
-          : 'grid grid-cols-1 gap-2';
-      }
     });
 
     const endResize = (e) => {
@@ -719,98 +607,10 @@ class AiRadarWidget {
       }
       if (el) {
         const old = el.innerHTML;
-        el.innerHTML = `${renderIcon('check', 'w-3 h-3 mr-1')}Copied`;
+        el.innerHTML = `${renderIcon('check', 'w-3 h-3')}`;
         setTimeout(() => { el.innerHTML = old; }, 900);
       }
     } catch {}
-  }
-
-  _onLiveTick(price) {
-    if (!Number.isFinite(price) || price <= 0) return;
-    this.lastPrice = price;
-    if (isForexWeekendUTC()) return;
-
-    const now = Date.now();
-    if (now - this.lastEvalTs >= 2000) {
-      this.lastEvalTs = now;
-      this._renderLiveState(false);
-    }
-  }
-
-  _extractPrecisionPlan(b, price) {
-    const raw = b?.precision_plan || b?.plan || b?.preview_plan || this.lastSetup || null;
-    if (!raw) return null;
-
-    const sl = toNum(raw.sl);
-    const tp1 = toNum(raw.tp1 ?? raw.tp);
-    const limitEntry = toNum(raw.limit_entry ?? raw.entry);
-    if (sl === null || tp1 === null || limitEntry === null) return null;
-
-    const side = (raw.side === 'BUY' || raw.side === 'SELL')
-      ? raw.side
-      : ((b?.side === 'BUY' || b?.side === 'SELL')
-        ? b.side
-        : (limitEntry > sl ? 'BUY' : 'SELL'));
-
-    const risk = Math.max(1.2, Math.abs(limitEntry - sl));
-    const mktEntry = (price > 1000 ? price : (toNum(raw.market_entry) ?? limitEntry));
-    const be = toNum(raw.be ?? raw.be_trigger) ?? (side === 'BUY' ? limitEntry + risk * 0.9 : limitEntry - risk * 0.9);
-    const tp2 = toNum(raw.tp2) ?? (side === 'BUY' ? limitEntry + risk * 2.8 : limitEntry - risk * 2.8);
-    const tp3 = toNum(raw.tp3) ?? (side === 'BUY' ? limitEntry + risk * 4.0 : limitEntry - risk * 4.0);
-
-    return {
-      side,
-      entry: +limitEntry.toFixed(2),
-      limit_entry: +limitEntry.toFixed(2),
-      market_entry: +mktEntry.toFixed(2),
-      sl: +sl.toFixed(2),
-      be: +be.toFixed(2),
-      tp1: +tp1.toFixed(2),
-      tp2: +tp2.toFixed(2),
-      tp3: +tp3.toFixed(2),
-      poi_type: raw.poi_type || '',
-      sl_anchor_type: raw.sl_anchor_type || '',
-      zone_km: raw.zone_km || `EMA20 / OB ($${limitEntry.toFixed(2)})`,
-    };
-  }
-
-  _syncFrozenPlan(b, price) {
-    const bucket = this._getCurrentCandleBucket();
-    const isDanger = Boolean(b?.is_danger || b?.status === 'BLOCKED' || (b?.brains100?.veto_count || 0) > 0);
-    const serverApproved = Boolean(
-      !isDanger &&
-      b?.can_trade &&
-      (b.side === 'BUY' || b.side === 'SELL')
-    );
-
-    if (!serverApproved) {
-      this.frozenPlan = null;
-      return null;
-    }
-
-    if (this.frozenPlan && this.frozenPlan.tf === this.lastInterval) {
-      const fp = this.frozenPlan;
-      const slBroken = fp.side === 'BUY' ? (price <= fp.sl) : (price >= fp.sl);
-      if (!slBroken && fp.bucket === bucket && b.side === fp.side) {
-        return { ...fp, market_entry: +(price > 1000 ? price : fp.market_entry).toFixed(2) };
-      }
-      this.frozenPlan = null;
-    }
-
-    const tg = this._extractPrecisionPlan(b, price);
-    if (!tg) return null;
-
-    const now = Date.now();
-    this.frozenPlan = {
-      bucket,
-      tf: this.lastInterval,
-      grade: b.grade || 'A',
-      conf: Number(b.confidence_score || 70),
-      ...tg,
-      createdAt: now,
-      windowEndsAt: now + (ENTRY_WINDOW_SEC[this.lastInterval] || 90) * 1000,
-    };
-    return this.frozenPlan;
   }
 
   _updateTimersOnly() {
@@ -825,24 +625,6 @@ class AiRadarWidget {
         ? 'px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/60 text-[9px] font-black text-rose-200 animate-pulse'
         : 'px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-[9px] font-black text-sky-300';
     }
-
-    if (!this.visible || !this.dom.whenLine) return;
-
-    if (this.lockedState === 'ENTER' && this.frozenPlan) {
-      const remWin = Math.max(0, Math.ceil((this.frozenPlan.windowEndsAt - Date.now()) / 1000));
-      if (this.dom.prepBadge) {
-        this.dom.prepBadge.textContent = remWin > 0 ? `ចូល ${remWin}s` : `ទៀន ${this.lastRemText}`;
-      }
-      const txt = remWin > 0
-        ? `ត្រៀមចុច ${this.frozenPlan.side} | វិនាទីចូលល្អនៅសល់ ${remWin}s (ទៀន ${this.lastRemText})`
-        : `ក្នុងតំបន់ចូល ${this.frozenPlan.side} | បិទទៀន ${this.lastInterval} (${this.lastRemText})`;
-      this.dom.whenLine.innerHTML = `${renderIcon('clock', 'w-3 h-3')}<span>${escHtml(txt)}</span>`;
-    } else if (this.lockedState === 'WAIT') {
-      const txt = this.lastWaitEta?.near
-        ? `ត្រៀមខ្លួន | បិទទៀន ${this.lastInterval} ក្នុង ${this.lastRemText} (កៀកដល់ Limit)`
-        : `រង់ចាំបិទទៀន ${this.lastInterval} (${this.lastRemText}) ឬដាក់ Limit តាមតារាង`;
-      this.dom.whenLine.innerHTML = `${renderIcon('clock', 'w-3 h-3')}<span>${escHtml(txt)}</span>`;
-    }
   }
 
   _updateWeekendTimer() {
@@ -850,87 +632,159 @@ class AiRadarWidget {
       this.dom.candleTimer.textContent = 'ផ្សារបិទ';
       this.dom.candleTimer.className = 'px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/45 text-[9px] font-black text-rose-200';
     }
-    if (this.dom.whenLine) {
-      this.dom.whenLine.innerHTML = `${renderIcon('clock', 'w-3 h-3')}<span>នៅសល់ ${escHtml(getTimeUntilMarketOpenKm())} ទៀតផ្សារបើក (ច័ន្ទ 05:00 ព្រឹក)</span>`;
+    if (this.dom.blockMsg && isForexWeekendUTC()) {
+      this.dom.blockMsg.textContent = `នៅសល់ ${getTimeUntilMarketOpenKm()} ទៀតផ្សារបើកវិញ (ច័ន្ទ 05:00 ព្រឹក)`;
     }
   }
 
-  _renderWeekendStandby() {
-    const px = this.lastPrice ?? toNum(this.lastData?.price);
-    const pxTxt = px ? `$${px.toFixed(2)}` : '--';
-
-    this._updateBrains100Bar(null);
-    this.dom.statusCard.className = 'rounded-xl bg-amber-500/12 border border-amber-400/45 p-2 space-y-1.5';
-    this.dom.decision.className = 'inline-flex items-center gap-1.5 text-[12px] font-black text-amber-300';
-    this.dom.decision.innerHTML = `${renderIcon('pause', 'w-3.5 h-3.5')}<span>ទីផ្សារបិទចុងសប្តាហ៍</span>`;
-    if (this.dom.miniDecision) this.dom.miniDecision.textContent = 'CLOSED';
-    this.dom.prepBadge.className = 'shrink-0 px-1.5 py-0.5 rounded-lg bg-rose-500/20 text-[9px] font-black text-rose-300';
-    this.dom.prepBadge.textContent = 'CLOSED';
-    if (this.dom.etaLine) {
-      this.dom.etaLine.innerHTML = `${renderIcon('clock', 'w-3 h-3')}<span>បើកវិញថ្ងៃច័ន្ទ ម៉ោង 05:00 ព្រឹក (ម៉ោងកម្ពុជា)</span>`;
-      this.dom.etaLine.className = 'flex items-center gap-1.5 rounded-lg bg-amber-500/15 border border-amber-400/35 px-2 py-1 text-[9.5px] font-black text-amber-200 tabular-nums leading-snug';
+  _onLiveTick(px) {
+    if (!this.visible || isForexWeekendUTC()) return;
+    if (this.dom.valMarket) this.dom.valMarket.textContent = `$${px.toFixed(2)}`;
+    if (this.dom.spreadTxt && this.lastSpread !== null) {
+      this.dom.spreadTxt.textContent = `Spd $${this.lastSpread.toFixed(2)}`;
     }
-    this._updateProofStrip(null, null, 0);
-    this.dom.stopLine.innerHTML = `${renderIcon('map-pin', 'w-3 h-3')}<span>តម្លៃបិទថ្ងៃសុក្រ៖ ${escHtml(pxTxt)} | ផ្អាកការដាក់ Order</span>`;
-    this.dom.ticketBox.classList.add('hidden');
-    this.currentTicket = null;
-    this.dom.reasonTitle.innerHTML = `${renderIcon('clock', 'w-3 h-3')}<span>ផែនការត្រៀមថ្ងៃច័ន្ទ</span>`;
-    this.dom.reasonList.innerHTML = `
-      <li>- ផ្សារបើកវិញម៉ោង <b>05:00 ព្រឹក</b> (ប្រយ័ត្ន Spread រីកម៉ោង 05:00-06:30)</li>
-      <li>- ម៉ោងចំណេញធំ៖ <b>14:00-17:30 (London)</b> និង <b>19:20-23:00 (NY)</b></li>
-    `;
-    this.dom.bookLine.textContent = 'Book: CLOSED';
-    this.dom.bestTf.textContent = 'រង់ចាំផ្សារបើក';
-    this._updateWeekendTimer();
+    const lim = toNum(this.currentTicket?.limit_entry);
+    if (lim !== null && this.dom.limDistTxt) {
+      const dist = Math.abs(px - lim);
+      this.dom.limDistTxt.textContent = dist <= 0.8 ? 'IN ZONE' : `សល់ $${dist.toFixed(2)}`;
+    }
   }
 
-  _buildProfitReasons(side, b, planRr) {
-    const out = [];
-    const sess = getCambodiaSessionTag();
-    const b100 = b?.brains100;
-    if (b100 && b100.pass_count >= 58) {
-      out.push(`<b>100 Brains (${b100.pass_count}/100)</b> + V8 ស្របទិស <b>${side}</b> (${escHtml(b100.regime_label || 'TREND')})`);
-    } else if (b?.reasons?.[0]) {
-      out.push(escHtml(b.reasons[0]));
-    }
-    const bookWin = side === 'BUY' ? this.depth.bidPct >= 54 : this.depth.askPct >= 54;
-    if (bookWin) {
-      const pct = side === 'BUY' ? this.depth.bidPct : this.depth.askPct;
-      out.push(`Order Book <b>${side === 'BUY' ? 'ទិញ' : 'លក់'}ឈ្នះ ${pct}%</b> | R:R <b>${planRr.toFixed(1)}:1</b>`);
-    } else {
-      out.push(`ប្រៀបចំណេញ <b>R:R ${planRr.toFixed(1)}:1</b> | ${sess.isGolden ? '<b class="text-amber-300">' + sess.label + '</b>' : sess.label}`);
-    }
-    return out.slice(0, 2);
+  /**
+   * ទាញយកលេខ Server-Locked ១០០% ពី brain.precision_plan (Zero JS Recalculation)
+   * ធានាថា Web UI និង /api/mobile/signal ប្រើលេខ Limit / SL / BE / TP1-3 ដូចគ្នាបេះបិទ
+   */
+  _getServerLockedPlan(b, price) {
+    const raw = b?.precision_plan || b?.plan || b?.preview_plan || this.lastSetup || null;
+    if (!raw) return null;
+
+    const sl = toNum(raw.sl);
+    const tp1 = toNum(raw.tp1 ?? raw.tp);
+    const limitEntry = toNum(raw.limit_entry ?? raw.entry);
+    if (sl === null || tp1 === null || limitEntry === null) return null;
+
+    const side = (raw.side === 'BUY' || raw.side === 'SELL')
+      ? raw.side
+      : ((b?.side === 'BUY' || b?.side === 'SELL') ? b.side : (limitEntry > sl ? 'BUY' : 'SELL'));
+
+    const risk = Math.max(1.0, Math.abs(limitEntry - sl));
+    const mktEntry = price > 1000 ? price : (toNum(raw.market_entry) ?? limitEntry);
+    const be = toNum(raw.be ?? raw.be_trigger) ?? (side === 'BUY' ? limitEntry + risk * 0.95 : limitEntry - risk * 0.95);
+    const tp2 = toNum(raw.tp2) ?? (side === 'BUY' ? limitEntry + risk * 3.0 : limitEntry - risk * 3.0);
+    const tp3 = toNum(raw.tp3) ?? (side === 'BUY' ? limitEntry + risk * 4.2 : limitEntry - risk * 4.2);
+
+    return {
+      plan_id: raw.plan_id || null,
+      locked: Boolean(raw.locked),
+      limit_status: String(raw.limit_status || 'WAITING_LIMIT').toUpperCase(),
+      side,
+      entry: +limitEntry.toFixed(2),
+      limit_entry: +limitEntry.toFixed(2),
+      market_entry: +mktEntry.toFixed(2),
+      sl: +sl.toFixed(2),
+      be: +be.toFixed(2),
+      tp1: +tp1.toFixed(2),
+      tp2: +tp2.toFixed(2),
+      tp3: +tp3.toFixed(2),
+      sl_pips: raw.sl_pips ?? Math.round(risk * 10),
+      rr_limit: Number(raw.rr_limit ?? (Math.abs(tp1 - limitEntry) / risk)),
+      rr_market: Number(raw.rr_market ?? 0),
+      fill_prob_pct: toNum(raw.fill_prob_pct),
+      ev_r: toNum(raw.ev_r),
+      zone_km: raw.zone_km || `Optimal Limit ($${limitEntry.toFixed(2)})`,
+    };
   }
 
-  _renderTicketBox({ plan, orderType, isPreview, displayEntry }) {
-    if (!plan || !this.dom.ticketBox) {
-      this.dom.ticketBox?.classList.add('hidden');
+  _renderLiveState() {
+    if (!this.dom.ticketBox) return;
+
+    if (isForexWeekendUTC()) {
+      this.dom.ticketBox.classList.add('hidden');
+      this.dom.blockBox?.classList.remove('hidden');
+      if (this.dom.blockTitle) {
+        this.dom.blockTitle.innerHTML = `${renderIcon('pause', 'w-3.5 h-3.5')}<span>ទីផ្សារបិទចុងសប្តាហ៍</span>`;
+      }
+      if (this.dom.miniDecision) this.dom.miniDecision.textContent = 'CLOSED';
+      if (this.dom.bookLine) this.dom.bookLine.textContent = 'Book: CLOSED';
+      this.currentTicket = null;
+      this._updateWeekendTimer();
+      return;
+    }
+
+    const b = this.lastBrain;
+    const deck = this.lastDeck;
+    const b100 = b?.brains100 || {};
+    const qm = b?.quant_math || {};
+    const price = this.lastPrice ?? toNum(this.lastData?.bid ?? this.lastData?.price) ?? 0;
+
+    if (!b || price <= 0) {
+      this.dom.ticketBox.classList.add('hidden');
+      return;
+    }
+
+    const plan = this._getServerLockedPlan(b, price);
+    const execMode = deck?.exec_mode || (
+      (b.is_danger || b.status === 'BLOCKED' || (b100.veto_count || 0) > 0) ? 'HARD_BLOCK'
+        : (b.can_trade ? 'MARKET_OR_LIMIT' : 'WAIT')
+    );
+
+    // 1. Multi-Brain Consensus & API Lock Strip
+    if (this.dom.brainSyncLine) {
+      const p100 = b100.pass_count ?? '--';
+      const v8c = b.confidence_score ?? '--';
+      const hurst = qm.hurst != null ? Number(qm.hurst).toFixed(2) : '--';
+      const evVal = plan?.ev_r ?? toNum(deck?.metrics?.ev_r);
+      const evTxt = evVal !== null ? `${evVal >= 0 ? '+' : ''}${evVal.toFixed(2)}R` : '--';
+      this.dom.brainSyncLine.textContent = `100B ${p100} | V8 ${v8c}% | H ${hurst} | EV ${evTxt}`;
+    }
+    if (this.dom.planIdTxt) {
+      this.dom.planIdTxt.textContent = plan?.plan_id ? `LOCK #${plan.plan_id}` : 'API SYNC';
+    }
+
+    // 2. Hard Block Only (មិនលាក់ Limit ពេល ANTI-CHASE ឬ LIMIT_ONLY ទេ)
+    if (execMode === 'HARD_BLOCK' || !plan) {
+      this.dom.ticketBox.classList.add('hidden');
+      this.dom.blockBox?.classList.remove('hidden');
+      if (this.dom.blockTitle) {
+        this.dom.blockTitle.innerHTML = `${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>${escHtml(deck?.headline_km || 'ហាមចូល — ការពារដើមទុន')}</span>`;
+      }
+      if (this.dom.blockMsg) {
+        this.dom.blockMsg.textContent = deck?.reason_km || b.reasons?.[0] || 'ជាប់លក្ខខណ្ឌការពារគណនី';
+      }
+      if (this.dom.miniDecision) this.dom.miniDecision.textContent = 'BLOCKED';
       this.currentTicket = null;
       return;
     }
 
+    this.dom.blockBox?.classList.add('hidden');
     this.dom.ticketBox.classList.remove('hidden');
-    this.dom.ticketBox.className = isPreview
-      ? 'rounded-xl bg-[#071020] border border-sky-400/35 p-2 space-y-1.5 flex flex-col justify-between min-w-0'
-      : (plan.side === 'BUY'
-        ? 'rounded-xl bg-[#071020] border-2 border-emerald-400/55 p-2 space-y-1.5 flex flex-col justify-between min-w-0'
-        : 'rounded-xl bg-[#071020] border-2 border-rose-400/55 p-2 space-y-1.5 flex flex-col justify-between min-w-0');
 
-    const costPips = (Math.max(0, directFeed.getSpread()) * 10.0) + COMM_PIPS;
+    const isBuy = plan.side === 'BUY';
+    const isMarketReady = execMode === 'MARKET_OR_LIMIT';
+    const orderType = isMarketReady
+      ? `${plan.side} MARKET / LIMIT`
+      : (execMode === 'LIMIT_ONLY' ? `${plan.side} LIMIT ONLY` : `PREVIEW ${plan.side} LIMIT`);
+
+    this.dom.ticketBox.className = isMarketReady
+      ? `rounded-xl bg-[#0a071d] border-2 ${isBuy ? 'border-emerald-400/60' : 'border-rose-400/60'} p-2.5 space-y-2`
+      : 'rounded-xl bg-[#0a071d] border border-amber-400/45 p-2.5 space-y-2';
+
+    const spd = this.lastSpread ?? toNum(this.lastData?.spread) ?? directFeed.getSpread();
+    const costPips = (Math.max(0, spd) * 10.0) + COMM_PIPS;
     const mult = this.auditLot * 10.0;
-    const refEntry = displayEntry ?? plan.limit_entry;
+    const refEntry = isMarketReady ? price : plan.limit_entry;
     const planRew = Math.abs(plan.tp1 - refEntry);
     const planRisk = Math.max(0.5, Math.abs(refEntry - plan.sl));
-    const planRr = planRew / planRisk;
+    const planRr = plan.rr_limit > 0 ? plan.rr_limit : (planRew / planRisk);
     const netWin = Math.max(0, ((planRew * 10) - costPips) * mult);
     const netLoss = Math.max(0.1, ((planRisk * 10) + costPips) * mult);
 
     this.currentTicket = {
+      plan_id: plan.plan_id,
       side: plan.side,
       orderType,
-      entry: refEntry,
-      market_entry: plan.market_entry,
+      entry: isMarketReady ? +price.toFixed(2) : plan.limit_entry,
+      market_entry: +price.toFixed(2),
       limit_entry: plan.limit_entry,
       sl: plan.sl,
       be: plan.be,
@@ -939,262 +793,75 @@ class AiRadarWidget {
       tp3: plan.tp3,
     };
 
-    this.dom.orderType.textContent = orderType;
-    this.dom.orderType.className = isPreview
-      ? 'px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 font-black truncate'
-      : (plan.side === 'BUY'
-        ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black truncate'
-        : 'px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-black truncate');
-
-    this.dom.rrNet.textContent = `+$${netWin.toFixed(1)} / -$${netLoss.toFixed(1)} (${planRr.toFixed(1)}:1)`;
-    this.dom.rrNet.className = planRr >= 1.5 ? 'font-black text-emerald-300 truncate' : 'font-black text-amber-300 truncate';
-
+    if (this.dom.miniDecision) {
+      this.dom.miniDecision.textContent = `${plan.side} $${plan.limit_entry.toFixed(1)}`;
+    }
+    if (this.dom.orderType) {
+      this.dom.orderType.textContent = orderType;
+      this.dom.orderType.className = isMarketReady
+        ? (isBuy
+          ? 'px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-black uppercase truncate'
+          : 'px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200 font-black uppercase truncate')
+        : 'px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/45 text-amber-200 font-black uppercase truncate';
+    }
+    if (this.dom.limitState) {
+      this.dom.limitState.textContent = plan.limit_status === 'FILLED_ACTIVE'
+        ? 'IN ZONE'
+        : (plan.limit_status === 'NEAR_LIMIT' ? 'NEAR LIMIT' : 'WAITING');
+    }
+    if (this.dom.rrNet) {
+      this.dom.rrNet.textContent = `+$${netWin.toFixed(1)} / -$${netLoss.toFixed(1)} (${planRr.toFixed(1)}:1)`;
+      this.dom.rrNet.className = planRr >= 1.5 ? 'font-black text-emerald-300 shrink-0' : 'font-black text-amber-300 shrink-0';
+    }
     if (this.dom.zoneLine) {
-      const anchorTag = plan.sl_anchor_type ? ` | SL: ${plan.sl_anchor_type}` : '';
-      this.dom.zoneLine.innerHTML = `${renderIcon('map-pin', 'w-3 h-3')}<span>តំបន់ Limit៖ ${escHtml(plan.zone_km)}${escHtml(anchorTag)}</span>`;
-    }
-    if (this.dom.lblMarket) {
-      this.dom.lblMarket.textContent = `MARKET (${plan.side} ឥឡូវ)`;
-    }
-    if (this.dom.lblLimit) {
-      this.dom.lblLimit.textContent = `${plan.side} LIMIT (ដាក់ចាំ)`;
+      this.dom.zoneLine.innerHTML = `${renderIcon('map-pin', 'w-3 h-3')}<span>${escHtml(plan.zone_km)}</span>`;
     }
 
-    if (this.dom.valMarket) this.dom.valMarket.textContent = `$${plan.market_entry.toFixed(2)}`;
+    if (this.dom.btnMarket) {
+      this.dom.btnMarket.className = isMarketReady
+        ? 'rounded-xl bg-emerald-500/14 hover:bg-emerald-500/24 border-2 border-emerald-400/55 px-2.5 py-1.5 text-left active:scale-95 transition'
+        : 'rounded-xl bg-white/[.04] hover:bg-white/[.10] border border-white/15 px-2.5 py-1.5 text-left active:scale-95 transition';
+    }
+    if (this.dom.btnLimit) {
+      this.dom.btnLimit.className = !isMarketReady
+        ? 'rounded-xl bg-amber-400/16 hover:bg-amber-400/26 border-2 border-amber-400/60 px-2.5 py-1.5 text-left active:scale-95 transition'
+        : 'rounded-xl bg-amber-400/10 hover:bg-amber-400/18 border border-amber-400/35 px-2.5 py-1.5 text-left active:scale-95 transition';
+    }
+
+    if (this.dom.lblMarket) this.dom.lblMarket.textContent = `MARKET (${plan.side})`;
+    if (this.dom.lblLimit) this.dom.lblLimit.textContent = `${plan.side} LIMIT`;
+    if (this.dom.spreadTxt) this.dom.spreadTxt.textContent = `Spd $${Number(spd).toFixed(2)}`;
+    if (this.dom.limDistTxt) {
+      const dist = Math.abs(price - plan.limit_entry);
+      this.dom.limDistTxt.textContent = dist <= 0.8 ? 'IN ZONE' : `សល់ $${dist.toFixed(2)}`;
+    }
+
+    if (this.dom.valMarket) this.dom.valMarket.textContent = `$${price.toFixed(2)}`;
     if (this.dom.valLimit) this.dom.valLimit.textContent = `$${plan.limit_entry.toFixed(2)}`;
+    if (this.dom.slPips) this.dom.slPips.textContent = `${plan.sl_pips}p`;
     if (this.dom.valSl) this.dom.valSl.textContent = `$${plan.sl.toFixed(2)}`;
     if (this.dom.valBe) this.dom.valBe.textContent = `$${plan.be.toFixed(2)}`;
     if (this.dom.valTp1) this.dom.valTp1.textContent = `$${plan.tp1.toFixed(2)}`;
     if (this.dom.valTp2) this.dom.valTp2.textContent = `$${plan.tp2.toFixed(2)}`;
     if (this.dom.valTp3) this.dom.valTp3.textContent = `$${plan.tp3.toFixed(2)}`;
-  }
 
-  _renderLiveState(forceUnlock = false) {
-    if (!this.dom.statusCard) return;
-    if (isForexWeekendUTC()) {
-      this._renderWeekendStandby();
-      return;
-    }
-
-    const b = this.lastBrain;
-    const price = this.lastPrice ?? toNum(this.lastData?.price) ?? 0;
-    if (!b || price <= 0) {
-      this.dom.decision.innerHTML = `${renderIcon('clock', 'w-3.5 h-3.5')}<span>កំពុងភ្ជាប់ទិន្នន័យ...</span>`;
-      this.dom.ticketBox.classList.add('hidden');
-      return;
-    }
-
-    const b100 = b.brains100 || null;
-    this._updateBrains100Bar(b100);
-
-    const now = Date.now();
-    const atr = Math.max(0.8, toNum(this.lastData?.atr) ?? 2.0);
-    const isDanger = Boolean(b.is_danger || b.status === 'BLOCKED' || (b100?.veto_count || 0) > 0);
-    const fp = this._syncFrozenPlan(b, price);
-    const activePlan = fp || this._extractPrecisionPlan(b, price);
-
-    let nextMode = 'WAIT';
-    let displayEntry = activePlan?.limit_entry ?? null;
-    let liveRr = 0;
-    let distAbs = 0;
-
-    if (isDanger) {
-      nextMode = 'BLOCKED';
-    } else if (!fp) {
-      nextMode = 'WAIT';
-    } else {
-      distAbs = Math.abs(price - fp.limit_entry);
-      const liveRew = fp.side === 'BUY' ? (fp.tp1 - price) : (price - fp.tp1);
-      const liveRisk = fp.side === 'BUY' ? (price - fp.sl) : (fp.sl - price);
-      liveRr = (liveRew > 0 && liveRisk > 0) ? (liveRew / liveRisk) : 0;
-
-      if (liveRr >= 1.25) {
-        nextMode = 'ENTER';
-        displayEntry = Number(price.toFixed(2));
+    // Cent Account Safe Lot Guide ($10 / $20 / $50)
+    if (this.dom.centLine) {
+      const tiers = deck?.cent_account?.tiers;
+      if (tiers?.usd_10 && tiers?.usd_20 && tiers?.usd_50) {
+        this.dom.centLine.textContent = `Cent Lot: $10→${Number(tiers.usd_10.cent_lot).toFixed(2)} | $20→${Number(tiers.usd_20.cent_lot).toFixed(2)} | $50→${Number(tiers.usd_50.cent_lot).toFixed(2)}`;
       } else {
-        nextMode = 'LIMIT';
-        displayEntry = fp.limit_entry;
+        const eff = Math.max(1.5, Math.abs(plan.limit_entry - plan.sl) + spd);
+        const l10 = Math.max(0.01, (10 * 0.02) / eff).toFixed(2);
+        const l20 = Math.max(0.01, (20 * 0.02) / eff).toFixed(2);
+        const l50 = Math.max(0.01, (50 * 0.02) / eff).toFixed(2);
+        this.dom.centLine.textContent = `Cent Lot: $10→${l10} | $20→${l20} | $50→${l50}`;
       }
     }
 
-    const urgentChange = isDanger || nextMode === 'BLOCKED' || forceUnlock || !this.lockedState;
-    const holdExpired = (now - this.lockedAtTs) >= STATE_MIN_HOLD_MS;
-    if (!urgentChange && !holdExpired && nextMode !== this.lockedState) {
-      if (activePlan && this.dom.valMarket) {
-        this.dom.valMarket.textContent = `$${price.toFixed(2)}`;
-      }
-      return;
+    if (this.dom.bookLine) {
+      this.dom.bookLine.textContent = `Book: B ${this.depth.bidPct}% / S ${this.depth.askPct}%`;
     }
-
-    if (nextMode !== this.lockedState) {
-      this.lockedState = nextMode;
-      this.lockedAtTs = now;
-    }
-
-    let orderType = '';
-    let decIcon = 'clock';
-    let decisionTxt = '';
-    let miniTxt = '';
-    let whenTxt = '';
-    let etaTxt = '';
-    let etaCls = 'flex items-center gap-1.5 rounded-lg bg-sky-500/12 border border-sky-400/30 px-2 py-1 text-[9.5px] font-black text-sky-200 tabular-nums leading-snug';
-    let stopTxt = 'ពិនិត្យលេខ MARKET / LIMIT / SL / TP ខាងក្រោម';
-    let badgeTxt = 'SYNC';
-    let cardCls = 'rounded-xl bg-black/50 border border-white/15 p-2 space-y-1.5';
-    let decCls = 'inline-flex items-center gap-1.5 text-[12px] font-black text-sky-300';
-    let badgeCls = 'shrink-0 px-1.5 py-0.5 rounded-lg bg-white/10 text-[9px] font-black text-gray-200 tabular-nums';
-    let reasonIcon = 'clock';
-    let reasonTitle = 'មូលហេតុរង់ចាំ';
-    let reasonTone = 'text-sky-300';
-    let reasons = [];
-    const proofSide = activePlan?.side || null;
-    let proofRr = 0;
-
-    if (nextMode === 'BLOCKED') {
-      const tfMin = Math.max(1, Math.round(((TF_SECONDS && TF_SECONDS[this.lastInterval]) || 300) / 60));
-      decIcon = 'shield-alert';
-      decisionTxt = 'ហាមចូល — 100 Brains VETO ការពារអន្ទាក់';
-      miniTxt = 'VETO';
-      whenTxt = `រង់ចាំបិទទៀន ${this.lastInterval} (${this.lastRemText}) ផុតអន្ទាក់`;
-      etaTxt = `ប៉ាន់ស្មានជុំថ្មី៖ ~${tfMin}-${tfMin * 3} នាទីទៀត`;
-      etaCls = 'flex items-center gap-1.5 rounded-lg bg-rose-500/15 border border-rose-400/35 px-2 py-1 text-[9.5px] font-black text-rose-200 tabular-nums leading-snug';
-      stopTxt = 'បិទលេខចូលជាបណ្តោះអាសន្ន — ការពារដើមទុនពី VETO';
-      badgeTxt = 'VETO';
-      cardCls = 'rounded-xl bg-rose-950/65 border-2 border-rose-500/75 p-2 space-y-1.5';
-      decCls = 'inline-flex items-center gap-1.5 text-[12px] font-black text-rose-300';
-      badgeCls = 'shrink-0 px-1.5 py-0.5 rounded-lg bg-rose-500/30 text-[9px] font-black text-rose-100';
-      reasonIcon = 'shield-alert';
-      reasonTitle = 'មូលហេតុប្លុក (Hard VETO)';
-      reasonTone = 'text-rose-300';
-      const vetoReasons = (b100?.vetoes || []).map((v) => `${v.id}: ${v.msg}`);
-      reasons = (vetoReasons.length ? vetoReasons : (b.reasons?.length ? b.reasons : ['ទីផ្សារជាប់អន្ទាក់ ឬមានព័ត៌មានក្រហម'])).slice(0, 2).map((r) => escHtml(r));
-      this._renderTicketBox({ plan: null });
-    } else if (nextMode === 'WAIT') {
-      const eta = activePlan
-        ? this._computeEntryEta(price, atr, b, activePlan.limit_entry, activePlan.side)
-        : this._computeEntryEta(price, atr, b);
-      this.lastWaitEta = eta;
-      etaTxt = eta.text;
-      if (eta.near) {
-        etaCls = 'flex items-center gap-1.5 rounded-lg bg-amber-500/20 border border-amber-400/50 px-2 py-1 text-[9.5px] font-black text-amber-200 tabular-nums leading-snug animate-pulse';
-      }
-      const waitWhy = b.reasons?.[0] || b100?.summary_km || 'លក្ខខណ្ឌ V8 + 100 Brains កំពុងរង់ចាំបញ្ជាក់';
-      decIcon = eta.near ? 'target' : 'clock';
-      decisionTxt = eta.near && activePlan
-        ? `ជិតដល់ ${activePlan.side} LIMIT — ត្រៀមដាក់លើ MT5`
-        : 'រង់ចាំបញ្ជាក់ (WAIT) | មានផែនការត្រៀមខាងក្រោម';
-      miniTxt = activePlan ? `WAIT ${activePlan.side}` : 'WAIT';
-      whenTxt = `បិទទៀន ${this.lastInterval} ក្នុង ${this.lastRemText} | 100B ${b100?.pass_count ?? '--'}/100`;
-      badgeTxt = eta.near ? 'READY' : 'WAIT';
-      cardCls = eta.near
-        ? 'rounded-xl bg-amber-950/45 border-2 border-amber-400/60 p-2 space-y-1.5'
-        : 'rounded-xl bg-black/55 border border-sky-400/35 p-2 space-y-1.5';
-      decCls = eta.near
-        ? 'inline-flex items-center gap-1.5 text-[12px] font-black text-amber-300'
-        : 'inline-flex items-center gap-1.5 text-[11.5px] font-black text-sky-300';
-      badgeCls = eta.near
-        ? 'shrink-0 px-1.5 py-0.5 rounded-lg bg-amber-400 text-[#070b13] text-[9px] font-black'
-        : 'shrink-0 px-1.5 py-0.5 rounded-lg bg-sky-500/20 text-[9px] font-black text-sky-200';
-      reasonIcon = 'layers';
-      reasonTitle = 'ផែនការត្រៀម (V8 + 100 Brains)';
-      reasonTone = 'text-sky-300';
-      reasons = [
-        escHtml(waitWhy),
-        activePlan
-          ? `អាចដាក់ <b>${activePlan.side} LIMIT $${activePlan.limit_entry.toFixed(2)}</b> ត្រៀមទុក ឬរង់ចាំសញ្ញាបញ្ជាក់ចូល Market`
-          : 'ពេល 100 Brains និង V8 ស្របគ្នា ប្រព័ន្ធនឹងជូនដំណឹងភ្លាម',
-      ];
-      if (activePlan) {
-        proofRr = Math.abs(activePlan.tp1 - activePlan.limit_entry) / Math.max(0.5, Math.abs(activePlan.limit_entry - activePlan.sl));
-        stopTxt = `ផែនការត្រៀម៖ SL $${activePlan.sl.toFixed(2)} | BE $${activePlan.be.toFixed(2)} | TP1 $${activePlan.tp1.toFixed(2)}`;
-        this._renderTicketBox({
-          plan: activePlan,
-          orderType: `PREVIEW ${activePlan.side} PLAN`,
-          isPreview: true,
-          displayEntry: activePlan.limit_entry,
-        });
-      } else {
-        this._renderTicketBox({ plan: null });
-      }
-    } else if (nextMode === 'ENTER') {
-      const isBuy = fp.side === 'BUY';
-      const remWin = Math.max(0, Math.ceil((fp.windowEndsAt - now) / 1000));
-      proofRr = liveRr;
-      orderType = `${fp.side} MARKET / LIMIT`;
-      decIcon = isBuy ? 'trending-up' : 'trending-down';
-      decisionTxt = isBuy ? `ចូល BUY ឥឡូវ (${fp.grade} | ${fp.conf}%)` : `ចូល SELL ឥឡូវ (${fp.grade} | ${fp.conf}%)`;
-      miniTxt = `${fp.side} $${displayEntry.toFixed(1)}`;
-      whenTxt = remWin > 0
-        ? `ចូល ${fp.side} Market ឥឡូវ ឬដាក់ Limit $${fp.limit_entry.toFixed(2)} (ទៀន ${this.lastRemText})`
-        : `ក្នុងតំបន់ចូលល្អ | បិទទៀន ${this.lastRemText}`;
-      etaTxt = `ដល់ចំណុចចូលហើយ | ចូល ${fp.side} @ $${displayEntry.toFixed(2)} (R:R ${liveRr.toFixed(1)}:1)`;
-      etaCls = isBuy
-        ? 'flex items-center gap-1.5 rounded-lg bg-emerald-500/22 border border-emerald-400/60 px-2 py-1 text-[9.5px] font-black text-emerald-200 tabular-nums leading-snug'
-        : 'flex items-center gap-1.5 rounded-lg bg-rose-500/22 border border-rose-400/60 px-2 py-1 text-[9.5px] font-black text-rose-200 tabular-nums leading-snug';
-      stopTxt = `SL $${fp.sl.toFixed(2)} | ដល់ $${fp.be.toFixed(2)} រំកិល BE ស្មើដើម`;
-      badgeTxt = remWin > 0 ? `ចូល ${remWin}s` : 'ENTRY';
-      cardCls = isBuy
-        ? 'rounded-xl bg-emerald-950/60 border-2 border-emerald-400/80 p-2 space-y-1.5'
-        : 'rounded-xl bg-rose-950/60 border-2 border-rose-400/80 p-2 space-y-1.5';
-      decCls = isBuy
-        ? 'inline-flex items-center gap-1.5 text-[12px] font-black text-emerald-300'
-        : 'inline-flex items-center gap-1.5 text-[12px] font-black text-rose-300';
-      badgeCls = isBuy
-        ? 'shrink-0 px-1.5 py-0.5 rounded-lg bg-emerald-400 text-[#070b13] text-[9px] font-black animate-pulse'
-        : 'shrink-0 px-1.5 py-0.5 rounded-lg bg-rose-500 text-white text-[9px] font-black animate-pulse';
-      reasonIcon = 'shield-check';
-      reasonTitle = 'មូលហេតុដែលមានប្រៀបចំណេញ';
-      reasonTone = 'text-emerald-300';
-      reasons = this._buildProfitReasons(fp.side, b, liveRr);
-
-      this._renderTicketBox({ plan: fp, orderType, isPreview: false, displayEntry });
-    } else {
-      const eta = this._computeEntryEta(price, atr, b, fp.limit_entry, fp.side);
-      const planRr = Math.abs(fp.tp1 - fp.limit_entry) / Math.max(0.5, Math.abs(fp.limit_entry - fp.sl));
-      proofRr = planRr;
-      orderType = `${fp.side} LIMIT (PULLBACK)`;
-      decIcon = 'target';
-      decisionTxt = `ដាក់ ${fp.side} LIMIT $${fp.limit_entry.toFixed(2)} (${fp.grade})`;
-      miniTxt = `LIM ${fp.side} $${fp.limit_entry.toFixed(1)}`;
-      whenTxt = `តម្លៃផ្សារ $${price.toFixed(2)} — ដាក់ Limit ចាំនៅ $${fp.limit_entry.toFixed(2)} (សល់ $${distAbs.toFixed(2)})`;
-      etaTxt = eta.text;
-      etaCls = 'flex items-center gap-1.5 rounded-lg bg-amber-500/18 border border-amber-400/45 px-2 py-1 text-[9.5px] font-black text-amber-200 tabular-nums leading-snug';
-      stopTxt = `SL $${fp.sl.toFixed(2)} | ដល់ $${fp.be.toFixed(2)} រំកិល BE ស្មើដើម`;
-      badgeTxt = 'LIMIT';
-      cardCls = 'rounded-xl bg-amber-950/50 border-2 border-amber-400/70 p-2 space-y-1.5';
-      decCls = 'inline-flex items-center gap-1.5 text-[11.5px] font-black text-amber-300';
-      badgeCls = 'shrink-0 px-1.5 py-0.5 rounded-lg bg-amber-400 text-[#070b13] text-[9px] font-black';
-      reasonIcon = 'shield-check';
-      reasonTitle = 'ហេតុអ្វីដាក់ Limit ចាំ (SL ខ្លី & R:R ខ្ពស់)';
-      reasonTone = 'text-emerald-300';
-      reasons = [
-        `ដាក់ <b>${fp.side} Limit @ $${fp.limit_entry.toFixed(2)}</b> (${escHtml(fp.zone_km)}) បាន R:R <b>${planRr.toFixed(1)}:1</b>`,
-        ...this._buildProfitReasons(fp.side, b, planRr).slice(0, 1),
-      ];
-
-      this._renderTicketBox({ plan: fp, orderType, isPreview: false, displayEntry: fp.limit_entry });
-    }
-
-    this.dom.statusCard.className = cardCls;
-    this.dom.decision.className = decCls;
-    this.dom.decision.innerHTML = `${renderIcon(decIcon, 'w-3.5 h-3.5')}<span>${escHtml(decisionTxt)}</span>`;
-    if (this.dom.miniDecision) this.dom.miniDecision.textContent = miniTxt;
-    this.dom.prepBadge.className = badgeCls;
-    this.dom.prepBadge.textContent = badgeTxt;
-    this.dom.whenLine.innerHTML = `${renderIcon('clock', 'w-3 h-3')}<span>${escHtml(whenTxt)}</span>`;
-    if (this.dom.etaLine) {
-      this.dom.etaLine.innerHTML = `${renderIcon('target', 'w-3 h-3')}<span>${escHtml(etaTxt)}</span>`;
-      this.dom.etaLine.className = etaCls;
-    }
-    this._updateProofStrip(proofSide, b, proofRr);
-    this.dom.stopLine.innerHTML = `${renderIcon('shield-alert', 'w-3 h-3')}<span>${escHtml(stopTxt)}</span>`;
-
-    this.dom.reasonTitle.innerHTML = `${renderIcon(reasonIcon, 'w-3 h-3')}<span>${escHtml(reasonTitle)}</span>`;
-    this.dom.reasonTitle.className = `inline-flex items-center gap-1 text-[9.5px] font-black ${reasonTone}`;
-    this.dom.reasonList.innerHTML = reasons.map((r) => `<li>- ${r}</li>`).join('');
-    this.dom.bookLine.textContent = `Book: B ${this.depth.bidPct}% / S ${this.depth.askPct}%`;
-
-    if (this.visible) this._syncResponsiveLayout(false);
   }
 
   _renderTfScanner(scanner) {
@@ -1203,21 +870,21 @@ class AiRadarWidget {
 
     this.dom.tfBar.innerHTML = scanner.items.map((it) => {
       const isCur = String(it.tf).toLowerCase() === curTf;
-      const active = isCur ? 'ring-1 ring-yellow-300' : '';
+      const active = isCur ? 'ring-1 ring-amber-300' : '';
 
       let side = it.side;
       let grade = it.grade;
-      if (isCur && this.lastBrain) {
-        if (this.lastBrain.can_trade && (this.lastBrain.side === 'BUY' || this.lastBrain.side === 'SELL')) {
-          side = this.lastBrain.side;
-          grade = this.lastBrain.grade || grade;
+      if (isCur && this.lastDeck) {
+        if ((this.lastDeck.exec_mode === 'MARKET_OR_LIMIT' || this.lastDeck.exec_mode === 'LIMIT_ONLY') && (this.lastDeck.side === 'BUY' || this.lastDeck.side === 'SELL')) {
+          side = this.lastDeck.side;
+          grade = this.lastBrain?.grade || grade || 'A';
         } else {
           side = 'WAIT';
           grade = '';
         }
       }
 
-      let cls = 'bg-white/[.05] border-white/10 text-gray-300';
+      let cls = 'bg-white/[.05] border-white/10 text-slate-300';
       let tag = 'WAIT';
       if (side === 'BUY') {
         cls = 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200';
@@ -1233,16 +900,11 @@ class AiRadarWidget {
     }).join('');
 
     if (this.dom.bestTf) {
-      let best = scanner.best;
-      if (best && String(best.tf).toLowerCase() === curTf && !(this.lastBrain?.can_trade)) {
-        best = scanner.items.find(
-          (it) => String(it.tf).toLowerCase() !== curTf && (it.side === 'BUY' || it.side === 'SELL')
-        ) || null;
-      }
-      this.dom.bestTf.textContent = best ? `ល្អបំផុត៖ ${best.label} ${best.side}` : 'គ្មានសញ្ញាខ្លាំង';
+      const best = scanner.best;
+      this.dom.bestTf.textContent = best ? `ល្អបំផុត៖ ${best.label} ${best.side}` : 'រង់ចាំសញ្ញា';
       this.dom.bestTf.className = best
         ? `font-black ${best.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`
-        : 'font-bold text-gray-400';
+        : 'font-bold text-slate-400';
     }
   }
 
@@ -1250,12 +912,14 @@ class AiRadarWidget {
     if (!data?.brain) return;
     this.lastData = data;
     this.lastBrain = data.brain;
+    this.lastDeck = data.session_deck || null;
     this.lastSetup = data.setup || null;
-    if (toNum(data.price)) this.lastPrice = toNum(data.price);
+    if (toNum(data.bid ?? data.price)) this.lastPrice = toNum(data.bid ?? data.price);
+    if (toNum(data.spread) !== null) this.lastSpread = toNum(data.spread);
 
     if (data.tf_scanner) this._renderTfScanner(data.tf_scanner);
     this._updateTimersOnly();
-    this._renderLiveState(false);
+    this._renderLiveState();
   }
 
   setVisible(flag, persist = true) {
@@ -1274,7 +938,7 @@ class AiRadarWidget {
       this._syncResponsiveLayout(!this.userMoved);
       if (this.scrollBody) this.scrollBody.scrollTop = 0;
       this.depth = directFeed.getDepth() || this.depth;
-      this._renderLiveState(true);
+      this._renderLiveState();
       requestAnimationFrame(() => this._clampToViewport());
     }
     bus.emit('radar:toggled', { visible: this.visible });

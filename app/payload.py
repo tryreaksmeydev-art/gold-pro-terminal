@@ -8,7 +8,18 @@ from brain.quant_math_engine import (
     analyze_quant_math,
     compute_barrier_probability,
     solve_optimal_limit,
+    solve_structural_sl_tp,
 )
+from brain.session_clock_engine import (
+    build_session_master_deck,
+    classify_vetoes,
+    get_session_profile,
+)
+from brain.sniper_confirmation_engine import (
+    evaluate_two_stage_confirmation,
+    get_intermarket_1h_lock,
+)
+from brain.shadow_audit_backtester import shadow_audit
 from brain.super_ai_council import super_ai_council
 from .config import extras_executor, safe_float
 from .cache import cache
@@ -33,17 +44,17 @@ _last_valid_basis = 0.0
 _plan_lock = threading.Lock()
 _locked_plans: dict[str, dict[str, Any]] = {}
 
-# ពិដាន SL ស្តង់ដារតាម Timeframe (ស៊ីគ្នា ១០០% ជាមួយ brain/quant_analyzer.py)
+# ពិដាន SL ស្តង់ដារតាម Timeframe (តម្រឹមពិសេសសម្រាប់ 1H & 4H Anti-Stop-Hunt)
 _TF_SL_BOUNDS: dict[str, tuple[float, float]] = {
     "1m": (1.80, 4.50),
     "5m": (2.20, 7.20),
     "15m": (2.80, 10.50),
     "1h": (4.50, 13.50),
-    "4h": (7.00, 20.00),
+    "4h": (7.50, 21.00),
     "1d": (11.00, 32.00),
 }
 
-# ចម្ងាយអតិបរមានៃ Limit Entry (Balanced High-Fill — ស៊ីគ្នា ១០០% ជាមួយ quant_math_engine.py)
+# ចម្ងាយអតិបរមានៃ Limit Entry (Balanced High-Fill — 1H <= $6.50, 4H <= $10.50)
 _TF_MAX_LIMIT_DIST: dict[str, tuple[float, float]] = {
     "1m": (0.85, 2.20),
     "5m": (0.95, 3.40),
@@ -70,6 +81,27 @@ def _sf(val: Any, default: float = 0.0) -> float:
         return v if v == v else default
     except Exception:
         return default
+
+
+def _df_tail_to_candles(df, basis: float = 0.0, raw_feed: str = "", limit: int = 16) -> list[dict]:
+    """បំប្លែងទៀនចុងក្រោយពី DataFrame ទៅជា list[dict] សម្រាប់ Two-Stage 5m Confirmation"""
+    if df is None or getattr(df, "empty", True):
+        return []
+    sub = df.tail(limit)
+    adj = basis if (basis != 0.0 and raw_feed not in ("OANDA", "TWELVE")) else 0.0
+    out: list[dict] = []
+    for idx, row in sub.iterrows():
+        try:
+            ts = int(idx.timestamp()) if hasattr(idx, "timestamp") else int(_sf(row.get("time"), 0))
+        except Exception:
+            ts = 0
+        o = _sf(row.get("open"), 0.0) + adj
+        h = _sf(row.get("high"), 0.0) + adj
+        l = _sf(row.get("low"), 0.0) + adj
+        c = _sf(row.get("close"), 0.0) + adj
+        if c > 1000.0 and h >= l:
+            out.append({"time": ts, "open": o, "high": h, "low": l, "close": c})
+    return out
 
 
 def _extract_smc_zones(smc: dict) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
@@ -130,7 +162,7 @@ def _evaluate_brain_v8(payload: dict, basis: float = 0.0) -> dict:
     except Exception as e:
         print(f"[BRAIN_EVAL] fallback after error: {e}")
         return {
-            "version": "V11.0-FALLBACK",
+            "version": "V15.0-FALLBACK",
             "status": "WAIT",
             "grade": "WATCH",
             "can_trade": False,
@@ -180,7 +212,7 @@ def _refresh_locked_plan_metrics(locked: dict[str, Any], price: float) -> dict[s
         else:
             out["limit_status"] = "WAITING_LIMIT"
 
-    out["locked"] = True
+    out["locked"] = bool(out.get("valid_poi", False) and out.get("path_clear", False))
     return out
 
 
@@ -191,17 +223,13 @@ def _get_valid_locked_plan(
     max_limit_dist: float,
     now_ts: int,
 ) -> dict[str, Any] | None:
-    """
-    Smart Plan Lock Validation៖
-    - បើ Limit ត្រូវបានប៉ះរួចហើយ (ever_filled=True) -> ចាក់សោររហូតដល់ប៉ះ SL ឬ TP1
-    - បើ Limit មិនទាន់ប៉ះទេ -> ដោះសោរភ្លាមៗបើតម្លៃរត់ចោលហួស BE ឬហួស 1.25x max_limit_dist
-      (បំបាត់បញ្ហាជាប់ Limit ចាស់ឆ្ងាយ $15 ចាំ 100-180 នាទី)
-    """
     with _plan_lock:
         locked = _locked_plans.get(interval)
         if not locked:
             return None
         if locked.get("side") != side:
+            return None
+        if not locked.get("valid_poi") or not locked.get("path_clear"):
             return None
         if now_ts > int(locked.get("expires_ts", 0)):
             return None
@@ -222,7 +250,6 @@ def _get_valid_locked_plan(
                 locked["ever_filled"] = True
                 ever_filled = True
             if not ever_filled:
-                # បើតម្លៃរត់ហួស BE ឬរត់ឆ្ងាយហួស 1.25x max_limit_dist ដោយមិនបានចុះមកប៉ះ Limit -> ដោះសោរភ្លាម!
                 if (be > 1000.0 and price >= be) or ((price - lim) > max_limit_dist * 1.25):
                     return None
         else:
@@ -245,27 +272,36 @@ def _store_locked_plan(interval: str, plan: dict[str, Any]) -> None:
         _locked_plans[interval] = dict(plan)
 
 
+def _clear_locked_plan(interval: str) -> None:
+    with _plan_lock:
+        _locked_plans.pop(interval, None)
+
+
 def _build_precision_levels(
     out: dict,
     side: str,
-    c100_plan: dict,
-    v8_plan: dict,
     qmath: dict[str, Any] | None = None,
+    session_prof: dict[str, Any] | None = None,
 ) -> dict | None:
     """
-    EV-Max Optimal Limit Solver + Structural SL/TP + Server-Side Smart Plan Lock៖
-    - ជ្រើសរើសចំណុច Limit ល្អបំផុតតាមគណិតវិទ្យា (P_fill * EV_net * Confluence)
-    - 1H Limit <= $6.50, 4H Limit <= $10.50 (ចូលជើងបានពិត មិនបាច់ចាំ 100-180 នាទី)
-    - គណនា Win Probability, EV (R), Quarter-Kelly Risk % លើលេខចុងក្រោយជាក់ស្តែង
+    V3 Strict Sniper Limit + Clear-Path Structural SL/TP (ផ្តោតពិសេសលើ 1H & 4H)៖
+    1. លុប Limit កណ្តាលអាកាស (valid_poi=False -> មិនអនុញ្ញាតឱ្យចូល និងមិនចាក់សោរ)
+    2. Anti-Stop-Hunt SL (ហួស Swing/OB + Sweep Buffer 0.35*ATR)
+    3. Clear-Path TP1 ដាក់មុនជញ្ជាំងទប់ $0.40 (បើជាប់ជញ្ជាំង R:R ទាប -> path_clear=False ហាមចូល)
     """
     price = _sf(out.get("bid") or out.get("price"), 0.0)
     if price <= 1000.0 or side not in ("BUY", "SELL"):
         return None
 
-    interval = str(out.get("interval") or "15m").lower()
+    interval = str(out.get("interval") or "1h").lower()
     is_1h = interval == "1h"
     is_4h_plus = interval in ("4h", "1d")
     is_htf = is_1h or is_4h_plus
+
+    sprof = session_prof or get_session_profile()
+    sl_sess_mult = _sf(sprof.get("sl_mult"), 1.0)
+    cap_sess_mult = _sf(sprof.get("limit_cap_mult"), 1.0)
+    tp1_sess_target = _sf(sprof.get("tp1_mult"), 1.90)
 
     candles = out.get("candles") or []
     atr = max(1.2 if is_htf else 0.8, _sf(out.get("atr"), 4.5 if is_htf else 2.2))
@@ -276,7 +312,7 @@ def _build_precision_levels(
     kf_slope = _sf(qm.get("kalman_slope"), 0.0)
 
     sig_mult, hard_cap = _TF_MAX_LIMIT_DIST.get(interval, (1.00, 5.50))
-    max_limit_dist = min(hard_cap, max(2.00, sigma_bar * sig_mult))
+    max_limit_dist = min(hard_cap * cap_sess_mult, max(1.80, sigma_bar * sig_mult * cap_sess_mult))
     now_ts = int(time.time())
 
     # ១) ពិនិត្យ Smart Plan Lock មុនគេ — បើនៅមានសុពលភាព ប្រើលេខចាស់ថេរ ១០០%
@@ -303,22 +339,20 @@ def _build_precision_levels(
     bull_obs, bear_obs, fvg_bull, fvg_bear = _extract_smc_zones(smc)
 
     tf_min_sl, tf_max_sl = _TF_SL_BOUNDS.get(interval, (2.80, 10.50))
-    min_sl_dist = max(tf_min_sl, atr * (0.70 if is_htf else 0.85), spread * 3.5)
-    max_sl_dist = min(tf_max_sl, max(min_sl_dist * 1.75, atr * (1.35 if is_htf else 1.85)))
+    eff_sl_mult = max(0.90, sl_sess_mult) if is_4h_plus else sl_sess_mult
+    min_sl_dist = max(tf_min_sl * eff_sl_mult, atr * (0.72 if is_htf else 0.80) * eff_sl_mult, spread * 3.5)
+    max_sl_dist = min(tf_max_sl * eff_sl_mult, max(min_sl_dist * 1.75, atr * (1.40 if is_htf else 1.75) * eff_sl_mult))
     if max_sl_dist < min_sl_dist:
         max_sl_dist = min_sl_dist * 1.20
 
-    sl_buf = max(atr * (0.25 if is_1h else (0.28 if is_4h_plus else 0.22)), spread * 1.15)
-    raw_sl = _sf(v8_plan.get("sl") or c100_plan.get("sl"), 0.0)
-
     if is_4h_plus:
-        be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 1.00, 2.10, 3.30, 4.60, 1.65
+        be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 1.00, max(2.05, min(2.35, tp1_sess_target + 0.25)), 3.40, 4.80, 1.70
     elif is_1h:
-        be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 1.00, 2.00, 3.10, 4.30, 1.60
+        be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 0.95, max(1.75, min(2.15, tp1_sess_target + 0.05)), 3.10, 4.40, 1.60
     else:
-        be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 0.90, 1.85, 2.90, 4.10, 1.45
+        be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 0.85, max(1.55, min(1.90, tp1_sess_target)), 2.80, 3.90, 1.45
 
-    # ៣) ដោះស្រាយរកចំណុច Limit ល្អបំផុតតាមគណិតវិទ្យា (EV-Max Optimal Limit Solver)
+    # ៣) ដោះស្រាយរកចំណុច Limit ស្ថាប័នពិត (Zero-Mid-Air Solver)
     opt = solve_optimal_limit(
         side=side,
         price=price,
@@ -339,146 +373,46 @@ def _build_precision_levels(
         qmath=qm,
     )
 
+    valid_poi = bool(opt.get("valid_poi", False))
     limit_entry = round(_sf(opt.get("limit_entry"), price), 2)
-    poi_type = str(opt.get("poi_type") or "KALMAN_SHALLOW_RETEST")
+    poi_type = str(opt.get("poi_type") or "NO_VALID_POI")
     zone_km = str(opt.get("zone_km") or f"Optimal Limit (${limit_entry:.2f})")
     matched_ob = opt.get("ob_ref")
 
-    # ៤) គណនា Structural SL ផ្អែកលើ Active Swing / OB Invalidation + Sweep Buffer
-    active_bars = closed_candles[-8:] if len(closed_candles) >= 8 else closed_candles
-    struct_bars = closed_candles[-14:] if len(closed_candles) >= 14 else closed_candles
+    # ៤) គណនា Anti-Stop-Hunt SL & Clear-Path TP1/TP2/TP3
+    st_res = solve_structural_sl_tp(
+        side=side,
+        entry=limit_entry,
+        candles=candles,
+        atr=atr,
+        spread=spread,
+        sl_min=min_sl_dist,
+        sl_max=max_sl_dist,
+        be_mult=be_mult,
+        tp1_mult=tp1_mult,
+        tp2_mult=tp2_mult,
+        tp3_mult=tp3_mult,
+        min_rr=min_rr,
+        matched_ob=matched_ob,
+        bull_obs=bull_obs,
+        bear_obs=bear_obs,
+        fvg_bull=fvg_bull,
+        fvg_bear=fvg_bear,
+        smc=smc,
+        inst=inst,
+    )
 
-    active_low = min((_sf(c.get("low"), ref_close) for c in active_bars), default=ref_close - atr * 0.9)
-    active_high = max((_sf(c.get("high"), ref_close) for c in active_bars), default=ref_close + atr * 0.9)
-    struct_low = min((_sf(c.get("low"), ref_close) for c in struct_bars), default=active_low)
-    struct_high = max((_sf(c.get("high"), ref_close) for c in struct_bars), default=active_high)
-
-    sl_anchor_type = "ACTIVE_SWING"
-
-    if side == "BUY":
-        anchor_low = active_low
-        if 1000.0 < struct_low < limit_entry and (limit_entry - struct_low) <= max_sl_dist:
-            anchor_low = min(anchor_low, struct_low)
-            sl_anchor_type = "STRUCTURAL_SWING"
-        if matched_ob:
-            ob_bot = _sf(matched_ob.get("bottom"), 0.0)
-            if 1000.0 < ob_bot < limit_entry and (limit_entry - ob_bot) <= max_sl_dist:
-                anchor_low = min(anchor_low, ob_bot)
-                sl_anchor_type = "OB_INVALIDATION"
-
-        sl_anchor = anchor_low - sl_buf
-        if sl_anchor >= limit_entry - 0.5 and 1000.0 < raw_sl < limit_entry - 1.0 and (limit_entry - raw_sl) <= max_sl_dist:
-            sl_anchor = raw_sl
-            sl_anchor_type = "BRAIN_PLAN"
-
-        sl_dist = max(min_sl_dist, min(max_sl_dist, limit_entry - sl_anchor))
-        sl = round(limit_entry - sl_dist, 2)
-        risk_lim = max(1.2, limit_entry - sl)
-
-        be = round(limit_entry + risk_lim * be_mult, 2)
-        tp1 = round(limit_entry + risk_lim * tp1_mult, 2)
-        tp2 = round(limit_entry + risk_lim * tp2_mult, 2)
-        tp3 = round(limit_entry + risk_lim * tp3_mult, 2)
-
-        opp_targets: list[float] = []
-        for b in bear_obs:
-            v = _sf(b.get("bottom"), 0.0)
-            if v > limit_entry + risk_lim * min_rr:
-                opp_targets.append(v - 0.35)
-        for f in fvg_bear:
-            v = _sf(f.get("bottom"), 0.0)
-            if v > limit_entry + risk_lim * min_rr:
-                opp_targets.append(v - 0.30)
-        for lv in (smc.get("levels") or []):
-            if lv.get("kind") == "high":
-                v = _sf(lv.get("price"), 0.0)
-                if v > limit_entry + risk_lim * min_rr:
-                    opp_targets.append(v - 0.35)
-        for k in ("pdh", "asian_high"):
-            v = _sf(inst.get(k), 0.0)
-            if v > limit_entry + risk_lim * min_rr:
-                opp_targets.append(v - 0.35)
-
-        opp_targets = sorted(set(round(x, 2) for x in opp_targets))
-        for tgt in opp_targets:
-            if tgt < tp1:
-                tp1 = tgt
-                break
-        for tgt in opp_targets:
-            if tp1 + risk_lim * 0.65 < tgt < tp2:
-                tp2 = tgt
-                break
-
-        if tp1 <= limit_entry + risk_lim * min_rr:
-            tp1 = round(limit_entry + risk_lim * (min_rr + 0.15), 2)
-        if tp2 <= tp1 + risk_lim * 0.65:
-            tp2 = round(tp1 + risk_lim * 1.05, 2)
-        if tp3 <= tp2 + risk_lim * 0.75:
-            tp3 = round(tp2 + risk_lim * 1.20, 2)
-        if be >= tp1 - 0.35:
-            be = round((limit_entry + tp1) / 2.0, 2)
-    else:
-        anchor_high = active_high
-        if struct_high > limit_entry and (struct_high - limit_entry) <= max_sl_dist:
-            anchor_high = max(anchor_high, struct_high)
-            sl_anchor_type = "STRUCTURAL_SWING"
-        if matched_ob:
-            ob_top = _sf(matched_ob.get("top"), 0.0)
-            if ob_top > limit_entry and (ob_top - limit_entry) <= max_sl_dist:
-                anchor_high = max(anchor_high, ob_top)
-                sl_anchor_type = "OB_INVALIDATION"
-
-        sl_anchor = anchor_high + sl_buf
-        if sl_anchor <= limit_entry + 0.5 and raw_sl > limit_entry + 1.0 and (raw_sl - limit_entry) <= max_sl_dist:
-            sl_anchor = raw_sl
-            sl_anchor_type = "BRAIN_PLAN"
-
-        sl_dist = max(min_sl_dist, min(max_sl_dist, sl_anchor - limit_entry))
-        sl = round(limit_entry + sl_dist, 2)
-        risk_lim = max(1.2, sl - limit_entry)
-
-        be = round(limit_entry - risk_lim * be_mult, 2)
-        tp1 = round(limit_entry - risk_lim * tp1_mult, 2)
-        tp2 = round(limit_entry - risk_lim * tp2_mult, 2)
-        tp3 = round(limit_entry - risk_lim * tp3_mult, 2)
-
-        opp_targets = []
-        for b in bull_obs:
-            v = _sf(b.get("top"), 0.0)
-            if 1000.0 < v < limit_entry - risk_lim * min_rr:
-                opp_targets.append(v + 0.35)
-        for f in fvg_bull:
-            v = _sf(f.get("top"), 0.0)
-            if 1000.0 < v < limit_entry - risk_lim * min_rr:
-                opp_targets.append(v + 0.30)
-        for lv in (smc.get("levels") or []):
-            if lv.get("kind") == "low":
-                v = _sf(lv.get("price"), 0.0)
-                if 1000.0 < v < limit_entry - risk_lim * min_rr:
-                    opp_targets.append(v + 0.35)
-        for k in ("pdl", "asian_low"):
-            v = _sf(inst.get(k), 0.0)
-            if 1000.0 < v < limit_entry - risk_lim * min_rr:
-                opp_targets.append(v + 0.35)
-
-        opp_targets = sorted(set(round(x, 2) for x in opp_targets), reverse=True)
-        for tgt in opp_targets:
-            if tgt > tp1:
-                tp1 = tgt
-                break
-        for tgt in opp_targets:
-            if tp2 < tgt < tp1 - risk_lim * 0.65:
-                tp2 = tgt
-                break
-
-        if tp1 >= limit_entry - risk_lim * min_rr:
-            tp1 = round(limit_entry - risk_lim * (min_rr + 0.15), 2)
-        if tp2 >= tp1 - risk_lim * 0.65:
-            tp2 = round(tp1 - risk_lim * 1.05, 2)
-        if tp3 >= tp2 - risk_lim * 0.75:
-            tp3 = round(tp2 - risk_lim * 1.20, 2)
-        if be <= tp1 + 0.35:
-            be = round((limit_entry + tp1) / 2.0, 2)
+    sl = float(st_res["sl"])
+    be = float(st_res["be"])
+    tp1 = float(st_res["tp1"])
+    tp2 = float(st_res["tp2"])
+    tp3 = float(st_res["tp3"])
+    risk_lim = max(0.5, float(st_res["risk"]))
+    rr_limit = float(st_res["rr"])
+    sl_anchor_type = str(st_res["sl_anchor_type"])
+    sl_oversized = bool(st_res["sl_oversized"])
+    path_clear = bool(st_res["path_clear"])
+    wall_note_km = str(st_res.get("wall_note_km") or "")
 
     # ៥) គណនា Exact Barrier Win Probability, Expected Value (EV) & Quarter-Kelly លើលេខចុងក្រោយ
     exact_barrier = compute_barrier_probability(
@@ -491,23 +425,45 @@ def _build_precision_levels(
         spread=spread,
     )
 
-    rr_limit = round(abs(tp1 - limit_entry) / max(0.5, risk_lim), 2)
+    fill_pct = float(opt.get("fill_prob_pct", 0.0))
+    ev_r = float(exact_barrier["ev_r"])
+    win_pct = float(exact_barrier["win_prob_pct"])
+
+    struct_block_km = ""
+    if not valid_poi:
+        struct_block_km = f"គ្មាន OB/FVG/VWAP ពិតប្រាកដនៅជិត — រង់ចាំតម្លៃថយរក ${limit_entry:.2f} (មិនដាក់ Limit កណ្តាលអាកាស)"
+    elif not path_clear:
+        struct_block_km = wall_note_km or f"ផ្លូវទៅ TP1 ជាប់ជញ្ជាំងទប់ (R:R {rr_limit:.1f}:1 < {min_rr:.1f}:1) — ហាមចូលបុកជញ្ជាំង"
+    elif sl_oversized and is_htf:
+        struct_block_km = f"SL តាម Swing ពិតធំហួសដែនសុវត្ថិភាព {interval.upper()} — រង់ចាំតម្លៃថយជ្រៅជាងនេះសិន"
+
+    zone_parts = [zone_km]
+    if valid_poi:
+        zone_parts.append(f"Fill {fill_pct:.0f}%")
+        zone_parts.append(f"EV {ev_r:+.2f}R")
+    if wall_note_km and path_clear:
+        zone_parts.append(wall_note_km)
+    zone_enriched = " | ".join(zone_parts)
+
     ttl_sec = _TF_PLAN_TTL_SEC.get(interval, 2400)
     raw_pid = f"{interval}|{side}|{closed_bar_ts}|{limit_entry:.2f}|{sl:.2f}|{tp1:.2f}"
     plan_id = hashlib.sha1(raw_pid.encode("utf-8")).hexdigest()[:8].upper()
 
-    fill_pct = float(opt.get("fill_prob_pct", 60.0))
-    ev_r = float(exact_barrier["ev_r"])
-    win_pct = float(exact_barrier["win_prob_pct"])
-    zone_enriched = f"{zone_km} | Fill {fill_pct:.0f}% | EV {ev_r:+.2f}R"
+    is_lockable = bool(valid_poi and path_clear and (not sl_oversized or not is_htf) and ev_r > 0.0)
 
     new_plan = {
-        "plan_id": plan_id,
-        "locked": True,
+        "plan_id": plan_id if is_lockable else None,
+        "locked": is_lockable,
+        "valid_poi": valid_poi,
+        "path_clear": path_clear,
+        "sl_oversized": sl_oversized,
+        "struct_block_km": struct_block_km,
+        "wall_note_km": wall_note_km,
         "ever_filled": False,
         "locked_at_ts": now_ts,
         "expires_ts": now_ts + ttl_sec,
         "lock_bar_time": closed_bar_ts,
+        "session_code": sprof.get("code", "NORMAL"),
         "side": side,
         "interval": interval,
         "entry": limit_entry,
@@ -529,7 +485,7 @@ def _build_precision_levels(
         "poi_type": poi_type,
         "sl_anchor_type": sl_anchor_type,
         "zone_km": zone_enriched,
-        "confluence_count": int(opt.get("confluence_count", 1)),
+        "confluence_count": int(opt.get("confluence_count", 0)),
         "fill_prob_pct": fill_pct,
         "win_prob_pct": win_pct,
         "ev_r": ev_r,
@@ -539,36 +495,146 @@ def _build_precision_levels(
         "kalman_price": float(qm.get("kalman_price", price)),
         "kalman_zscore": float(qm.get("kalman_zscore", 0.0)),
     }
-    _store_locked_plan(interval, new_plan)
+
+    if is_lockable:
+        _store_locked_plan(interval, new_plan)
+    else:
+        _clear_locked_plan(interval)
+
     return _refresh_locked_plan_metrics(new_plan, price)
 
 
-def _attach_100_brains_fusion(out: dict) -> dict:
+def _check_htf_counter_trend(out: dict, interval: str, side: str) -> tuple[bool, str]:
+    if side not in ("BUY", "SELL") or interval not in ("1h", "4h"):
+        return False, ""
+
+    tfs = {
+        str(t.get("label") or "").upper(): str(t.get("bias") or "NEUTRAL").upper()
+        for t in ((out.get("mtf") or {}).get("timeframes") or [])
+    }
+    b4h = tfs.get("4H", "NEUTRAL")
+    b1d = tfs.get("1D", "NEUTRAL")
+    opp = "SELL" if side == "BUY" else "BUY"
+
+    if interval == "1h" and b4h == opp and b1d == opp:
+        return True, f"ប្រយ័ត្នបញ្ច្រាសទិសធំ (4H & 1D កំពុង {opp}) — ត្រូវការ 100B >= 74 និង Confluence >= 2x"
+    if interval == "4h" and b1d == opp:
+        return True, f"ទិសប្រចាំថ្ងៃ 1D កំពុង {opp} — ត្រូវការ 100B >= 72 និង Confluence >= 2x"
+    return False, ""
+
+
+def _evaluate_two_stage_for_payload(out: dict, precision: dict | None, basis: float) -> dict[str, Any]:
     """
-    បញ្ចូលខួរក្បាល 100 Micro-Brains + Quantitative Math Engine (Kalman/Hurst/EV-Max Limit)៖
-    - ការពារកំពូល/បាត (Anti-Chase VETO) & Red News VETO
-    - ផ្តល់លេខ Market + Optimal Limit + SL + BE + TP1/TP2/TP3 ដែលបានចាក់សោរថេរ ១០០%
+    ហៅ Two-Stage 5m Confirmation តែពេលតម្លៃនៅជិតតំបន់ 1H/4H POI ដើម្បីសន្សំ CPU/RAM លើ Render Free
+    """
+    default_ts = {
+        "stage": "WAITING_POI",
+        "in_poi_zone": False,
+        "confirmed": False,
+        "falling_knife": False,
+        "trigger_type": "NONE",
+        "ltf_score": 0,
+        "reason_km": "រង់ចាំតម្លៃចូលតំបន់ POI",
+    }
+    if not precision or not precision.get("valid_poi"):
+        return default_ts
+
+    interval = str(out.get("interval") or "1h").lower()
+    price = _sf(out.get("bid") or out.get("price"), 0.0)
+    limit_px = _sf(precision.get("limit_entry"), 0.0)
+    sl_px = _sf(precision.get("sl"), 0.0)
+    side = str(precision.get("side") or "NONE").upper()
+    atr_htf = max(1.2, _sf(out.get("atr"), 4.0))
+
+    if side not in ("BUY", "SELL") or price <= 1000.0 or limit_px <= 1000.0:
+        return default_ts
+
+    # ពិនិត្យថាតម្លៃចូលជិតតំបន់ POI ឬនៅ (បើនៅឆ្ងាយ មិនបាច់ទាញទៀន 5m ទេ)
+    zone_radius = max(min(atr_htf * 0.45, 3.20), 1.60)
+    in_zone = (sl_px < price <= limit_px + zone_radius) if side == "BUY" else (limit_px - zone_radius <= price < sl_px)
+    if not in_zone:
+        dist = abs(price - limit_px)
+        default_ts["reason_km"] = f"សល់ ${dist:.2f} ទៀតដល់តំបន់ POI — អាចដាក់ Pending Limit ឬចាំទៀន 5m បញ្ជាក់"
+        return default_ts
+
+    try:
+        if interval in ("1m", "5m"):
+            ltf_candles = out.get("candles") or []
+        else:
+            df_5m, _, _, raw_5m = fetch_gold_data("5m")
+            ltf_candles = _df_tail_to_candles(df_5m, basis=basis, raw_feed=raw_5m, limit=16)
+
+        return evaluate_two_stage_confirmation(
+            side=side,
+            price=price,
+            limit_entry=limit_px,
+            sl=sl_px,
+            atr_htf=atr_htf,
+            ltf_candles=ltf_candles,
+        )
+    except Exception as e:
+        print(f"[TWO_STAGE] fallback: {e}")
+        return default_ts
+
+
+def _attach_100_brains_fusion(
+    out: dict,
+    session_prof: dict[str, Any],
+    intermarket_1h: dict[str, Any],
+    circuit_breaker: dict[str, Any],
+    basis: float = 0.0,
+) -> tuple[dict, list[dict], list[dict], dict[str, Any]]:
+    """
+    បញ្ចូលខួរក្បាលទាំងអស់៖
+    - 100 Micro-Brains + V8 + Strict Sniper V3 (1H/4H)
+    - DXY/US10Y 1H Structure Lock
+    - Two-Stage 5m Confirmation
+    - Daily Drawdown Circuit Breaker (ការពារគណនី Cent $10-$50)
     """
     brain = dict(out.get("brain") or {})
+    hard_vetoes: list[dict] = []
+    market_only_vetoes: list[dict] = []
+    two_stage: dict[str, Any] = {
+        "stage": "WAITING_POI",
+        "in_poi_zone": False,
+        "confirmed": False,
+        "falling_knife": False,
+        "trigger_type": "NONE",
+        "ltf_score": 0,
+        "reason_km": "",
+    }
+
     try:
         from .reaksmey_desk import _build_100_brains
 
         flow = out.get("order_flow") or {}
         bid_pct = int(round(_sf(flow.get("buy_pct"), 50.0)))
         ask_pct = int(round(_sf(flow.get("sell_pct"), 50.0)))
-        tf1 = str(out.get("interval") or "15m")
+        tf1 = str(out.get("interval") or "1h").lower()
+        is_htf = tf1 in ("1h", "4h", "1d")
+
         price_now = _sf(out.get("bid") or out.get("price"), 0.0)
         qmath = analyze_quant_math(out.get("candles") or [], price_now)
         brain["quant_math"] = qmath
+        brain["intermarket_1h"] = intermarket_1h
+        brain["daily_drawdown_lock"] = circuit_breaker
 
         c100 = _build_100_brains(out, None, bid_pct, ask_pct, tf1)
         m100 = c100.get("matrix100") or {}
         dec100 = c100.get("decision") or {}
         prep100 = c100.get("prepare") or {}
-        vetoes = c100.get("vetoes") or []
+        raw_vetoes = c100.get("vetoes") or []
+
+        hard_vetoes, market_only_vetoes = classify_vetoes(raw_vetoes)
+
+        # បន្ថែម Hard VETO បើជាប់ Daily Drawdown Lock ឬ DXY/US10Y 1H បំបែកបញ្ច្រាសខ្លាំង
+        if circuit_breaker.get("locked"):
+            hard_vetoes.insert(0, {
+                "id": "DAILY_DD_LOCK",
+                "msg": circuit_breaker.get("reason_km") or "ចាក់សោរការពារគណនីប្រចាំថ្ងៃ (-4% / 2 Losses)",
+            })
 
         pass_100 = int(_sf(m100.get("pass_count"), c100.get("confluence_pct") or 0))
-        veto_100 = int(_sf(m100.get("veto_count"), len(vetoes)))
         stage_100 = str(c100.get("stage") or "WATCH").upper()
         side_100 = str(c100.get("target_side") or "NONE").upper()
 
@@ -581,28 +647,63 @@ def _attach_100_brains_fusion(out: dict) -> dict:
             v8_side if (v8_can and v8_side in ("BUY", "SELL"))
             else (side_100 if side_100 in ("BUY", "SELL") else v8_side)
         )
+
+        # ពិនិត្យ Intermarket DXY/US10Y 1H Lock សម្រាប់ 1H/4H
+        macro_hard_block = str(intermarket_1h.get("hard_block_side") or "NONE").upper()
+        if is_htf and plan_side in ("BUY", "SELL") and macro_hard_block == plan_side:
+            hard_vetoes.insert(0, {
+                "id": "DXY_1H_LOCK",
+                "msg": intermarket_1h.get("summary_km") or f"DXY/US10Y 1H បំបែកបញ្ច្រាសទិស {plan_side}",
+            })
+
+        # កែតម្រូវពិន្ទុបន្តិចបន្តួចតាមម៉ាក្រូ DXY/US10Y 1H
+        macro_adj = (
+            int(_sf(intermarket_1h.get("score_adj_buy"), 0)) if plan_side == "BUY"
+            else (int(_sf(intermarket_1h.get("score_adj_sell"), 0)) if plan_side == "SELL" else 0)
+        )
+        pass_100_eff = max(0, min(100, pass_100 + macro_adj))
+
         precision = _build_precision_levels(
             out,
             plan_side,
-            c100.get("plan") or {},
-            brain.get("plan") or brain.get("preview_plan") or out.get("setup") or {},
             qmath=qmath,
+            session_prof=session_prof,
         )
 
+        # ដំណាក់កាលទី ២៖ ផ្ទៀងផ្ទាត់ទៀន 5m (Two-Stage Confirmation) ពេលតម្លៃចូលតំបន់ POI
+        two_stage = _evaluate_two_stage_for_payload(out, precision, basis=basis)
+        brain["two_stage"] = two_stage
+
+        limit_only_mode = bool(market_only_vetoes or session_prof.get("prefer_limit"))
+        if two_stage.get("stage") == "TRIGGERED_CONFIRMED" and not market_only_vetoes and not session_prof.get("is_dead"):
+            # ទៀន 5m បញ្ជាក់បកក្បាលក្នុងតំបន់ POI រួចហើយ -> អនុញ្ញាតឱ្យចូលបាន!
+            limit_only_mode = False
+
+        if precision:
+            precision["limit_only"] = limit_only_mode
+            precision["two_stage_status"] = two_stage.get("stage", "WAITING_POI")
+            precision["two_stage_trigger"] = two_stage.get("trigger_type", "NONE")
+            brain["precision_plan"] = precision
+            brain["preview_plan"] = dict(precision)
+
         brain["brains100"] = {
-            "pass_count": pass_100,
-            "veto_count": veto_100,
+            "pass_count": pass_100_eff,
+            "veto_count": len(hard_vetoes),
             "verdict": c100.get("verdict", "WAIT"),
             "stage": stage_100,
             "side": side_100,
             "grade": c100.get("grade", "WAIT"),
             "action_code": dec100.get("action_code", "WAIT"),
             "regime_label": dec100.get("regime_label", "NEUTRAL"),
-            "chase_guard_km": m100.get("chase_guard_km", "SAFE ZONE"),
+            "chase_guard_km": (
+                f"LIMIT ONLY ({market_only_vetoes[0].get('msg', 'ហាមដេញ Market')})"
+                if market_only_vetoes else m100.get("chase_guard_km", "SAFE ZONE")
+            ),
             "headline_km": dec100.get("headline_km", ""),
             "summary_km": dec100.get("summary_km", ""),
             "why_km": (prep100.get("why_km") or [])[:3],
-            "vetoes": [{"id": v.get("id", "VETO"), "msg": v.get("msg", "")} for v in vetoes[:3]],
+            "vetoes": [{"id": v.get("id", "VETO"), "msg": v.get("msg", "")} for v in hard_vetoes[:3]],
+            "chase_warnings": [{"id": v.get("id", "CHASE"), "msg": v.get("msg", "")} for v in market_only_vetoes[:2]],
             "quadrants": m100.get("quadrants") or {},
             "pillars": [
                 {
@@ -615,85 +716,143 @@ def _attach_100_brains_fusion(out: dict) -> dict:
             ],
         }
 
-        if precision:
-            brain["precision_plan"] = precision
-            brain["preview_plan"] = dict(precision)
-
         reasons = list(brain.get("reasons") or [])
 
-        if vetoes:
+        # ពិនិត្យតម្រងរចនាសម្ព័ន្ធ Strict Sniper V3 + Two-Stage Falling Knife Guard
+        struct_block = str((precision or {}).get("struct_block_km") or "")
+        if two_stage.get("falling_knife"):
+            struct_block = two_stage.get("reason_km") or "ទៀន 5m កំពុងទម្លុះបញ្ច្រាសខ្លាំង — ផ្អាកចូលសិន"
+        elif two_stage.get("stage") == "ARMED_HOLD":
+            struct_block = two_stage.get("reason_km") or "ចូលតំបន់ POI ហើយ — រង់ចាំទៀន 5m បញ្ជាក់បកក្បាលសិន"
+
+        htf_counter, htf_counter_msg = _check_htf_counter_trend(out, tf1, plan_side)
+        if not struct_block and htf_counter and precision:
+            req_100b = 74 if tf1 == "1h" else 72
+            if pass_100_eff < req_100b or int(precision.get("confluence_count", 0)) < 2:
+                struct_block = htf_counter_msg
+
+        min_ev_req = 0.12 if tf1 == "4h" else (0.08 if tf1 == "1h" else 0.02)
+        min_rr_req = 1.65 if tf1 == "4h" else (1.55 if tf1 == "1h" else 1.45)
+
+        if session_prof.get("is_dead") or hard_vetoes:
             brain["can_trade"] = False
             brain["is_danger"] = True
             brain["status"] = "BLOCKED"
             brain["grade"] = "VETO"
             brain["icon"] = "shield-alert"
-            v_msg = f"[VETO] 100 Brains ({vetoes[0].get('id')}): {vetoes[0].get('msg')}"
+            if session_prof.get("is_dead"):
+                v_msg = f"[SESSION] {session_prof['name_km']}: {session_prof['strategy_km']}"
+            else:
+                v_msg = f"[VETO] ({hard_vetoes[0].get('id')}): {hard_vetoes[0].get('msg')}"
             if not reasons or reasons[0] != v_msg:
                 reasons.insert(0, v_msg)
             brain["reasons"] = reasons[:4]
 
-        elif v8_can and not v8_danger and v8_side in ("BUY", "SELL") and side_100 == v8_side and pass_100 >= 58:
-            fused_conf = min(98, max(v8_conf, pass_100) + (8 if pass_100 >= 66 else 4))
+        elif struct_block:
+            brain["can_trade"] = False
+            brain["is_danger"] = False
+            brain["status"] = "WAIT"
+            brain["grade"] = "ARMED" if two_stage.get("stage") == "ARMED_HOLD" else "WAIT"
+            brain["icon"] = "clock"
+            brain["action_km"] = (
+                f"ចូលតំបន់ POI ({tf1.upper()}) — ចាំទៀន 5m បញ្ជាក់"
+                if two_stage.get("stage") == "ARMED_HOLD"
+                else f"រង់ចាំចំណុចស្អាត ({tf1.upper()})"
+            )
+            brain["reasons"] = [f"[SNIPER GUARD] {struct_block}", *reasons[:2]]
+
+        elif (
+            v8_can
+            and not v8_danger
+            and v8_side in ("BUY", "SELL")
+            and side_100 == v8_side
+            and pass_100_eff >= (62 if is_htf else 58)
+            and precision is not None
+            and precision.get("valid_poi")
+            and precision.get("path_clear")
+            and precision.get("rr_limit", 0.0) >= min_rr_req
+            and precision.get("ev_r", 0.0) >= min_ev_req
+        ):
+            ts_bonus = 5 if two_stage.get("confirmed") else 0
+            fused_conf = min(98, max(v8_conf, pass_100_eff) + (8 if pass_100_eff >= 68 else 4) + ts_bonus)
             brain["confidence_score"] = fused_conf
-            brain["grade"] = "A++" if (pass_100 >= 68 and fused_conf >= 80) else "A+"
+            brain["grade"] = "A++" if (pass_100_eff >= 70 and fused_conf >= 82 and (precision.get("confluence_count", 0) >= 2 or two_stage.get("confirmed"))) else "A+"
             brain["icon"] = "check-circle"
-            if precision:
-                brain["plan"] = dict(precision)
-            sync_msg = f"[SYNC] 100 Brains ({pass_100}/100) + Quant Math (H={qmath.get('hurst', 0.5):.2f}) ស្របទិស {v8_side}"
+            brain["plan"] = dict(precision)
+            tag_mode = "5M CONFIRMED" if two_stage.get("confirmed") else ("LIMIT ONLY" if limit_only_mode else "SYNC")
+            sync_msg = (
+                f"[{tag_mode}] 100B ({pass_100_eff}/100) + Quant (H={qmath.get('hurst', 0.5):.2f} | EV {precision['ev_r']:+.2f}R) "
+                f"ស្របទិស {v8_side}"
+            )
             reasons.insert(0, sync_msg)
             brain["reasons"] = reasons[:4]
 
         elif (
             not v8_danger
             and not v8_can
-            and stage_100 in ("BUY", "SELL")
-            and pass_100 >= 64
+            and side_100 in ("BUY", "SELL")
+            and pass_100_eff >= (64 if is_htf else 60)
             and precision is not None
-            and precision["rr_limit"] >= 1.50
-            and precision.get("ev_r", 0.0) > 0.0
+            and precision.get("valid_poi")
+            and precision.get("path_clear")
+            and precision.get("rr_limit", 0.0) >= min_rr_req
+            and precision.get("ev_r", 0.0) >= min_ev_req
         ):
+            ts_bonus = 4 if two_stage.get("confirmed") else 0
             brain["can_trade"] = True
             brain["status"] = "READY"
-            brain["side"] = stage_100
-            brain["grade"] = "A+" if pass_100 >= 74 else "A"
-            brain["confidence_score"] = pass_100
-            brain["icon"] = "layers"
+            brain["side"] = side_100
+            brain["grade"] = "A+" if (pass_100_eff + ts_bonus) >= 74 else ("A" if pass_100_eff >= 68 else "B+")
+            brain["confidence_score"] = min(96, pass_100_eff + ts_bonus)
+            brain["icon"] = "target" if limit_only_mode else "layers"
             brain["plan"] = dict(precision)
-            brain["action_km"] = dec100.get("headline_km") or f"100 Brains អនុម័ត {stage_100} ({pass_100}/100)"
+            if two_stage.get("confirmed"):
+                brain["action_km"] = f"5m បញ្ជាក់ ({two_stage['trigger_type']}) — ចូល {side_100} @ ${precision['market_entry']:.2f}"
+            elif limit_only_mode:
+                brain["action_km"] = f"ដាក់ {side_100} LIMIT @ ${precision['limit_entry']:.2f} (ហាមដេញ Market)"
+            else:
+                brain["action_km"] = dec100.get("headline_km") or f"100 Brains អនុម័ត {side_100} ({pass_100_eff}/100)"
             why_100 = (prep100.get("why_km") or [])[:2]
             brain["reasons"] = [
-                f"[100B+MATH] {stage_100} ({pass_100}/100 | Fill {precision['fill_prob_pct']:.0f}% | EV {precision['ev_r']:+.2f}R)",
+                f"[{'5M OK' if two_stage.get('confirmed') else ('LIMIT' if limit_only_mode else '100B+MATH')}] {side_100} ({pass_100_eff}/100 | Fill {precision['fill_prob_pct']:.0f}% | EV {precision['ev_r']:+.2f}R)",
                 *why_100,
             ][:4]
 
-        elif v8_can and side_100 in ("BUY", "SELL") and side_100 != v8_side and pass_100 >= 62:
+        elif v8_can and side_100 in ("BUY", "SELL") and side_100 != v8_side and pass_100_eff >= 62:
             brain["can_trade"] = False
             brain["status"] = "WAIT"
             brain["grade"] = "WAIT"
             brain["icon"] = "clock"
             brain["reasons"] = [
-                f"[WAIT] V8 ({v8_side}) ផ្ទុយ 100 Brains ({side_100} {pass_100}/100) — រង់ចាំស្របទិសគ្នាសិន",
+                f"[WAIT] V8 ({v8_side}) ផ្ទុយ 100 Brains ({side_100} {pass_100_eff}/100) — រង់ចាំស្របទិសគ្នាសិន",
                 *reasons[:2],
             ]
 
         else:
+            if is_htf and v8_can and precision and (precision.get("ev_r", 0.0) < min_ev_req or precision.get("rr_limit", 0.0) < min_rr_req):
+                brain["can_trade"] = False
+                brain["status"] = "WAIT"
+                brain["grade"] = "WAIT"
+                brain["icon"] = "clock"
+                reasons.insert(0, f"[MATH GUARD] EV ({precision.get('ev_r', 0.0):+.2f}R) ឬ R:R ({precision.get('rr_limit', 0.0):.1f}:1) មិនទាន់ដល់ស្តង់ដា {tf1.upper()}")
+                brain["reasons"] = reasons[:4]
             if precision and not brain.get("preview_plan"):
                 brain["preview_plan"] = dict(precision)
-            if pass_100 > 0:
-                brain["confidence_score"] = int(round((v8_conf * 0.5) + (pass_100 * 0.5)))
+            if pass_100_eff > 0:
+                brain["confidence_score"] = int(round((v8_conf * 0.5) + (pass_100_eff * 0.5)))
 
     except Exception as e:
         print(f"[100_BRAINS_FUSION] fallback: {e}")
 
     out["brain"] = brain
-    return out
+    return out, hard_vetoes, market_only_vetoes, two_stage
 
 
 def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     out = dict(payload)
     basis = float(out.get("basis_offset") or 0.0)
     price = float(out.get("price") or 0.0)
-    interval = str(out.get("interval") or "15m")
+    interval = str(out.get("interval") or "1h").lower()
 
     f_mtf = extras_executor.submit(get_mtf_confluence)
     f_news = extras_executor.submit(fetch_usd_news)
@@ -702,6 +861,7 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     f_san = extras_executor.submit(check_cross_source_sanity, price, basis)
     f_smt = extras_executor.submit(get_smt_divergence, gold_df, interval)
     f_scan = extras_executor.submit(get_mtf_scanner)
+    f_inter = extras_executor.submit(get_intermarket_1h_lock)
 
     def _safe_res(fut, default):
         try:
@@ -728,16 +888,122 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
         "detail_km": "", "silver_px": None, "strength": 0,
     })
     out["tf_scanner"] = _safe_res(f_scan, {"items": [], "best": None})
+    intermarket_1h = _safe_res(f_inter, {
+        "ready": False, "dxy_dir": "NEUTRAL", "us10y_dir": "NEUTRAL",
+        "gold_bias": "NEUTRAL", "hard_block_side": "NONE",
+        "score_adj_buy": 0, "score_adj_sell": 0,
+        "summary_km": "ម៉ាក្រូ 1H (DXY/US10Y)៖ ស្មើ",
+    })
+    out["intermarket_1h"] = intermarket_1h
+
     out["brain"] = _evaluate_brain_v8(out, basis=basis)
 
-    # ១) បញ្ចូលខួរក្បាល 100 Micro-Brains + EV-Max Optimal Limit + Smart Plan Lock
-    out = _attach_100_brains_fusion(out)
+    # ១) គណនា Session Clock + Daily Drawdown Lock + 100 Brains + Strict Sniper V3 + Two-Stage 5m
+    session_prof = get_session_profile()
+    circuit_breaker = shadow_audit.get_circuit_breaker_status()
+    out, hard_vetoes, market_only_vetoes, two_stage = _attach_100_brains_fusion(
+        out,
+        session_prof,
+        intermarket_1h,
+        circuit_breaker,
+        basis=basis,
+    )
+    out["two_stage"] = two_stage
 
-    # ២) រត់ Super-AI Council (8 អង្គភាព: Macro + News + Timing + Expert + Watchdog + Final Auditor)
+    # ២) រត់ Super-AI Council (8 អង្គភាព)
     try:
         out = super_ai_council.evaluate_and_verify(out)
     except Exception as e:
         print(f"[SUPER_COUNCIL] fallback: {e}")
+
+    # ៣) បង្កើត Master Session & Cent-Account Sniper Deck
+    try:
+        brain_now = out.get("brain") or {}
+        precision = brain_now.get("precision_plan")
+        deck = build_session_master_deck(
+            out,
+            session_prof,
+            precision,
+            hard_vetoes,
+            market_only_vetoes,
+        )
+        deck["two_stage"] = two_stage
+        deck["intermarket_1h"] = intermarket_1h
+        deck["circuit_breaker"] = circuit_breaker
+
+        if circuit_breaker.get("locked"):
+            deck["exec_mode"] = "HARD_BLOCK"
+            deck["headline_km"] = "ចាក់សោរការពារគណនីប្រចាំថ្ងៃ (Daily DD Lock)"
+            deck["reason_km"] = circuit_breaker.get("reason_km") or "ឈប់ជួញដូរថ្ងៃនេះដើម្បីការពារគណនី Cent"
+        elif precision and deck.get("exec_mode") in ("LIMIT_ONLY", "MARKET_OR_LIMIT"):
+            sb = str(precision.get("struct_block_km") or "")
+            if two_stage.get("falling_knife") or two_stage.get("stage") == "ARMED_HOLD":
+                deck["exec_mode"] = "WAIT"
+                deck["headline_km"] = f"ចូលតំបន់ POI ({interval.upper()}) — ចាំទៀន 5m បញ្ជាក់"
+                deck["reason_km"] = two_stage.get("reason_km") or "រង់ចាំទៀន 5m បិទបកក្បាលសិន"
+            elif sb or (not brain_now.get("can_trade") and interval in ("1h", "4h")):
+                deck["exec_mode"] = "WAIT"
+                deck["headline_km"] = f"រង់ចាំចំណុចស្អាត ({interval.upper()})"
+                deck["reason_km"] = sb or (brain_now.get("reasons") or ["កំពុងរង់ចាំចំណុច POI និង R:R ស្តង់ដា"])[0]
+            elif two_stage.get("confirmed") and not session_prof.get("is_dead") and not hard_vetoes:
+                deck["exec_mode"] = "MARKET_OR_LIMIT"
+                deck["headline_km"] = f"5m បញ្ជាក់ ({two_stage['trigger_type']}) — ចូល {deck['side']} ឥឡូវ!"
+                deck["reason_km"] = two_stage.get("reason_km") or deck.get("reason_km", "")
+
+        out["session_deck"] = deck
+    except Exception as e:
+        print(f"[SESSION_DECK] fallback: {e}")
+
+    # ៤) Shadow Auto-Audit Logger (តាមដានលទ្ធផលពិត 30 ថ្ងៃដោយស្វ័យប្រវត្តិ មិនបន្ថែមទំងន់ WebSocket)
+    try:
+        candles = out.get("candles") or []
+        last_hi = _sf(candles[-1].get("high"), price) if candles else price
+        last_lo = _sf(candles[-1].get("low"), price) if candles else price
+        spread_v = max(0.15, _sf(out.get("spread"), 0.25))
+
+        brain_now = out.get("brain") or {}
+        precision = brain_now.get("precision_plan") or {}
+        deck_now = out.get("session_deck") or {}
+
+        cand_sig = None
+        if (
+            brain_now.get("can_trade")
+            and deck_now.get("exec_mode") in ("LIMIT_ONLY", "MARKET_OR_LIMIT")
+            and precision.get("plan_id")
+            and not circuit_breaker.get("locked")
+        ):
+            is_mkt = (deck_now.get("exec_mode") == "MARKET_OR_LIMIT" and two_stage.get("confirmed"))
+            side_s = str(precision.get("side") or "").upper()
+            cand_sig = {
+                "signal_id": f"XAU_{interval.upper()}_{side_s}_{precision['plan_id']}",
+                "side": side_s,
+                "order_type": "MARKET" if is_mkt else "LIMIT",
+                "entry": precision["market_entry"] if is_mkt else precision["limit_entry"],
+                "sl": precision["sl"],
+                "be": precision["be"],
+                "tp1": precision["tp1"],
+                "session_code": session_prof.get("code", "NORMAL"),
+            }
+
+        audit_full = shadow_audit.sync_and_audit(
+            tf=interval,
+            price=price,
+            high=last_hi,
+            low=last_lo,
+            spread=spread_v,
+            candidate_signal=cand_sig,
+        )
+        out["shadow_audit"] = {
+            "total_trades": audit_full["total_trades"],
+            "wins": audit_full["wins"],
+            "losses": audit_full["losses"],
+            "win_rate_pct": audit_full["win_rate_pct"],
+            "profit_factor": audit_full["profit_factor"],
+            "net_r": audit_full["net_r"],
+            "circuit_breaker": audit_full["circuit_breaker"],
+        }
+    except Exception as e:
+        print(f"[SHADOW_AUDIT] sync fallback: {e}")
 
     return out
 
