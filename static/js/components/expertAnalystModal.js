@@ -25,6 +25,7 @@ const EXP_SVG = {
   activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
   globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   wallet: '<path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
 };
 
 function eIcon(name, cls = 'w-3.5 h-3.5') {
@@ -38,10 +39,12 @@ class ExpertAnalystModal {
     this.visible = false;
     this.minimized = false;
     this.userMoved = false;
+    this._rescanning = false;
     this.selectedTier = this._loadTier();
     this.lastData = null;
     this.lastPlan = null;
     this.lastDeck = null;
+    this.lastFusion = null;
     this.lastInterval = '1h';
     this.livePrice = 0;
     this.liveBid = 0;
@@ -86,7 +89,7 @@ class ExpertAnalystModal {
       this.el = div;
     }
 
-    this.el.className = 'hidden fixed z-[9998] w-[min(390px,calc(100vw-16px))] max-h-[calc(100vh-24px)] rounded-2xl bg-[#09061a]/96 backdrop-blur-2xl border border-violet-400/40 shadow-[0_24px_64px_rgba(0,0,0,.85)] overflow-hidden flex flex-col select-none';
+    this.el.className = 'hidden fixed z-[9998] w-[min(395px,calc(100vw-16px))] max-h-[calc(100vh-24px)] rounded-2xl bg-[#09061a]/96 backdrop-blur-2xl border border-violet-400/40 shadow-[0_24px_64px_rgba(0,0,0,.85)] overflow-hidden flex flex-col select-none';
     this.el.style.right = '14px';
     this.el.style.top = '72px';
 
@@ -98,13 +101,14 @@ class ExpertAnalystModal {
           <span id="expHeadDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
           <div class="min-w-0">
             <div class="text-xs font-black text-amber-300 truncate">អ្នកជំនាញវិភាគកម្រិតខ្ពស់ (<span id="expTfLabel">1H</span>)</div>
-            <div class="text-[9px] text-slate-400 truncate">Strict Sniper V3 | Closed-Candle Structure &amp; News Shield</div>
+            <div class="text-[9px] text-slate-400 truncate">Master Fusion V3 | ICT/SMC &amp; News Shield</div>
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0 tabular-nums">
           <span id="expCandleTimer" class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-[9px] font-black text-sky-300">--:--</span>
-          <button id="expBtnMin" type="button" title="បង្រួម/ពង្រីក" class="w-6 h-6 rounded-lg bg-white/8 hover:bg-white/18 text-slate-200 flex items-center justify-center active:scale-95 transition">${eIcon('minus', 'w-3.5 h-3.5')}</button>
-          <button id="expBtnClose" type="button" title="បិទ" class="w-6 h-6 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 flex items-center justify-center active:scale-95 transition">${eIcon('x', 'w-3.5 h-3.5')}</button>
+          <button id="expBtnRescan" type="button" title="វិភាគទិន្នន័យផ្សារថ្មីភ្លាមៗ (Rescan)" class="w-6 h-6 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 flex items-center justify-center active:scale-95 transition cursor-pointer">${eIcon('refresh', 'w-3 h-3')}</button>
+          <button id="expBtnMin" type="button" title="បង្រួម/ពង្រីក" class="w-6 h-6 rounded-lg bg-white/8 hover:bg-white/18 text-slate-200 flex items-center justify-center active:scale-95 transition cursor-pointer">${eIcon('minus', 'w-3.5 h-3.5')}</button>
+          <button id="expBtnClose" type="button" title="បិទ" class="w-6 h-6 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 flex items-center justify-center active:scale-95 transition cursor-pointer">${eIcon('x', 'w-3.5 h-3.5')}</button>
         </div>
       </div>
 
@@ -138,7 +142,7 @@ class ExpertAnalystModal {
           </button>
         </div>
 
-        <!-- 6-Gate Institutional Checklist (ពិតប្រាកដ ១០០%) -->
+        <!-- 6-Gate Institutional Checklist -->
         <div class="rounded-xl bg-white/[.03] border border-white/10 p-2.5 space-y-1.5">
           <div class="flex items-center justify-between text-[9.5px] font-black text-slate-300 uppercase">
             <span>ការត្រួតពិនិត្យស្ថាប័ន ៦ ជាន់</span>
@@ -150,7 +154,7 @@ class ExpertAnalystModal {
           </div>
         </div>
 
-        <!-- Standardized Execution Ticket (បង្ហាញតែពេលឆ្លងតម្រង >= 65% និងគ្មាន Block!) -->
+        <!-- Standardized Execution Ticket (បង្ហាញតែពេលឆ្លងតម្រង >= 65% និងគ្មាន Block) -->
         <div id="expTicketSection" class="hidden rounded-xl bg-[#0c0822] border-2 border-emerald-400/50 p-2.5 space-y-2">
           <div class="flex items-center justify-between gap-1.5 text-[9.5px] tabular-nums">
             <div class="flex items-center gap-1.5 min-w-0">
@@ -258,17 +262,33 @@ class ExpertAnalystModal {
   }
 
   _bindTriggerButtons() {
-    // ភ្ជាប់គ្រប់ប៊ូតុងដែលអាចប្រើដើម្បីបើកផ្ទាំងអ្នកជំនាញ (រក្សាភាពស៊ីគ្នាជាមួយ index.html)
-    ['btnExpertAnalyst', 'btnExpertModal', 'btnProAnalyst', 'expertAnalystBtn'].forEach((id) => {
-      const btn = $(id);
-      if (btn && !btn.dataset.expBound) {
-        btn.dataset.expBound = '1';
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          this.toggle();
-        });
+    let btn = ['btnExpertAnalyst', 'btnExpertModal', 'btnProAnalyst', 'expertAnalystBtn']
+      .map((id) => $(id))
+      .find(Boolean);
+
+    // បង្កើតប៊ូតុងពណ៌លឿង "អ្នកជំនាញវិភាគកម្រិតខ្ពស់" នៅជាប់ប៊ូតុង "បង្ហាញ AI" ដោយស្វ័យប្រវត្តិ
+    if (!btn) {
+      const anchor = $('chkAiPanel')?.closest('label')
+        || $('chkScanner')?.closest('label')
+        || document.querySelector('button[data-tf="1d"]')?.parentElement;
+      const bar = anchor?.parentElement;
+      if (bar) {
+        btn = document.createElement('button');
+        btn.id = 'btnExpertAnalyst';
+        btn.type = 'button';
+        btn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-[#070b13] text-[10.5px] font-black shadow-[0_0_16px_rgba(251,191,36,.35)] active:scale-95 transition cursor-pointer shrink-0';
+        btn.innerHTML = `${eIcon('target', 'w-3.5 h-3.5')}<span>អ្នកជំនាញវិភាគកម្រិតខ្ពស់ (<span id="expBtnTf">${this.lastInterval.toUpperCase()}</span>)</span>`;
+        bar.appendChild(btn);
       }
-    });
+    }
+
+    if (btn && !btn.dataset.expBound) {
+      btn.dataset.expBound = '1';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.toggle();
+      });
+    }
   }
 
   _bindEvents() {
@@ -276,6 +296,7 @@ class ExpertAnalystModal {
 
     $('expBtnClose')?.addEventListener('click', () => this.close());
     $('expBtnMin')?.addEventListener('click', () => this.setMinimized(!this.minimized));
+    $('expBtnRescan')?.addEventListener('click', () => this._triggerRescan());
 
     this.el.addEventListener('click', (e) => {
       const tBtn = e.target.closest('[data-exp-tier]');
@@ -298,7 +319,8 @@ class ExpertAnalystModal {
         const p = this.lastPlan;
         const tier = this.lastDeck?.cent_account?.tiers?.[this.selectedTier];
         const lotTxt = tier ? ` | CentLot ${Number(tier.cent_lot).toFixed(2)}` : '';
-        const modeTxt = this.lastDeck?.exec_mode === 'MARKET_OR_LIMIT' ? `${p.side} MARKET/LIMIT` : `${p.side} LIMIT`;
+        const mode = this.lastFusion?.exec_mode || this.lastDeck?.exec_mode;
+        const modeTxt = mode === 'MARKET_OR_LIMIT' ? `${p.side} MARKET/LIMIT` : `${p.side} LIMIT`;
         const txt = `${modeTxt} | Limit ${Number(p.limit_entry).toFixed(2)} | SL ${Number(p.sl).toFixed(2)} | BE ${Number(p.be || p.be_trigger).toFixed(2)} | TP1 ${Number(p.tp1).toFixed(2)} | TP2 ${Number(p.tp2).toFixed(2)} | TP3 ${Number(p.tp3).toFixed(2)}${lotTxt}`;
         this._copyText(txt, e.target.closest('#expCopyAllBtn'));
         return;
@@ -306,7 +328,8 @@ class ExpertAnalystModal {
 
       if (e.target.closest('#expPlotBtn') && this.lastPlan) {
         const p = this.lastPlan;
-        const entryPx = this.lastDeck?.exec_mode === 'MARKET_OR_LIMIT'
+        const mode = this.lastFusion?.exec_mode || this.lastDeck?.exec_mode;
+        const entryPx = mode === 'MARKET_OR_LIMIT'
           ? (this.livePrice || p.market_entry || p.limit_entry)
           : p.limit_entry;
         tpslTracker.openModal(-1);
@@ -325,7 +348,9 @@ class ExpertAnalystModal {
     bus.on('interval:changed', ({ interval }) => {
       if (interval) {
         this.lastInterval = interval;
-        if ($('expTfLabel')) $('expTfLabel').textContent = String(interval).toUpperCase();
+        const up = String(interval).toUpperCase();
+        if ($('expTfLabel')) $('expTfLabel').textContent = up;
+        if ($('expBtnTf')) $('expBtnTf').textContent = up;
       }
     });
 
@@ -365,6 +390,24 @@ class ExpertAnalystModal {
     window.addEventListener('resize', () => this._clampToViewport(), { passive: true });
   }
 
+  async _triggerRescan() {
+    if (this._rescanning) return;
+    this._rescanning = true;
+    const btn = $('expBtnRescan');
+    if (btn) { btn.disabled = true; btn.classList.add('animate-spin'); }
+    try {
+      const res = await fetch(`/api/mobile/rescan?tf=${encodeURIComponent(this.lastInterval)}`, { method: 'POST' });
+      const json = await res.json();
+      if (res.ok && json?.ok && json.payload) {
+        this.update(json.payload);
+        bus.emit('market:full', { data: json.payload, fromCache: false, interval: this.lastInterval });
+      }
+    } catch {} finally {
+      this._rescanning = false;
+      if (btn) { btn.disabled = false; btn.classList.remove('animate-spin'); }
+    }
+  }
+
   async _resetDailyDdLock(btn) {
     if (!btn) return;
     const old = btn.innerHTML;
@@ -374,7 +417,12 @@ class ExpertAnalystModal {
       const res = await fetch('/api/mobile/audit/reset-lock', { method: 'POST' });
       if (res.ok) {
         btn.textContent = 'ដោះសោរជោគជ័យ — កំពុងផ្ទុកទិន្នន័យថ្មី...';
-        setTimeout(() => { btn.classList.add('hidden'); btn.disabled = false; btn.innerHTML = old; }, 1200);
+        setTimeout(() => {
+          btn.classList.add('hidden');
+          btn.disabled = false;
+          btn.innerHTML = old;
+          this._triggerRescan();
+        }, 800);
       } else {
         btn.textContent = 'មិនអាចដោះសោរបាន (ពិនិត្យ API Key)';
         setTimeout(() => { btn.disabled = false; btn.innerHTML = old; }, 1800);
@@ -515,6 +563,8 @@ class ExpertAnalystModal {
 
     const brain = data.brain || {};
     const deck = data.session_deck || null;
+    const mf = data.master_fusion || null;
+    const ict = data.ict_smc || brain.ict_smc || {};
     const plan = brain.precision_plan || brain.plan || brain.preview_plan || null;
     const struct = data.chart_structure || brain.chart_structure || {};
     const newsSh = data.news_shield || brain.news_shield || {};
@@ -524,6 +574,7 @@ class ExpertAnalystModal {
     const cb = audit.circuit_breaker || deck?.circuit_breaker || {};
 
     this.lastDeck = deck;
+    this.lastFusion = mf;
     this.lastPlan = plan;
 
     const px = this.livePrice || toNum(data.bid ?? data.price) || 0;
@@ -532,13 +583,15 @@ class ExpertAnalystModal {
     this.liveAsk = toNum(data.ask) ?? (px + spd);
     this.liveSpread = spd;
 
-    if ($('expTfLabel')) $('expTfLabel').textContent = this.lastInterval.toUpperCase();
+    const tfUp = this.lastInterval.toUpperCase();
+    if ($('expTfLabel')) $('expTfLabel').textContent = tfUp;
+    if ($('expBtnTf')) $('expBtnTf').textContent = tfUp;
     if ($('expPriceNow') && px > 1000) $('expPriceNow').textContent = `$${px.toFixed(2)}`;
     if ($('expBidAsk') && px > 1000) {
       $('expBidAsk').textContent = `Bid $${this.liveBid.toFixed(2)} | Ask $${this.liveAsk.toFixed(2)} | Spd $${spd.toFixed(2)}`;
     }
 
-    const score = Number(deck?.master_score ?? brain.confidence_score ?? 0);
+    const score = Number(mf?.master_score ?? deck?.master_score ?? brain.confidence_score ?? 0);
     if ($('expScorePill')) $('expScorePill').textContent = `SCORE ${score}%`;
 
     if ($('expAuditMini')) {
@@ -550,8 +603,8 @@ class ExpertAnalystModal {
         : '30d Audit: កំពុងកត់ត្រា 1H/4H';
     }
 
-    // 1. បង្កើត 6-Gate Institutional Checklist ពិតប្រាកដ
-    const side = String(plan?.side || deck?.side || brain.side || 'NONE').toUpperCase();
+    // 1. 6-Gate Institutional Checklist
+    const side = String(plan?.side || mf?.verdict || deck?.side || brain.side || 'NONE').toUpperCase();
     const g1 = Boolean(struct.ready && !struct.whip_spike_detected && (struct.blocked_side !== side));
     const g2 = !newsSh.blocked;
     const g3 = !(inter.hard_block_side && inter.hard_block_side === side);
@@ -559,11 +612,12 @@ class ExpertAnalystModal {
     const g5 = Boolean(!ts2.falling_knife && ts2.stage !== 'ARMED_HOLD');
     const g6 = Boolean(!deck?.session?.is_dead && !cb.locked && Number(plan?.ev_r || 0) > 0 && score >= MIN_EXPERT_SCORE);
 
+    const ictTag = ict.ready && ict.setup_badge && ict.setup_badge !== 'NO_SMC_POI' ? ict.setup_badge : `POI (${plan?.confluence_count || 1}x)`;
     const gates = [
       { ok: g1, lbl: `ក្រាហ្វ៖ ${struct.structure === 'BULLISH_STRUCTURE' ? 'ឡើង HH/HL' : (struct.structure === 'BEARISH_STRUCTURE' ? 'ចុះ LH/LL' : `${struct.zone || 'RANGE'} ${Math.round(struct.range_pos_pct || 50)}%`)}` },
       { ok: g2, lbl: g2 ? 'ព័ត៌មាន USD៖ ស្រឡះ' : `News: ${newsSh.event_title || 'FREEZE'}` },
       { ok: g3, lbl: inter.ready ? `DXY ${inter.dxy_dir} | 10Y ${inter.us10y_dir}` : 'DXY/10Y: ស្មើ' },
-      { ok: g4, lbl: g4 ? `POI ពិត (${plan.confluence_count || 1}x)` : 'គ្មាន POI / ជាប់ជញ្ជាំង' },
+      { ok: g4, lbl: g4 ? ictTag : 'គ្មាន POI / ជាប់ជញ្ជាំង' },
       { ok: g5, lbl: ts2.confirmed ? `5m OK (${ts2.trigger_type})` : (ts2.falling_knife ? '5m Falling Knife' : '5m Standby') },
       { ok: g6, lbl: cb.locked ? 'Daily DD Lock' : `EV ${Number(plan?.ev_r || 0) >= 0 ? '+' : ''}${Number(plan?.ev_r || 0).toFixed(2)}R` },
     ];
@@ -579,11 +633,11 @@ class ExpertAnalystModal {
       `).join('');
     }
     if ($('expMacroTxt')) {
-      $('expMacroTxt').textContent = inter.summary_km || 'ម៉ាក្រូ 1H (DXY/US10Y)៖ គ្មានសម្ពាធខ្លាំង';
+      $('expMacroTxt').textContent = mf?.macro_line_km || inter.summary_km || 'ម៉ាក្រូ 1H (DXY/US10Y)៖ គ្មានសម្ពាធខ្លាំង';
     }
 
-    // 2. សម្រេចចិត្តបើកឬបិទតារាងចូលផ្សារ (ហាមបើកតារាងដាច់ខាតបើ < 65% ឬជាប់ Block/WAIT!)
-    const execMode = String(deck?.exec_mode || 'WAIT').toUpperCase();
+    // 2. សម្រេចចិត្តបើកឬបិទតារាងចូលផ្សារ (ហាមបើកតារាងដាច់ខាតបើ < 65% ឬជាប់ Block/WAIT)
+    const execMode = String(mf?.exec_mode || deck?.exec_mode || 'WAIT').toUpperCase();
     const canShowTicket = Boolean(
       (execMode === 'LIMIT_ONLY' || execMode === 'MARKET_OR_LIMIT')
       && score >= MIN_EXPERT_SCORE
@@ -601,6 +655,8 @@ class ExpertAnalystModal {
     const headEl = $('expHeadline');
     const reasonEl = $('expReason');
     const unlockBtn = $('expUnlockDdBtn');
+    const headlineKm = mf?.headline_km || deck?.headline_km || brain.action_km || '';
+    const reasonKm = mf?.reason_km || deck?.reason_km || '';
 
     if (unlockBtn) unlockBtn.classList.toggle('hidden', !cb.locked);
 
@@ -608,8 +664,8 @@ class ExpertAnalystModal {
       if (vCard) vCard.className = 'rounded-xl bg-rose-950/55 border border-rose-500/60 p-2.5 space-y-1.5';
       if (hDot) hDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0';
       if (modeTag) { modeTag.textContent = 'HARD BLOCK'; modeTag.className = 'px-2 py-0.5 rounded-md bg-rose-500/25 border border-rose-400/50 text-[9px] font-black text-rose-200 uppercase'; }
-      if (headEl) { headEl.className = 'inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-black text-rose-300 leading-snug'; headEl.innerHTML = `${eIcon('shield-alert', 'w-4 h-4')}<span>${escHtml(deck?.headline_km || 'ផ្អាកជួញដូរ — ការពារដើមទុន')}</span>`; }
-      if (reasonEl) reasonEl.textContent = deck?.reason_km || newsSh.reason_km || cb.reason_km || 'ជាប់លក្ខខណ្ឌការពារគណនី';
+      if (headEl) { headEl.className = 'inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-black text-rose-300 leading-snug'; headEl.innerHTML = `${eIcon('shield-alert', 'w-4 h-4')}<span>${escHtml(headlineKm || 'ផ្អាកជួញដូរ — ការពារដើមទុន')}</span>`; }
+      if (reasonEl) reasonEl.textContent = reasonKm || newsSh.reason_km || cb.reason_km || 'ជាប់លក្ខខណ្ឌការពារគណនី';
     } else if (canShowTicket) {
       const isBuy = side === 'BUY';
       const isMkt = execMode === 'MARKET_OR_LIMIT';
@@ -623,18 +679,18 @@ class ExpertAnalystModal {
       }
       if (headEl) {
         headEl.className = `inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-black ${isMkt ? (isBuy ? 'text-emerald-300' : 'text-rose-300') : 'text-amber-300'} leading-snug`;
-        headEl.innerHTML = `${eIcon(isMkt ? (isBuy ? 'trending-up' : 'trending-down') : 'target', 'w-4 h-4')}<span>${escHtml(deck?.headline_km || `${side} LIMIT @ $${Number(plan.limit_entry).toFixed(2)}`)}</span>`;
+        headEl.innerHTML = `${eIcon(isMkt ? (isBuy ? 'trending-up' : 'trending-down') : 'target', 'w-4 h-4')}<span>${escHtml(headlineKm || `${side} LIMIT @ $${Number(plan.limit_entry).toFixed(2)}`)}</span>`;
       }
-      if (reasonEl) reasonEl.textContent = deck?.reason_km || struct.summary_km || '--';
+      if (reasonEl) reasonEl.textContent = reasonKm || struct.summary_km || '--';
     } else {
       if (vCard) vCard.className = 'rounded-xl bg-black/50 border border-sky-400/35 p-2.5 space-y-1.5';
       if (hDot) hDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 shrink-0';
       if (modeTag) { modeTag.textContent = 'WAIT / STAND DOWN'; modeTag.className = 'px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/40 text-[9px] font-black text-sky-200 uppercase'; }
-      if (headEl) { headEl.className = 'inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-black text-sky-300 leading-snug'; headEl.innerHTML = `${eIcon('clock', 'w-4 h-4')}<span>${escHtml(deck?.headline_km || `រង់ចាំចំណុចស្អាត (${this.lastInterval.toUpperCase()})`)}</span>`; }
+      if (headEl) { headEl.className = 'inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-black text-sky-300 leading-snug'; headEl.innerHTML = `${eIcon('clock', 'w-4 h-4')}<span>${escHtml(headlineKm || `រង់ចាំចំណុចស្អាត (${tfUp})`)}</span>`; }
       if (reasonEl) {
         reasonEl.textContent = score < MIN_EXPERT_SCORE
           ? `ពិន្ទុរួមត្រឹម ${score}% (ទាបជាងស្តង់ដា ${MIN_EXPERT_SCORE}%) — ហាមចូលជើងខ្សោយ`
-          : (deck?.reason_km || plan?.struct_block_km || struct.summary_km || 'កំពុងរង់ចាំចំណុចបញ្ជាក់ស្ថាប័ន');
+          : (reasonKm || plan?.struct_block_km || struct.summary_km || 'កំពុងរង់ចាំចំណុចបញ្ជាក់ស្ថាប័ន');
       }
     }
 

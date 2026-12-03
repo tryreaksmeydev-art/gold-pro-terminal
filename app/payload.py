@@ -275,9 +275,10 @@ def _get_valid_locked_plan(
     blocked_side: str = "NONE",
 ) -> dict[str, Any] | None:
     """
-    Stable Plan Lock៖
-    - មិនលុបសោរពេល Tick ញ័រ ឬ EV លោតមួយភ្លែតទេ (បញ្ឈប់បញ្ហា Limit លោតដូរ ១០០%)
-    - ដោះសោរតែពេល៖ ទិសផ្លាស់ប្តូរ / ប៉ះ SL ឬ TP1 / ផុត TTL / តម្លៃរត់ចោលហួស BE ឬ > 1.35x max_limit_dist
+    Stable Plan Lock + Smart Impulse Auto-Release:
+    - មិនលុបសោរពេល Tick ញ័រមួយភ្លែតទេ (បញ្ឈប់បញ្ហា Limit លោតដូរ ១០០%)
+    - ដោះសោរស្វ័យប្រវត្តិពេល៖ ប៉ះ SL/TP1, ផុត TTL, តម្លៃបុកហួសឆ្ងាយ > 1.35x max_limit_dist,
+      ឬផែនការមិនទាន់ប៉ះតែ R:R ធ្លាក់ក្រោម 1.35 / EV < -0.15R
     """
     with _plan_lock:
         locked = _locked_plans.get(interval)
@@ -289,6 +290,7 @@ def _get_valid_locked_plan(
             _locked_plans.pop(interval, None)
             return None
         if not locked.get("valid_poi") or not locked.get("path_clear"):
+            _locked_plans.pop(interval, None)
             return None
         if now_ts > int(locked.get("expires_ts", 0)):
             _locked_plans.pop(interval, None)
@@ -302,6 +304,9 @@ def _get_valid_locked_plan(
             return None
 
         ever_filled = bool(locked.get("ever_filled", False))
+        if not ever_filled and (_sf(locked.get("rr_limit"), 0.0) < 1.35 or _sf(locked.get("ev_r"), 0.0) < -0.15):
+            _locked_plans.pop(interval, None)
+            return None
 
         if side == "BUY":
             if price <= sl or price >= tp1:
@@ -349,12 +354,13 @@ def _build_precision_levels(
     chart_struct: dict[str, Any] | None = None,
     closed_bar_ts: int | None = None,
     ref_close_override: float | None = None,
+    basis: float = 0.0,
 ) -> dict | None:
     """
-    V4.1 Stable Closed-Candle Limit + Clear-Path Structural SL/TP (1H & 4H)៖
+    V5 Stable Closed-Candle Limit + 15m Sniper SL Refinement + Weak High/Low DOL:
     1. ពិនិត្យ Smart Plan Lock មុនគេ — បើនៅមានសុពលភាព ប្រើលេខចាស់ថេរ ១០០%
-    2. គណនា Limit ថ្មីផ្អែកលើទៀនបិទរួច (Closed Candles) ដើម្បីស្ថេរភាពពេញមួយទៀន
-    3. Anti-Stop-Hunt SL + Clear-Path TP1 ដាក់មុនជញ្ជាំងទប់ $0.40
+    2. លើ 1H/4H ទាញទៀន 15m មកជួយបង្រួម SL បែប Sniper (ការពារ SL ធំជ្រុលពេលផ្សារបុកខ្លាំង)
+    3. រក្សាទុក deep_fvg_px, deep_fvg_km និង dol_target_px សម្រាប់ Master Fusion V5 & Deep Study
     """
     price = _sf(out.get("bid") or out.get("price"), 0.0)
     if price <= 1000.0 or side not in ("BUY", "SELL"):
@@ -391,12 +397,10 @@ def _build_precision_levels(
     now_ts = int(time.time())
     blocked_side = str((chart_struct or {}).get("blocked_side") or "NONE") if is_htf else "NONE"
 
-    # ១) ពិនិត្យ Smart Plan Lock មុនគេ — បើនៅមានសុពលភាព ប្រើលេខចាស់ថេរ ១០០%
     existing = _get_valid_locked_plan(interval, side, price, max_limit_dist, now_ts, blocked_side=blocked_side)
     if existing is not None:
         return existing
 
-    # ២) ទាញយកតម្លៃទៀនបិទរួច + SMC Zones + Quant Levels
     ema20_line = out.get("ema20_line") or []
     closed_ema20 = _sf(ema20_line[-2].get("value"), 0.0) if len(ema20_line) >= 2 else _sf((chart_struct or {}).get("ema20_closed"), ref_close)
     if closed_ema20 <= 1000.0:
@@ -424,7 +428,6 @@ def _build_precision_levels(
     else:
         be_mult, tp1_mult, tp2_mult, tp3_mult, min_rr = 0.85, max(1.55, min(1.90, tp1_sess_target)), 2.80, 3.90, 1.45
 
-    # ៣) ដោះស្រាយរកចំណុច Limit ស្ថាប័នពិតលើទៀនបិទរួច (Zero-Mid-Air + Zero-Flicker)
     opt = solve_optimal_limit(
         side=side,
         price=ref_close,
@@ -451,7 +454,15 @@ def _build_precision_levels(
     zone_km = str(opt.get("zone_km") or f"Optimal Limit (${limit_entry:.2f})")
     matched_ob = opt.get("ob_ref")
 
-    # ៤) គណនា Anti-Stop-Hunt SL & Clear-Path TP1/TP2/TP3 លើទៀនបិទរួច
+    # ទាញទៀន 15m សម្រាប់បង្រួម SL បែប Sniper លើ 1H & 4H (Cached by fetch_gold_data -> លឿនខ្លាំង)
+    ltf_candles_15m: list[dict] | None = None
+    if is_htf:
+        try:
+            df_15m, _, _, raw_15m = fetch_gold_data("15m")
+            ltf_candles_15m = _df_tail_to_candles(df_15m, basis=basis, raw_feed=raw_15m, limit=16)
+        except Exception:
+            ltf_candles_15m = None
+
     st_res = solve_structural_sl_tp(
         side=side,
         entry=limit_entry,
@@ -472,6 +483,7 @@ def _build_precision_levels(
         fvg_bear=fvg_bear,
         smc=smc,
         inst=inst,
+        ltf_candles=ltf_candles_15m,
     )
 
     sl = float(st_res["sl"])
@@ -485,8 +497,8 @@ def _build_precision_levels(
     sl_oversized = bool(st_res["sl_oversized"])
     path_clear = bool(st_res["path_clear"])
     wall_note_km = str(st_res.get("wall_note_km") or "")
+    dol_target_px = st_res.get("dol_target_px")
 
-    # ៥) គណនា Exact Barrier Win Probability & EV លើលេខចុងក្រោយ
     exact_barrier = compute_barrier_probability(
         side=side,
         entry=limit_entry,
@@ -537,6 +549,9 @@ def _build_precision_levels(
         "sl_oversized": sl_oversized,
         "struct_block_km": struct_block_km,
         "wall_note_km": wall_note_km,
+        "dol_target_px": dol_target_px,
+        "deep_fvg_px": opt.get("deep_fvg_px"),
+        "deep_fvg_km": str(opt.get("deep_fvg_km") or ""),
         "ever_filled": False,
         "locked_at_ts": now_ts,
         "expires_ts": now_ts + ttl_sec,
@@ -697,7 +712,6 @@ def _attach_100_brains_fusion(
 
         hard_vetoes, market_only_vetoes = classify_vetoes(raw_vetoes)
 
-        # ១) តម្រងការពារព័ត៌មាន USD កម្រិតស្ថាប័ន (60-90m មុន & 25-35m ក្រោយ)
         if news_shield.get("blocked"):
             _clear_locked_plan(tf1)
             hard_vetoes.insert(0, {
@@ -705,7 +719,6 @@ def _attach_100_brains_fusion(
                 "msg": news_shield.get("reason_km") or "ជិតម៉ោងព័ត៌មានធំ USD — ផ្អាកចូលការពារទៀនបោស SL",
             })
 
-        # ២) Daily Drawdown Lock (រាប់តែជើង 1H/4H)
         if circuit_breaker.get("locked"):
             hard_vetoes.insert(0, {
                 "id": "DAILY_DD_LOCK",
@@ -753,6 +766,7 @@ def _attach_100_brains_fusion(
             chart_struct=chart_struct,
             closed_bar_ts=closed_bar_ts,
             ref_close_override=ref_close,
+            basis=basis,
         )
 
         two_stage = _evaluate_two_stage_for_payload(out, precision, basis=basis)
@@ -949,6 +963,126 @@ def _attach_100_brains_fusion(
     return out, hard_vetoes, market_only_vetoes, two_stage
 
 
+def _build_deep_study(out: dict[str, Any]) -> dict[str, Any]:
+    """
+    ម៉ាស៊ីនសិក្សាលម្អិតពិតប្រាកដ (គ្មានការទាយស្មាន) សម្រាប់បង្ហាញនៅខាងក្រោមគេនៃ AI NEURAL RADAR៖
+    - វាស់កម្លាំងទៀន 3 ដើម + ធុងសាំងប្រចាំថ្ងៃ ADR % + Power of 3 (NY Midnight Open)
+    - បញ្ជាក់មូលហេតុដាក់ Limit + ការពារអន្ទាក់លេខមូល $00/$50
+    - បង្ហាញ Deep Pullback FVG បម្រុង ពេលផ្សារហក់ខ្លាំង
+    """
+    interval = str(out.get("interval") or "1h").upper()
+    price = _sf(out.get("bid") or out.get("price"), 0.0)
+    candles = out.get("candles") or []
+    brain = out.get("brain") or {}
+    plan = brain.get("precision_plan") or brain.get("plan") or brain.get("preview_plan") or {}
+    struct = out.get("chart_structure") or {}
+    ict = out.get("ict_smc") or {}
+    po3 = ict.get("po3") if isinstance(ict.get("po3"), dict) else {}
+    inter = out.get("intermarket_1h") or {}
+    news_sh = out.get("news_shield") or {}
+    two_stage = out.get("two_stage") or {}
+    mf = out.get("master_fusion") or {}
+
+    atr = max(1.2, _sf(struct.get("atr14_closed"), _sf(out.get("atr"), 4.0)))
+    move_3bar = 0.0
+    if len(candles) >= 4 and price > 1000.0:
+        ref_open = _sf(candles[-4].get("open"), price)
+        move_3bar = round(price - ref_open, 2)
+    impulse_x = round(abs(move_3bar) / atr, 1)
+
+    adr_tag = f" | ADR {po3.get('adr_used_pct', 0):.0f}%" if po3.get("adr_used_pct") else ""
+    if move_3bar >= atr * 2.1:
+        market_state = "IMPULSE_SURGE_UP"
+        state_km = f"ផ្សារបុកឡើងខ្លាំង (+${move_3bar:.1f} = {impulse_x}x ATR{adr_tag}) — ហាមដេញទិញកំពូល"
+    elif move_3bar <= -atr * 2.1:
+        market_state = "IMPULSE_SURGE_DOWN"
+        state_km = f"ផ្សារទម្លាក់ចុះខ្លាំង (-${abs(move_3bar):.1f} = {impulse_x}x ATR{adr_tag}) — ហាមដេញលក់នៅបាត"
+    elif struct.get("whip_spike_detected"):
+        market_state = "WHIP_SPIKE"
+        state_km = struct.get("whip_note_km") or "ទើបមានទៀនបោស SL ខ្លាំង — រង់ចាំទៀនស្ងប់សិន"
+    else:
+        st_code = str(struct.get("structure") or "RANGING_CHOP")
+        pos_pct = _sf(struct.get("range_pos_pct"), 50.0)
+        zone_lbl = str(struct.get("zone") or "EQUILIBRIUM")
+        market_state = st_code
+        state_km = f"{st_code.replace('_', ' ')} | {zone_lbl} {pos_pct:.0f}%{adr_tag} | 3 ទៀន {move_3bar:+.1f}$"
+
+    if po3.get("po3_km"):
+        state_km = f"{state_km} • {po3['po3_km']}"
+
+    side = str(plan.get("side") or mf.get("verdict") or "NONE").upper()
+    lim = _sf(plan.get("limit_entry"), 0.0)
+    sl = _sf(plan.get("sl"), 0.0)
+    tp1 = _sf(plan.get("tp1"), 0.0)
+    rr = _sf(plan.get("rr_limit"), 0.0)
+    ev_r = _sf(plan.get("ev_r"), 0.0)
+    dist = round(abs(price - lim), 2) if (price > 1000.0 and lim > 1000.0) else 0.0
+    exec_mode = str(mf.get("exec_mode") or "WAIT").upper()
+
+    if lim > 1000.0 and side in ("BUY", "SELL"):
+        poi_lbl = str(ict.get("setup_badge") if (ict.get("ready") and ict.get("bias") == side) else plan.get("poi_type") or "SMC POI")
+        nudge_tag = " (SL គេចលេខមូល ✓)" if mf.get("sl_round_nudged") else ""
+        psych_note = f" | {po3['psych_note_km']}" if po3.get("psych_note_km") else ""
+        why_limit_km = (
+            f"ដាក់ {side} LIMIT @ ${lim:.2f} (សល់ ${dist:.2f}) លើ {poi_lbl} "
+            f"| SL ${sl:.2f}{nudge_tag}{psych_note}"
+        )
+    else:
+        why_limit_km = "មិនទាន់មានតំបន់ Valid OB ឬ FVG ស្អាតនៅជិត — មិនដាក់ Limit ស្មានកណ្តាលអាកាស"
+
+    if not plan.get("path_clear", True) or rr < 1.55 or ev_r <= 0.0:
+        wall_txt = str(plan.get("wall_note_km") or plan.get("struct_block_km") or "")
+        wall_km = (
+            f"{wall_txt or 'ជាប់ជញ្ជាំងទប់នៅជិត'} (R:R {rr:.1f}:1 | EV {ev_r:+.2f}R) — "
+            f"ចាំតម្លៃថយជ្រៅរក FVG ឬបំបែកជញ្ជាំងរួចថយ Retest"
+        )
+    else:
+        dol = ict.get("dol_target") or plan.get("dol_target_px")
+        dol_s = f" | គោលដៅ DOL ${float(dol):.2f}" if dol else ""
+        wall_km = f"ផ្លូវទៅ TP1 (${tp1:.2f}) ស្រឡះល្អ | R:R {rr:.1f}:1 | EV {ev_r:+.2f}R{dol_s}"
+
+    macro_parts = []
+    if po3.get("adr_km"):
+        macro_parts.append(po3["adr_km"])
+    if news_sh.get("blocked"):
+        macro_parts.append(f"News Block: {news_sh.get('event_title', 'USD')}")
+    elif news_sh.get("caution"):
+        macro_parts.append(f"ប្រយ័ត្ន News: {news_sh.get('event_title', 'USD')}")
+    else:
+        macro_parts.append("USD News ស្រឡះ")
+    if inter.get("ready"):
+        macro_parts.append(f"DXY {inter.get('dxy_dir')} / 10Y {inter.get('us10y_dir')}")
+    if two_stage.get("confirmed"):
+        macro_parts.append(f"5m OK ({two_stage.get('trigger_type')})")
+    macro_km = " • ".join(macro_parts)
+
+    deep_fvg_note = f" (ផែនការបម្រុង៖ {plan['deep_fvg_km']})" if plan.get("deep_fvg_km") else ""
+    if exec_mode == "HARD_BLOCK":
+        next_step_km = f"ផ្អាកចូលសិន៖ {mf.get('reason_km') or 'ជាប់ប្រព័ន្ធការពារដើមទុន'}"
+    elif exec_mode == "MARKET_OR_LIMIT":
+        next_step_km = f"ចូល {side} ឥឡូវ ឬដាក់ Limit ${lim:.2f} (បិទ 50% នៅ TP1 + រំកិល BE){deep_fvg_note}"
+    elif exec_mode == "LIMIT_ONLY":
+        tp_hint = "អស់សាំង ADR — បិទ 80% នៅ TP1" if po3.get("adr_state") == "EXHAUSTED" else "បិទ 50% នៅ TP1 + BE"
+        next_step_km = f"ដាក់ Pending {side}_LIMIT @ ${lim:.2f} ({tp_hint}){deep_fvg_note}"
+    elif market_state in ("IMPULSE_SURGE_UP", "IMPULSE_SURGE_DOWN"):
+        next_step_km = f"ផ្សារទើបបុកខ្លាំង — ចាំទៀន {interval} បិទ ឬចុច «វិភាគថ្មី» ពេលថយរក FVG{deep_fvg_note}"
+    else:
+        next_step_km = f"រង់ចាំពិន្ទុ >= 67% — ចុច «វិភាគថ្មី» ក្រោយបិទជើងចំណេញ{deep_fvg_note}"
+
+    return {
+        "scanned_at": int(time.time()),
+        "tf": interval,
+        "market_state": market_state,
+        "move_3bar_usd": move_3bar,
+        "impulse_x_atr": impulse_x,
+        "state_km": state_km,
+        "why_limit_km": why_limit_km,
+        "wall_km": wall_km,
+        "macro_km": macro_km,
+        "next_step_km": next_step_km,
+    }
+
+
 def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     out = dict(payload)
     basis = float(out.get("basis_offset") or 0.0)
@@ -1005,7 +1139,6 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     })
     out["intermarket_1h"] = intermarket_1h
 
-    # ប្រព័ន្ធការពារព័ត៌មានធំ USD
     news_shield = evaluate_news_shield(out.get("news"))
     out["chart_structure"] = chart_struct
     out["news_shield"] = news_shield
@@ -1014,7 +1147,7 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
 
     out["brain"] = _evaluate_brain_v8(out, basis=basis, gold_df=gold_df)
 
-    # ១) គណនា Session Clock + Daily Drawdown Lock + Real Structure + News Shield + 100 Brains + Two-Stage 5m
+    # ១) គណនា Session Clock + Daily DD Lock + Real Structure + News Shield + 100 Brains + Two-Stage 5m
     session_prof = get_session_profile()
     circuit_breaker = shadow_audit.get_circuit_breaker_status()
     out, hard_vetoes, market_only_vetoes, two_stage = _attach_100_brains_fusion(
@@ -1057,7 +1190,7 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     except Exception as e:
         print(f"[SESSION_DECK] fallback: {e}")
 
-    # ៣.៨) Institutional ICT/SMC Master Engine (Valid OB w/ Sweep+Gap, 3-Candle BISI/SIBI, IFVG, OTE, IDM, DOL)
+    # ៣.៨) Institutional ICT/SMC Master Engine V3 (Valid OB, BISI/SIBI, Breaker, IFVG, OTE, IDM, PO3, ADR, $00/$50)
     try:
         pref_side = str(((out.get("brain") or {}).get("precision_plan") or {}).get("side") or "NONE").upper()
         ict_smc = analyze_ict_smc_setup(
@@ -1074,11 +1207,17 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     except Exception as e:
         print(f"[ICT_SMC] fallback: {e}")
 
-    # ៤) Unified Master Fusion Engine V3 (បញ្ចូល សភា AI ៨ អង្គភាព + 100B + V8 + ICT/SMC + Structure + Auditor)
+    # ៤) Unified Master Fusion Engine V5 (សភា AI ៨ អង្គភាព + 100B + ICT/SMC + PO3 + ADR + $00/$50 SL Shield)
     try:
         out = apply_master_fusion(out)
     except Exception as e:
         print(f"[MASTER_FUSION] fallback: {e}")
+
+    # ៤.៥) សិក្សាលម្អិតពិតប្រាកដសម្រាប់បង្ហាញនៅខាងក្រោមគេនៃ AI NEURAL RADAR
+    try:
+        out["deep_study"] = _build_deep_study(out)
+    except Exception as e:
+        print(f"[DEEP_STUDY] fallback: {e}")
 
     # ៥) Shadow Auto-Audit Logger (កត់ត្រាតែ 1H & 4H ក្រោយឆ្លងកាត់ Master Fusion រួច)
     try:
@@ -1189,6 +1328,31 @@ def _build_full_payload_uncached(interval: str, include_extras: bool = True) -> 
     if include_extras:
         payload = attach_extras_sync(payload, gold_df=df)
     return payload
+
+
+def force_rescan_plan(interval: str = "1h") -> dict | None:
+    """
+    លាងសោរផែនការចាស់ + Closed-Bar Cache + Fusion Hysteresis ហើយសិក្សាទិន្នន័យផ្សារថ្មីទាំងស្រុងភ្លាមៗ
+    (ប្រើពេលចុចប៊ូតុង វិភាគថ្មី ក្រោយបិទជើងចំណេញ ឬពេលផ្សារបុកឡើង/ធ្លាក់ចុះខ្លាំង)
+    """
+    tf = str(interval or "1h").strip().lower()
+    _clear_locked_plan(tf)
+    with _bar_cache_lock:
+        _closed_bar_cache.pop(tf, None)
+    try:
+        from brain.master_fusion_engine import _fusion_lock, _last_fusion_state
+        with _fusion_lock:
+            _last_fusion_state.pop(tf, None)
+    except Exception:
+        pass
+
+    fresh = _build_full_payload_uncached(tf, True)
+    if fresh is not None:
+        try:
+            cache.set(f"full_payload_{tf}", fresh, 4.0)
+        except Exception:
+            pass
+    return fresh
 
 
 def build_full_payload_sync(interval: str, include_extras: bool = True) -> dict | None:

@@ -1,9 +1,10 @@
 """
-TRI PISAL — SUPER-AI COUNCIL (8 SPECIALIZED AGENTS)
+TRI PISAL — SUPER-AI COUNCIL (8 SPECIALIZED AGENTS — V3)
 - 100% Free Public Data Feeds (Yahoo Finance v8 + Google News RSS + Live Payload)
 - Zero-Latency Architecture (Non-blocking Background ThreadPool + TTL Cache)
-- Timeframe-Aware Self-Healing Watchdog AI (1H Structural SL/TP Safe)
-- Final Integrity Auditor AI before UI dispatch
+- Full Master Fusion Sync (exposes score, side, doctor, units, dxy/us10y cleanly)
+- Weak High/Low Sweep Reversal (Turtle Soup) + ICT/SMC Alignment
+- Timeframe-Aware Self-Healing Watchdog AI + Final Integrity Auditor AI
 - Standard Icon Keys (Zero Emoji)
 """
 
@@ -23,10 +24,10 @@ KH_TZ = timezone(timedelta(hours=7))
 _TF_SL_BOUNDS: dict[str, tuple[float, float]] = {
     "1m": (1.80, 4.80),
     "5m": (2.20, 8.00),
-    "15m": (3.00, 12.50),
-    "1h": (5.00, 22.00),
-    "4h": (7.50, 30.00),
-    "1d": (12.00, 45.00),
+    "15m": (3.00, 11.50),
+    "1h": (4.50, 15.00),
+    "4h": (7.50, 24.00),
+    "1d": (12.00, 38.00),
 }
 
 # Free Public Yahoo Finance Symbols driving XAU/USD globally
@@ -76,7 +77,7 @@ def _http_get_text(url: str, timeout: float = 3.5) -> str | None:
         req = urllib.request.Request(
             url,
             headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TriPisalCouncil/2.0",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TriPisalCouncil/3.0",
                 "Accept": "*/*",
             },
         )
@@ -99,6 +100,8 @@ class GlobalMacroAI:
             "ready": False,
             "updated_kh": "--:--",
             "assets": {},
+            "dxy": 0.0,
+            "us10y": 0.0,
             "gold_bias": "NEUTRAL",
             "score": 50,
             "summary_km": "កំពុងភ្ជាប់ទិន្នន័យម៉ាក្រូពិភពលោក (DXY / US10Y / VIX / Oil)...",
@@ -195,6 +198,8 @@ class GlobalMacroAI:
                             "ready": True,
                             "updated_kh": _now_kh().strftime("%H:%M:%S"),
                             "assets": assets,
+                            "dxy": round(_sf((dxy or {}).get("price"), 0.0), 2),
+                            "us10y": round(_sf((us10y or {}).get("price"), 0.0), 2),
                             "gold_bias": bias,
                             "gold_pts": gold_pts,
                             "score": int(score),
@@ -219,6 +224,10 @@ class GlobalMacroAI:
             dxy_v = _sf(existing_macro.get("dxy"), 0.0)
             y10_v = _sf(existing_macro.get("us10y"), 0.0)
             vix_v = _sf(existing_macro.get("vix"), 0.0)
+            if dxy_v > 0:
+                snap["dxy"] = round(dxy_v, 2)
+            if y10_v > 0:
+                snap["us10y"] = round(y10_v, 2)
             snap["summary_km"] = f"DXY {dxy_v:.2f} | US10Y {y10_v:.2f}% | VIX {vix_v:.1f}"
         return snap
 
@@ -388,7 +397,7 @@ def _run_killzone_timing_ai() -> dict[str, Any]:
 
 
 # ==============================================================================
-# 4) EXPERT INSTITUTIONAL SMC & ADAPTIVE VOLATILITY AI
+# 4) EXPERT INSTITUTIONAL SMC & TURTLE SOUP SWEEP REVERSAL AI
 # ==============================================================================
 def _run_expert_institutional_ai(payload: dict, macro: dict) -> dict[str, Any]:
     price = _sf(payload.get("bid") or payload.get("price"), 0.0)
@@ -423,8 +432,9 @@ def _run_expert_institutional_ai(payload: dict, macro: dict) -> dict[str, Any]:
         b for b in (smc.get("supply_blocks") or []) if str(b.get("label", "")).upper() == "FVG"
     ]
 
-    # Liquidity Sweep & Dealing Range
+    # Liquidity Sweep, Turtle Soup (Weak High/Low Sweep Reversal) & Dealing Range
     sweep = "NONE"
+    turtle_soup_km = ""
     zone = "EQUILIBRIUM"
     if len(candles) >= 16 and price > 1000:
         win = candles[-36:]
@@ -438,12 +448,31 @@ def _run_expert_institutional_ai(payload: dict, macro: dict) -> dict[str, Any]:
         prev_lo = min(_sf(c.get("low"), price) for c in win[:-3])
         rec_hi = max(_sf(c.get("high"), price) for c in win[-3:])
         rec_lo = min(_sf(c.get("low"), price) for c in win[-3:])
+        last_closed = candles[-2] if len(candles) >= 2 else candles[-1]
+        lc_hi = _sf(last_closed.get("high"), price)
+        lc_lo = _sf(last_closed.get("low"), price)
+        lc_close = _sf(last_closed.get("close"), price)
+
         if rec_lo < prev_lo and price > prev_lo:
             sweep = "BULL_SWEEP"
         elif rec_hi > prev_hi and price < prev_hi:
             sweep = "BEAR_SWEEP"
 
-    # ពិនិត្យតម្លៃកំពុងប្រតិកម្មក្នុង Bullish/Bearish OB ឬ FVG
+        # ពិនិត្យ Weak High / Weak Low Sweep Reversal (Turtle Soup ពិតប្រាកដ)
+        for lv in (smc.get("levels") or []):
+            lv_px = _sf(lv.get("price"), 0.0)
+            lv_lbl = str(lv.get("label") or lv.get("type") or "").lower()
+            if lv_px <= 1000.0 or "weak" not in lv_lbl:
+                continue
+            if lv.get("kind") == "high" and lc_hi > lv_px and lc_close < lv_px and price < lv_px:
+                sweep = "BEAR_TURTLE_SOUP"
+                turtle_soup_km = f"Turtle Soup: បោស Weak High ${lv_px:.1f} រួចបិទធ្លាក់ក្រោម"
+                break
+            if lv.get("kind") == "low" and lc_lo < lv_px and lc_close > lv_px and price > lv_px:
+                sweep = "BULL_TURTLE_SOUP"
+                turtle_soup_km = f"Turtle Soup: បោស Weak Low ${lv_px:.1f} រួចបិទឡើងលើ"
+                break
+
     smc_tag = f"SMC {smc_bias}"
     buf = max(atr * 0.30, 0.40)
     in_bull_poi = any(
@@ -485,7 +514,11 @@ def _run_expert_institutional_ai(payload: dict, macro: dict) -> dict[str, Any]:
     elif mtf_al == "SELL":
         sell_p += 16
 
-    if sweep == "BULL_SWEEP":
+    if sweep == "BULL_TURTLE_SOUP":
+        buy_p += 24
+    elif sweep == "BEAR_TURTLE_SOUP":
+        sell_p += 24
+    elif sweep == "BULL_SWEEP":
         buy_p += 18
     elif sweep == "BEAR_SWEEP":
         sell_p += 18
@@ -508,14 +541,16 @@ def _run_expert_institutional_ai(payload: dict, macro: dict) -> dict[str, Any]:
     risk_mult = 0.5 if vol_regime == "EXTREME" else (0.75 if vol_regime == "HIGH" else 1.0)
 
     detail = (
-        f"ICT {zone} | {sweep if sweep != 'NONE' else smc_tag} | "
-        f"Vol {vol_regime} (ATR ${atr:.1f} | Spd ${spread:.2f})"
+        f"{turtle_soup_km} | Vol {vol_regime}"
+        if turtle_soup_km
+        else f"ICT {zone} | {sweep if sweep != 'NONE' else smc_tag} | Vol {vol_regime} (ATR ${atr:.1f} | Spd ${spread:.2f})"
     )
     return {
         "bias": bias,
         "score": int(score),
         "zone": zone,
         "sweep": sweep,
+        "turtle_soup_km": turtle_soup_km,
         "vol_regime": vol_regime,
         "risk_mult": risk_mult,
         "summary_km": detail,
@@ -560,11 +595,11 @@ def _run_watchdog_healer_ai(payload: dict) -> dict[str, Any]:
     if sanity.get("glitch_detected"):
         issues.append(f"តម្លៃខុសគ្នារវាងប្រភព ({sanity.get('deviation', 0)} USD)")
 
-    be_mult = 1.05 if is_1h_plus else 0.90
-    tp1_mult = 2.20 if is_1h_plus else 1.80
-    tp2_mult = 3.50 if is_1h_plus else 2.85
-    tp3_mult = 5.00 if is_1h_plus else 4.10
-    safe_sl_dist = max(tf_min_sl, min(tf_max_sl, atr * (1.35 if is_1h_plus else 1.25)))
+    be_mult = 1.00 if is_1h_plus else 0.90
+    tp1_mult = 2.00 if is_1h_plus else 1.75
+    tp2_mult = 3.20 if is_1h_plus else 2.80
+    tp3_mult = 4.60 if is_1h_plus else 4.00
+    safe_sl_dist = max(tf_min_sl, min(tf_max_sl, atr * (1.10 if is_1h_plus else 1.15)))
 
     for key in ("precision_plan", "plan", "preview_plan"):
         pl = brain.get(key)
@@ -630,6 +665,7 @@ def _run_watchdog_healer_ai(payload: dict) -> dict[str, Any]:
                 "tp1": tp1,
                 "tp2": tp2,
                 "tp3": tp3,
+                "sl_pips": int(round(risk * 10)),
                 "rr_limit": round(abs(tp1 - entry) / max(0.5, risk), 2),
             })
             heals.append(f"Auto-Heal គណិតវិទ្យា {key} ({interval.upper()} {side} SL/TP1-3)")
@@ -793,10 +829,10 @@ class SuperAICouncil:
         if not hard_veto and master_side in ("BUY", "SELL") and brain.get("can_trade") and v8_side == master_side:
             brain["confidence_score"] = max(v8_conf, master_score)
 
-        # 4) Final Auditor AI (ត្រួតពិនិត្យចុងក្រោយមុនបញ្ជូនទៅ UI)
+        # 4) Final Auditor AI (ត្រួតពិនិត្យចុងក្រោយមុន UI)
         auditor = _run_final_auditor_ai(payload, watchdog)
 
-        # 5) 8 Orbiting Mini-Brains (ប្រើ Standard Icon Keys ជំនួស Emoji ១០០%)
+        # 5) 8 Orbiting Mini-Brains (Standard Icon Keys — Zero Emoji)
         def _tone(st: str, bias: str = "") -> str:
             if st == "VETO" or bias == "VETO":
                 return "veto"
@@ -816,6 +852,7 @@ class SuperAICouncil:
                 "name_km": "AI វិភាគផ្សារផ្ទាល់ (100B)",
                 "bias": b100_side,
                 "score": b100_pass,
+                "status": "VETO" if b100_veto > 0 else ("PASS" if b100_pass >= 60 else "WAIT"),
                 "tone": _tone("VETO" if b100_veto > 0 else "PASS", b100_side),
                 "detail_km": b100.get("summary_km") or f"100 Brains: {b100_pass}/100 ({b100_side})",
             },
@@ -826,6 +863,7 @@ class SuperAICouncil:
                 "name_km": "AI ទីផ្សារពិភពលោក (Free API)",
                 "bias": macro["gold_bias"],
                 "score": macro["score"],
+                "status": "PASS" if macro["score"] >= 60 else "WAIT",
                 "tone": _tone("PASS", macro["gold_bias"]),
                 "detail_km": macro["summary_km"],
             },
@@ -836,6 +874,7 @@ class SuperAICouncil:
                 "name_km": "AI ព័ត៌មានមាសពិភពលោក",
                 "bias": news["bias"],
                 "score": news["score"],
+                "status": "VETO" if news.get("red_danger") else ("PASS" if news["score"] >= 60 else "WAIT"),
                 "tone": _tone("VETO" if news.get("red_danger") else "PASS", news["bias"]),
                 "detail_km": news["summary_km"],
             },
@@ -846,6 +885,7 @@ class SuperAICouncil:
                 "name_km": "AI ចាប់ម៉ោងមាសចំណេញ",
                 "bias": timing["code"],
                 "score": timing["score"],
+                "status": timing["status"],
                 "tone": _tone(timing["status"]),
                 "detail_km": timing["summary_km"],
             },
@@ -856,6 +896,7 @@ class SuperAICouncil:
                 "name_km": "AI អ្នកជំនាញស្ថាប័ន & SMC",
                 "bias": expert["bias"],
                 "score": expert["score"],
+                "status": "PASS" if expert["score"] >= 60 else "WAIT",
                 "tone": _tone("PASS", expert["bias"]),
                 "detail_km": expert["summary_km"],
             },
@@ -866,6 +907,7 @@ class SuperAICouncil:
                 "name_km": "AI បញ្ចូលគណនាល្បឿនលឿន",
                 "bias": master_side,
                 "score": master_score,
+                "status": "VETO" if hard_veto else ("PASS" if master_score >= 65 else "WAIT"),
                 "tone": _tone("VETO" if hard_veto else "PASS", master_side),
                 "detail_km": master_km,
             },
@@ -876,6 +918,7 @@ class SuperAICouncil:
                 "name_km": "AI ដោះស្រាយបញ្ហា (Self-Heal)",
                 "bias": watchdog["status"],
                 "score": watchdog["score"],
+                "status": watchdog["status"],
                 "tone": _tone(watchdog["status"]),
                 "detail_km": watchdog["summary_km"],
             },
@@ -886,16 +929,21 @@ class SuperAICouncil:
                 "name_km": "AI ត្រួតពិនិត្យចុងក្រោយមុន UI",
                 "bias": auditor["status"],
                 "score": auditor["score"],
+                "status": auditor["status"],
                 "tone": _tone(auditor["status"]),
                 "detail_km": auditor["summary_km"],
             },
         ]
 
+        # បន្ថែម Compatibility Keys (side, score, doctor, units) ដើម្បីឱ្យ master_fusion_engine & AI Radar អានពិន្ទុពិត ១០០%
         payload["ai_council"] = {
-            "version": "SUPER_COUNCIL_V2",
+            "version": "SUPER_COUNCIL_V3",
             "master_side": master_side,
             "master_score": master_score,
             "master_km": master_km,
+            "side": master_side,
+            "score": master_score,
+            "confidence": master_score,
             "buy_votes": buy_votes,
             "sell_votes": sell_votes,
             "macro": macro,
@@ -903,8 +951,10 @@ class SuperAICouncil:
             "timing": timing,
             "expert": expert,
             "watchdog": watchdog,
+            "doctor": watchdog,
             "auditor": auditor,
             "orbit_agents": orbit_agents,
+            "units": orbit_agents,
         }
         payload["brain"] = brain
         return payload

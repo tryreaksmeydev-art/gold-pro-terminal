@@ -22,6 +22,8 @@ const RADAR_SVG = {
   pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
   globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
 };
 
@@ -65,12 +67,14 @@ class AiRadarWidget {
     this.minimized = false;
     this.userMoved = false;
     this.userResized = false;
+    this._rescanning = false;
 
     this.auditLot = 0.01;
     this.lastData = null;
     this.lastBrain = null;
     this.lastDeck = null;
     this.lastFusion = null;
+    this.lastDeepStudy = null;
     this.lastSetup = null;
     this.lastPrice = null;
     this.lastBid = null;
@@ -210,9 +214,10 @@ class AiRadarWidget {
       strip.id = 'srHeaderTimers';
       strip.className = 'flex items-center gap-1 ml-auto mr-1 tabular-nums shrink-0';
       strip.innerHTML = `
-        <span id="srMiniDecision" class="hidden max-w-[130px] truncate px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-[9px] font-black text-amber-200">--</span>
+        <span id="srMiniDecision" class="hidden max-w-[120px] truncate px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-[9px] font-black text-amber-200">--</span>
         <span id="srTfBadge" class="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-[9px] font-black text-violet-200 uppercase">1H</span>
         <span id="srCandleTimer" class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-[9px] font-black text-sky-300">--:--</span>
+        <button id="srBtnHeaderRescan" type="button" title="វិភាគទិន្នន័យផ្សារថ្មីភ្លាមៗ (Rescan)" class="w-5 h-5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 flex items-center justify-center active:scale-95 transition">${renderIcon('refresh', 'w-3 h-3')}</button>
         <button id="srBtnMin" type="button" title="បង្រួម ឬពង្រីក" class="w-5 h-5 rounded-md bg-white/10 hover:bg-white/20 text-slate-200 text-[11px] font-black flex items-center justify-center transition">-</button>
       `;
       closeBtn.parentElement.insertBefore(strip, closeBtn);
@@ -231,7 +236,7 @@ class AiRadarWidget {
     body.style.overscrollBehavior = 'contain';
 
     body.innerHTML = `
-      <!-- 1. UNIFIED MASTER FUSION CARD (សភា AI ៨ អង្គភាព + 100B + Structure + Auditor) -->
+      <!-- 1. UNIFIED MASTER FUSION CARD -->
       <div id="srMasterCard" class="rounded-xl bg-[#120c2b] border border-violet-400/40 p-2 space-y-1.5">
         <div class="flex items-center justify-between gap-1.5 tabular-nums">
           <div id="srMasterHeadline" class="inline-flex items-center gap-1 text-[11.5px] font-black text-amber-300 leading-tight truncate">
@@ -244,7 +249,7 @@ class AiRadarWidget {
           កំពុងផ្ទៀងផ្ទាត់ សភា AI + 100 Brains + Final Auditor...
         </div>
 
-        <!-- 4 Institutional Brain Pills (សភា AI 8U | 100B | Auditor | Doctor) -->
+        <!-- 4 Institutional Brain Pills -->
         <div class="grid grid-cols-4 gap-1 text-center text-[8px] font-black tabular-nums">
           <div id="srPillCouncil" class="rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate">AI --%</div>
           <div id="srPill100b" class="rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate">100B --</div>
@@ -274,7 +279,7 @@ class AiRadarWidget {
         </button>
       </div>
 
-      <!-- 3. Standardized MT5 Execution Ticket (100% ដូចគ្នាជាមួយ /api/mobile/signal) -->
+      <!-- 3. Standardized MT5 Execution Ticket -->
       <div id="srTicketBox" class="rounded-xl bg-[#0a071d] border border-violet-400/35 p-2.5 space-y-2">
         <div class="space-y-1">
           <div class="flex items-center justify-between gap-1.5 text-[9.5px] tabular-nums">
@@ -343,12 +348,12 @@ class AiRadarWidget {
           </button>
         </div>
 
-        <!-- Cent Account Safe Lot Guide ($10 / $20 / $50) -->
+        <!-- Cent Account Safe Lot Guide -->
         <div id="srCentLine" class="rounded-lg bg-black/45 border border-white/10 px-2 py-1 text-[9px] font-bold text-emerald-300/95 tabular-nums truncate">
           Cent Lot: $10→-- | $20→-- | $50→--
         </div>
 
-        <!-- Quick Actions: Copy MT5 | Plot Chart | Copy Mobile API URL -->
+        <!-- Quick Actions -->
         <div class="grid grid-cols-12 gap-1.5 pt-0.5">
           <button id="srBtnCopyAll" type="button" class="col-span-5 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/20 text-[9.5px] font-black text-white active:scale-95 transition">${renderIcon('copy', 'w-3 h-3')}<span>Copy MT5</span></button>
           <button id="srBtnPlotChart" type="button" class="col-span-5 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#070b13] text-[9.5px] font-black active:scale-95 transition">${renderIcon('target', 'w-3 h-3')}<span>ដាក់ក្រាហ្វិក</span></button>
@@ -356,13 +361,50 @@ class AiRadarWidget {
         </div>
       </div>
 
-      <!-- 4. Multi-Timeframe Scanner Bar (1m / 5m / 15m / 1H / 4H) -->
+      <!-- 4. Multi-Timeframe Scanner Bar -->
       <div class="pt-1 border-t border-white/10 space-y-1">
         <div class="flex items-center justify-between text-[8.5px] text-slate-400 tabular-nums">
           <span id="srBookLine">Book: B 50% / S 50%</span>
           <span id="srBestTf" class="font-black text-slate-300">--</span>
         </div>
         <div id="srTfBar" class="grid grid-cols-5 gap-1"></div>
+      </div>
+
+      <!-- 5. DEEP STUDY & REAL-DATA REASONING + MANUAL RESCAN (នៅខាងក្រោមគេនៃប្រអប់) -->
+      <div id="srDeepStudyBox" class="rounded-xl bg-[#0e0924] border border-sky-400/35 p-2.5 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5">
+          <div class="inline-flex items-center gap-1 text-[10px] font-black text-sky-300 truncate">
+            ${renderIcon('search', 'w-3 h-3')}<span>សិក្សាលម្អិត &amp; មូលហេតុពិត</span>
+          </div>
+          <button id="srBtnRescan" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 text-[9px] font-black active:scale-95 transition cursor-pointer shrink-0">
+            ${renderIcon('refresh', 'w-2.5 h-2.5')}<span id="srBtnRescanTxt">វិភាគថ្មី</span>
+          </button>
+        </div>
+
+        <div id="srRescanStatus" class="hidden text-[8.5px] font-bold text-emerald-300 tabular-nums"></div>
+
+        <div class="space-y-1 text-[9.5px] leading-snug">
+          <div class="rounded-lg bg-black/40 border border-white/8 px-2 py-1">
+            <span class="font-black text-amber-300">សភាពផ្សារ៖ </span>
+            <span id="srDsState" class="text-slate-200">កំពុងវាស់កម្លាំងទៀន 3 ដើម &amp; រចនាសម្ព័ន្ធ...</span>
+          </div>
+          <div class="rounded-lg bg-black/40 border border-white/8 px-2 py-1">
+            <span class="font-black text-emerald-300">មូលហេតុ Limit៖ </span>
+            <span id="srDsLimit" class="text-slate-200">--</span>
+          </div>
+          <div class="rounded-lg bg-black/40 border border-white/8 px-2 py-1">
+            <span class="font-black text-rose-300">ជញ្ជាំង &amp; R:R៖ </span>
+            <span id="srDsWall" class="text-slate-200">--</span>
+          </div>
+          <div class="rounded-lg bg-black/40 border border-white/8 px-2 py-1">
+            <span class="font-black text-sky-300">ម៉ាក្រូ &amp; 5m៖ </span>
+            <span id="srDsMacro" class="text-slate-200">--</span>
+          </div>
+          <div class="rounded-lg bg-amber-400/10 border border-amber-400/35 px-2 py-1">
+            <span class="font-black text-amber-200">ជំហានបន្ទាប់៖ </span>
+            <span id="srDsNext" class="text-amber-100 font-semibold">--</span>
+          </div>
+        </div>
       </div>
     `;
 
@@ -373,6 +415,7 @@ class AiRadarWidget {
     this.dom = {
       miniDecision: $('srMiniDecision'),
       btnMin: $('srBtnMin'),
+      btnHeaderRescan: $('srBtnHeaderRescan'),
       tfBadge: $('srTfBadge'),
       candleTimer: $('srCandleTimer'),
       masterCard: $('srMasterCard'),
@@ -415,11 +458,29 @@ class AiRadarWidget {
       bookLine: $('srBookLine'),
       bestTf: $('srBestTf'),
       tfBar: $('srTfBar'),
+      btnRescan: $('srBtnRescan'),
+      btnRescanTxt: $('srBtnRescanTxt'),
+      rescanStatus: $('srRescanStatus'),
+      dsState: $('srDsState'),
+      dsLimit: $('srDsLimit'),
+      dsWall: $('srDsWall'),
+      dsMacro: $('srDsMacro'),
+      dsNext: $('srDsNext'),
     };
 
     this.dom.btnMin?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setMinimized(!this.minimized);
+    });
+
+    this.dom.btnHeaderRescan?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._triggerRescan();
+    });
+
+    this.dom.btnRescan?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._triggerRescan();
     });
 
     this.dom.btnUnlockDd?.addEventListener('click', (e) => {
@@ -481,6 +542,59 @@ class AiRadarWidget {
     this._syncResponsiveLayout(true);
   }
 
+  async _triggerRescan() {
+    if (this._rescanning) return;
+    this._rescanning = true;
+
+    const btn = this.dom.btnRescan;
+    const hBtn = this.dom.btnHeaderRescan;
+    const txt = this.dom.btnRescanTxt;
+    const stEl = this.dom.rescanStatus;
+
+    if (btn) btn.disabled = true;
+    if (hBtn) { hBtn.disabled = true; hBtn.classList.add('animate-spin'); }
+    if (txt) txt.textContent = 'កំពុងវិភាគ...';
+    if (stEl) {
+      stEl.classList.remove('hidden');
+      stEl.className = 'text-[8.5px] font-bold text-sky-300 tabular-nums';
+      stEl.textContent = `កំពុងទាញទិន្នន័យផ្សារថ្មី (${this.lastInterval.toUpperCase()}) មិនទាយស្មាន...`;
+    }
+
+    try {
+      const res = await fetch(`/api/mobile/rescan?tf=${encodeURIComponent(this.lastInterval)}`, {
+        method: 'POST',
+      });
+      const json = await res.json();
+
+      if (res.ok && json?.ok && json.payload) {
+        this.update(json.payload);
+        bus.emit('market:full', { data: json.payload, fromCache: false, interval: this.lastInterval });
+        if (stEl) {
+          stEl.className = 'text-[8.5px] font-bold text-emerald-300 tabular-nums';
+          stEl.textContent = json.rate_limited
+            ? `ទើបវិភាគរួច (រង់ចាំ ${json.cooldown_sec}វិ ដើម្បីវិភាគថ្មីម្តងទៀត)`
+            : `បានវិភាគទិន្នន័យថ្មីជោគជ័យ @ ${json.server_time_kh || ''}`;
+        }
+      } else if (stEl) {
+        stEl.className = 'text-[8.5px] font-bold text-amber-300';
+        stEl.textContent = json?.message || 'មិនអាចវិភាគថ្មីបានទេ — សូមព្យាយាមម្តងទៀត';
+      }
+    } catch {
+      if (stEl) {
+        stEl.className = 'text-[8.5px] font-bold text-rose-300';
+        stEl.textContent = 'ដាច់ការភ្ជាប់ Server មួយភ្លែត — សូមចុចម្តងទៀត';
+      }
+    } finally {
+      this._rescanning = false;
+      if (btn) btn.disabled = false;
+      if (hBtn) { hBtn.disabled = false; hBtn.classList.remove('animate-spin'); }
+      if (txt) txt.textContent = 'វិភាគថ្មី';
+      setTimeout(() => {
+        if (!this._rescanning) this.dom.rescanStatus?.classList.add('hidden');
+      }, 6500);
+    }
+  }
+
   async _unlockDailyDd(btn) {
     if (!btn) return;
     const old = btn.innerHTML;
@@ -489,8 +603,13 @@ class AiRadarWidget {
     try {
       const res = await fetch('/api/mobile/audit/reset-lock', { method: 'POST' });
       if (res.ok) {
-        btn.textContent = 'ដោះសោរជោគជ័យ!';
-        setTimeout(() => { btn.classList.add('hidden'); btn.disabled = false; btn.innerHTML = old; }, 1000);
+        btn.textContent = 'ដោះសោរជោគជ័យ — កំពុងវិភាគថ្មី...';
+        setTimeout(() => {
+          btn.classList.add('hidden');
+          btn.disabled = false;
+          btn.innerHTML = old;
+          this._triggerRescan();
+        }, 700);
       } else {
         btn.textContent = 'ត្រូវការ API Key ដើម្បីដោះសោរ';
         setTimeout(() => { btn.disabled = false; btn.innerHTML = old; }, 1600);
@@ -521,21 +640,21 @@ class AiRadarWidget {
     const vh = window.innerHeight || 700;
 
     if (!this.minimized && !this.userResized) {
-      const targetW = Math.min(346, Math.max(284, vw - 20));
+      const targetW = Math.min(352, Math.max(288, vw - 20));
       this.el.style.width = `${Math.round(targetW)}px`;
     }
 
-    this.el.style.maxHeight = `${Math.max(180, vh - 14)}px`;
-    if (this.scrollBody) this.scrollBody.style.maxHeight = `${Math.max(140, vh - 56)}px`;
+    this.el.style.maxHeight = `${Math.max(200, vh - 14)}px`;
+    if (this.scrollBody) this.scrollBody.style.maxHeight = `${Math.max(160, vh - 56)}px`;
 
     if (resetPos && !this.userMoved) {
-      const w = parseFloat(this.el.style.width) || 338;
+      const w = parseFloat(this.el.style.width) || 346;
       const safeLeft = Math.max(8, vw - w - 12);
-      const safeTop = Math.max(64, vh - 460);
+      const safeTop = Math.max(64, vh - 540);
       this.el.style.right = 'auto';
       this.el.style.bottom = 'auto';
       this.el.style.left = `${safeLeft}px`;
-      this.el.style.top = `${Math.min(safeTop, Math.max(12, vh - 320))}px`;
+      this.el.style.top = `${Math.min(safeTop, Math.max(12, vh - 360))}px`;
     }
 
     requestAnimationFrame(() => this._clampToViewport());
@@ -626,7 +745,7 @@ class AiRadarWidget {
 
   _initViewportResize(el, handle) {
     if (!el || !handle) return;
-    let resizing = false, pointerId = null, startX = 0, startW = 338;
+    let resizing = false, pointerId = null, startX = 0, startW = 346;
 
     handle.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -769,8 +888,20 @@ class AiRadarWidget {
     }
   }
 
+  _renderDeepStudy() {
+    const ds = this.lastDeepStudy;
+    if (!ds) return;
+    if (this.dom.dsState) this.dom.dsState.textContent = ds.state_km || '--';
+    if (this.dom.dsLimit) this.dom.dsLimit.textContent = ds.why_limit_km || '--';
+    if (this.dom.dsWall) this.dom.dsWall.textContent = ds.wall_km || '--';
+    if (this.dom.dsMacro) this.dom.dsMacro.textContent = ds.macro_km || '--';
+    if (this.dom.dsNext) this.dom.dsNext.textContent = ds.next_step_km || '--';
+  }
+
   _renderLiveState() {
     if (!this.dom.ticketBox) return;
+
+    this._renderDeepStudy();
 
     if (isForexWeekendUTC()) {
       this.dom.ticketBox.classList.add('hidden');
@@ -805,7 +936,6 @@ class AiRadarWidget {
     const side = plan?.side || deck?.side || b.side || 'WAIT';
     const isBuy = side === 'BUY';
 
-    // 1. Unified Master Fusion Card (សភា AI ៨ អង្គភាព + 100B + Auditor + Doctor)
     const cScore = Number(mf.council_score ?? 0);
     const uPass = Number(mf.units_pass ?? 0);
     const uTot = Number(mf.units_total ?? 8);
@@ -869,7 +999,6 @@ class AiRadarWidget {
       this.dom.masterReason.textContent = `${reasonTxt}${reasonTxt.includes('ស្របទិស') ? '' : agr}`;
     }
 
-    // 2. Hard Block Box (ជាមួយប៊ូតុងដោះសោរ Daily DD Lock)
     if (execMode === 'HARD_BLOCK' || !plan) {
       this.dom.ticketBox.classList.add('hidden');
       this.dom.blockBox?.classList.remove('hidden');
@@ -1043,6 +1172,7 @@ class AiRadarWidget {
     this.lastBrain = data.brain;
     this.lastDeck = data.session_deck || null;
     this.lastFusion = data.master_fusion || null;
+    this.lastDeepStudy = data.deep_study || null;
     this.lastSetup = data.setup || null;
     if (toNum(data.bid ?? data.price)) this.lastPrice = toNum(data.bid ?? data.price);
     if (toNum(data.spread) !== null) this.lastSpread = toNum(data.spread);

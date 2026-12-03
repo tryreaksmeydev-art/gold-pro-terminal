@@ -1,25 +1,28 @@
 {
   "wins": 17,
-  "losses": 8,
+  "losses": 9,
   "gross_win_pips": 2336.6,
-  "gross_loss_pips": 531.0,
-  "active": {
-    "15m": {
+  "gross_loss_pips": 643.0,
+  "active": {},
+  "recent": [
+    {
       "tf": "15m",
       "side": "SELL",
       "grade": "B+",
-      "confidence": 60,
       "is_sniper": false,
       "entry_state": "PULLBACK",
-      "filled": true,
       "entry": 3653.12,
+      "exit": 3663.62,
       "sl": 3663.62,
       "tp": 3635.27,
+      "pips": -112.0,
+      "usd": -11.2,
+      "result": "LOSS",
       "open_kh": "03/12 12:04",
-      "ts": 1796274282
-    }
-  },
-  "recent": [
+      "close_kh": "03/12 19:58",
+      "dur_min": 474,
+      "ts": 1796302736
+    },
     {
       "tf": "5m",
       "side": "SELL",

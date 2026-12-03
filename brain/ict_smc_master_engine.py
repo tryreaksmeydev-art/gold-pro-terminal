@@ -1,23 +1,18 @@
 """
-TRI PISAL — INSTITUTIONAL ICT / SMC MASTER ENGINE (V1)
-Pure Python + NumPy (< 1.2ms, Closed-Candle Only, Zero Circular Imports, Render Free Safe):
+TRI PISAL — INSTITUTIONAL ICT / SMC MASTER ENGINE (V3 — PO3 AMD + ADR FUEL + $00/$50 SHIELD)
+Pure Python + NumPy (< 1.5ms, Closed-Candle Only, Zero Circular Imports, Render Free Safe):
 
-Implements the 7 Core Institutional Pro Trader Concepts:
-1. Strict Valid vs Invalid Order Block Validator:
-   - Requires Liquidity Sweep of previous candle high/low (Sweep ✓)
-   - Requires adjacent Imbalance / FVG Gap (Gap ✓) — No Gap = INVALID OB
-   - Requires Displacement body & unmitigated status
-2. Exact 3-Candle BISI (Bullish FVG) & SIBI (Bearish FVG) Engine:
-   - Bullish Entry = Low of 3rd candle (top edge of FVG), Exact SL = Below Low of 1st candle
-   - Bearish Entry = High of 3rd candle (bottom edge of FVG), Exact SL = Above High of 1st candle
-   - Tracks Magnet State: MAGNET_PULL (retracing into FVG) vs MAGNET_PUSH (rejecting out of FVG)
-3. Inversion FVG (IFVG): Failed FVG flipping into high-probability support/resistance.
-4. OTE (Optimal Trade Entry — Fibonacci 0.618–0.786) & Premium/Discount alignment.
-5. Draw on Liquidity (EQH / EQL): Equal Highs / Equal Lows institutional TP magnets.
-6. Inducement (IDM) Sweep Detection: Confirms retail stop-hunt before real institutional move.
-7. Crisp Institutional Alert Card: Replaces noisy paragraphs with high-signal checklist badges.
+Implements Institutional Pro-Desk Mechanics (Zero Retail Indicator Bloat):
+1. Strict Valid vs Invalid Order Block Validator (Liquidity Sweep ✓ + Adjacent FVG Gap ✓)
+2. Exact 3-Candle BISI (Bullish FVG) & SIBI (Bearish FVG) + Magnet State (PULL / IN_ZONE / PUSH)
+3. Inversion FVG (IFVG) & Breaker Blocks (BULL_BREAKER / BEAR_BREAKER)
+4. OTE (Fibonacci 0.618–0.786), Draw on Liquidity (EQH / EQL) & Inducement (IDM) Sweep
+5. NEW — Power of 3 (AMD) + NY Midnight Open (00:00 NY / 05:00 UTC) Judas Swing Detector
+6. NEW — Daily ADR Fuel Tank (Measures Daily Range Exhaustion % to stop late-chase traps)
+7. NEW — XAU/USD Psychological $00 / $50 Round-Number Stop-Hunt Shield
 """
 
+from datetime import datetime, timezone
 from typing import Any
 
 import numpy as np
@@ -35,6 +30,186 @@ def _calc_atr14(highs: np.ndarray, lows: np.ndarray, closes: np.ndarray) -> floa
     return max(float(np.mean(tr[-win:])), 0.80)
 
 
+def _analyze_po3_adr_and_psych(
+    candles: list[dict],
+    price: float,
+    atr: float,
+) -> dict[str, Any]:
+    """
+    វិភាគ Power of 3 (NY Midnight Open), ធុងសាំងប្រចាំថ្ងៃ (ADR Fuel Tank)
+    និងលេខមូលស្ថាប័ន ($00 / $50) ពីទៀនផ្ទាល់ (Zero Extra API Calls)
+    """
+    fallback = {
+        "ready": False,
+        "ny_midnight_open": None,
+        "today_range_usd": 0.0,
+        "adr_usd": 45.0,
+        "adr_used_pct": 0.0,
+        "adr_state": "FRESH_FUEL",
+        "adr_km": "ធុងសាំង ADR៖ ធម្មតា",
+        "nearest_psych": round(price / 50.0) * 50.0 if price > 1000.0 else None,
+        "near_psych_magnet": False,
+    }
+    if not candles or len(candles) < 12 or price <= 1000.0:
+        return fallback
+
+    # 1) ប្រមូល Range ប្រចាំថ្ងៃ និងរកតម្លៃបើក NY Midnight Open (05:00 UTC ≈ 12:00 ថ្ងៃត្រង់ម៉ោងខ្មែរ)
+    daily_hi: dict[int, float] = {}
+    daily_lo: dict[int, float] = {}
+    ny_open_px: float | None = None
+    last_day_key: int | None = None
+
+    for c in candles:
+        ts = int(safe_float(c.get("time"), 0))
+        o = safe_float(c.get("open"), 0.0)
+        h = safe_float(c.get("high"), 0.0)
+        l = safe_float(c.get("low"), 0.0)
+        if ts <= 0 or h <= 1000.0 or l <= 1000.0:
+            continue
+
+        day_key = ts // 86400
+        last_day_key = day_key
+        daily_hi[day_key] = max(daily_hi.get(day_key, h), h)
+        daily_lo[day_key] = min(daily_lo.get(day_key, l), l)
+
+        dt_utc = datetime.fromtimestamp(ts, tz=timezone.utc)
+        # 05:00 UTC = 00:00 NY EST (ឬទៀនដំបូងក្រោយ 05:00 UTC នៃថ្ងៃនីមួយៗ)
+        if dt_utc.hour == 5 and dt_utc.minute == 0 and o > 1000.0:
+            ny_open_px = round(o, 2)
+
+    # បើគ្មានទៀនចំម៉ោង 05:00 UTC (ឧ. លើ 4H ឬ 1m) -> ប្រើ Open ដំបូងនៃថ្ងៃបច្ចុប្បន្ន
+    if ny_open_px is None and last_day_key is not None:
+        for c in candles:
+            ts = int(safe_float(c.get("time"), 0))
+            o = safe_float(c.get("open"), 0.0)
+            if ts > 0 and (ts // 86400) == last_day_key and o > 1000.0:
+                ny_open_px = round(o, 2)
+                break
+
+    # 2) គណនា ADR ប្រចាំថ្ងៃ (Average Daily Range) និង % សាំងដែលបានប្រើថ្ងៃនេះ
+    today_range = 0.0
+    prior_ranges: list[float] = []
+    if last_day_key is not None:
+        today_range = round(max(0.0, daily_hi[last_day_key] - daily_lo[last_day_key]), 2)
+        for dk, hi_v in daily_hi.items():
+            if dk < last_day_key:
+                rng = hi_v - daily_lo[dk]
+                if rng >= 10.0:
+                    prior_ranges.append(rng)
+
+    if prior_ranges:
+        adr_usd = round(max(28.0, min(120.0, float(np.median(prior_ranges)))), 1)
+    else:
+        adr_usd = round(max(36.0, min(95.0, atr * 8.5)), 1)
+
+    adr_used_pct = round((today_range / max(adr_usd, 1.0)) * 100.0, 1) if today_range > 0 else 0.0
+
+    if adr_used_pct >= 92.0:
+        adr_state = "EXHAUSTED"
+        adr_km = f"អស់សាំងប្រចាំថ្ងៃ ADR {adr_used_pct:.0f}% (${today_range:.1f}/${adr_usd:.0f}) — ហាមដេញបុកបន្ត ប្រយ័ត្នបកក្បាល"
+    elif adr_used_pct >= 72.0:
+        adr_state = "HIGH_USAGE"
+        adr_km = f"សាំងប្រចាំថ្ងៃប្រើអស់ {adr_used_pct:.0f}% (${today_range:.1f}/${adr_usd:.0f}) — ផ្តោតកាត់ចំណេញ TP1 + BE"
+    else:
+        adr_state = "FRESH_FUEL"
+        adr_km = f"ធុងសាំង ADR នៅពេញ ({adr_used_pct:.0f}% | ${today_range:.1f}/${adr_usd:.0f}) — មានកម្លាំងរត់ដល់ TP2/TP3"
+
+    # 3) លេខមូលស្ថាប័ន ($00 / $50 Psychological Magnet)
+    nearest_50 = round(price / 50.0) * 50.0
+    near_psych = abs(price - nearest_50) <= 3.5
+
+    return {
+        "ready": True,
+        "ny_midnight_open": ny_open_px,
+        "today_range_usd": today_range,
+        "adr_usd": adr_usd,
+        "adr_used_pct": adr_used_pct,
+        "adr_state": adr_state,
+        "adr_km": adr_km,
+        "nearest_psych": round(nearest_50, 2),
+        "near_psych_magnet": near_psych,
+    }
+
+
+def _eval_po3_and_psych_for_side(
+    po3_base: dict[str, Any],
+    side: str,
+    price: float,
+    exact_entry: float | None,
+    exact_sl: float | None,
+) -> dict[str, Any]:
+    """វាយតម្លៃ Power of 3 (AMD Phase) និងអន្ទាក់លេខមូល $00/$50 សម្រាប់ទិស BUY ឬ SELL"""
+    ny_open = po3_base.get("ny_midnight_open")
+    adr_usd = safe_float(po3_base.get("adr_usd"), 45.0)
+    adr_state = str(po3_base.get("adr_state") or "FRESH_FUEL")
+
+    po3_phase = "NEUTRAL"
+    po3_bonus = 0
+    po3_km = ""
+
+    if ny_open and ny_open > 1000.0 and side in ("BUY", "SELL"):
+        diff = round(price - ny_open, 2)
+        if side == "BUY":
+            if price <= ny_open + 1.5:
+                po3_phase = "JUDAS_DISCOUNT"
+                po3_bonus = 4
+                po3_km = f"PO3 មាស៖ ទិញក្រោម NY Midnight Open (${ny_open:.1f}) — តំបន់ Judas Discount"
+            elif diff >= adr_usd * 0.55:
+                po3_phase = "LATE_DISTRIBUTION"
+                po3_bonus = -3
+                po3_km = f"PO3 ចុងរលក៖ តម្លៃហួស NY Midnight Open +${diff:.1f} — ប្រយ័ត្នធនាគារកាត់ចំណេញ"
+            else:
+                po3_phase = "EXPANSION"
+                po3_bonus = 1
+                po3_km = f"PO3 Expansion៖ លើ NY Midnight Open (${ny_open:.1f} | +${diff:.1f})"
+        else:
+            if price >= ny_open - 1.5:
+                po3_phase = "JUDAS_PREMIUM"
+                po3_bonus = 4
+                po3_km = f"PO3 មាស៖ លក់លើ NY Midnight Open (${ny_open:.1f}) — តំបន់ Judas Premium"
+            elif (-diff) >= adr_usd * 0.55:
+                po3_phase = "LATE_DISTRIBUTION"
+                po3_bonus = -3
+                po3_km = f"PO3 ចុងរលក៖ តម្លៃធ្លាក់ហួស NY Midnight Open -${abs(diff):.1f} — ប្រយ័ត្នបកឡើងវិញ"
+            else:
+                po3_phase = "EXPANSION"
+                po3_bonus = 1
+                po3_km = f"PO3 Expansion៖ ក្រោម NY Midnight Open (${ny_open:.1f} | -${abs(diff):.1f})"
+
+    if adr_state == "EXHAUSTED":
+        po3_bonus -= 3
+
+    # ពិនិត្យអន្ទាក់លេខមូល $00 / $50 លើ Entry & SL
+    ref_entry = exact_entry or price
+    psych_entry = round(ref_entry / 50.0) * 50.0
+    entry_near_psych = abs(ref_entry - psych_entry) <= 2.2
+    sl_round_trap = False
+    psych_note_km = ""
+
+    if exact_sl and exact_sl > 1000.0:
+        psych_sl = round(exact_sl / 50.0) * 50.0
+        if abs(exact_sl - psych_sl) <= 1.8:
+            sl_round_trap = True
+            psych_note_km = f"ប្រយ័ត្ន SL កៀកលេខមូល ${psych_sl:.0f} (ងាយត្រូវបោស)"
+    if not psych_note_km and entry_near_psych:
+        psych_note_km = f"Entry ក្បែរលេខមូល ${psych_entry:.0f} (អាចរលាស់ Wick បោស $1.5-$2.0)"
+
+    return {
+        "ny_midnight_open": ny_open,
+        "po3_phase": po3_phase,
+        "po3_bonus": po3_bonus,
+        "po3_km": po3_km,
+        "adr_usd": adr_usd,
+        "adr_used_pct": po3_base.get("adr_used_pct", 0.0),
+        "adr_state": adr_state,
+        "adr_km": po3_base.get("adr_km", ""),
+        "entry_near_psych": entry_near_psych,
+        "sl_round_trap": sl_round_trap,
+        "psych_level": round(psych_entry, 2),
+        "psych_note_km": psych_note_km,
+    }
+
+
 def _detect_fvg_and_ifvg(
     opens: np.ndarray,
     highs: np.ndarray,
@@ -44,9 +219,6 @@ def _detect_fvg_and_ifvg(
     spread: float,
     price: float,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """
-    ស្កេនរក BISI (Bullish FVG), SIBI (Bearish FVG) និង Inversion FVG (IFVG) តាមក្បួនទៀន ៣ ដើមពិតប្រាកដ
-    """
     n = len(closes)
     bisi_list: list[dict[str, Any]] = []
     sibi_list: list[dict[str, Any]] = []
@@ -58,7 +230,6 @@ def _detect_fvg_and_ifvg(
     start_idx = max(1, n - 45)
 
     for i in range(start_idx, n - 1):
-        # ទៀនទី ១ = i-1, ទៀនទី ២ (Displacement) = i, ទៀនទី ៣ = i+1
         h1, l1 = float(highs[i - 1]), float(lows[i - 1])
         o2, c2 = float(opens[i]), float(closes[i])
         h3, l3 = float(highs[i + 1]), float(lows[i + 1])
@@ -68,13 +239,13 @@ def _detect_fvg_and_ifvg(
         sub_highs = highs[i + 2:] if (i + 2) < n else np.array([])
         sub_closes = closes[i + 2:] if (i + 2) < n else np.array([])
 
-        # 1) BISI (Bullish FVG): Low នៃទៀនទី ៣ > High នៃទៀនទី ១
+        # 1) BISI (Bullish FVG)
         if c2 > o2 and l3 > h1 and (l3 - h1) >= min_gap and body2 >= atr * 0.45:
             broken_down = bool(len(sub_closes) > 0 and np.any(sub_closes < h1))
             touched = bool(len(sub_lows) > 0 and np.min(sub_lows) <= l3)
-            entry_px = round(l3, 2)             # មាត់លើ FVG (Low ទៀនទី ៣)
-            ce_px = round((l3 + h1) / 2.0, 2)   # 50% CE
-            sl_px = round(l1 - sl_buf, 2)       # ក្រោម Low ទៀនទី ១
+            entry_px = round(l3, 2)
+            ce_px = round((l3 + h1) / 2.0, 2)
+            sl_px = round(l1 - sl_buf, 2)
 
             if not broken_down:
                 magnet = "MAGNET_PUSH" if (touched and price > entry_px) else (
@@ -95,7 +266,6 @@ def _detect_fvg_and_ifvg(
                     "dist_usd": round(abs(price - entry_px), 2),
                 })
             else:
-                # ទៀនបិទទម្លុះ BISI ចុះក្រោម -> ក្លាយជា Bearish IFVG (ជញ្ជាំងទប់ SELL)
                 reclaimed_up = bool(len(sub_closes) > 0 and float(sub_closes[-1]) > l3)
                 if not reclaimed_up and price <= l3 + atr * 0.8:
                     bear_ifvg.append({
@@ -108,13 +278,13 @@ def _detect_fvg_and_ifvg(
                         "dist_usd": round(abs(price - h1), 2),
                     })
 
-        # 2) SIBI (Bearish FVG): High នៃទៀនទី ៣ < Low នៃទៀនទី ១
+        # 2) SIBI (Bearish FVG)
         if c2 < o2 and h3 < l1 and (l1 - h3) >= min_gap and body2 >= atr * 0.45:
             broken_up = bool(len(sub_closes) > 0 and np.any(sub_closes > l1))
             touched = bool(len(sub_highs) > 0 and np.max(sub_highs) >= h3)
-            entry_px = round(h3, 2)             # មាត់ក្រោម FVG (High ទៀនទី ៣)
-            ce_px = round((l1 + h3) / 2.0, 2)   # 50% CE
-            sl_px = round(h1 + sl_buf, 2)       # លើ High ទៀនទី ១
+            entry_px = round(h3, 2)
+            ce_px = round((l1 + h3) / 2.0, 2)
+            sl_px = round(h1 + sl_buf, 2)
 
             if not broken_up:
                 magnet = "MAGNET_PUSH" if (touched and price < entry_px) else (
@@ -135,7 +305,6 @@ def _detect_fvg_and_ifvg(
                     "dist_usd": round(abs(price - entry_px), 2),
                 })
             else:
-                # ទៀនបិទទម្លុះ SIBI ឡើងលើ -> ក្លាយជា Bullish IFVG (ជញ្ជាំងទ្រ BUY)
                 reclaimed_dn = bool(len(sub_closes) > 0 and float(sub_closes[-1]) < h3)
                 if not reclaimed_dn and price >= h3 - atr * 0.8:
                     bull_ifvg.append({
@@ -155,7 +324,7 @@ def _detect_fvg_and_ifvg(
     return bisi_list, sibi_list, bull_ifvg, bear_ifvg
 
 
-def _detect_strict_valid_obs(
+def _detect_strict_valid_obs_and_breakers(
     opens: np.ndarray,
     highs: np.ndarray,
     lows: np.ndarray,
@@ -163,21 +332,17 @@ def _detect_strict_valid_obs(
     atr: float,
     spread: float,
     price: float,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
-    """
-    តម្រង VALID ORDER BLOCK ដាច់ខាតតាមក្បួនស្ថាប័ន៖
-    1. Liquidity Sweep ✓: ទៀន OB ត្រូវតែទម្លុះបោស High/Low នៃទៀនមុន
-    2. Imbalance / Gap ✓: ត្រូវតែមាន FVG Gap នៅជាប់ OB (គ្មាន Gap = INVALID OB ✗)
-    3. Displacement ✓: ទៀនបន្ទាប់ត្រូវរុញចេញខ្លាំង (>= 0.60x ATR)
-    """
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], int]:
     n = len(closes)
     valid_bull: list[dict[str, Any]] = []
     valid_bear: list[dict[str, Any]] = []
+    bull_breakers: list[dict[str, Any]] = []
+    bear_breakers: list[dict[str, Any]] = []
     invalid_rejected = 0
 
     min_gap = max(0.30, atr * 0.12)
     sl_buf = max(spread * 1.4, 0.35)
-    start_idx = max(2, n - 45)
+    start_idx = max(3, n - 45)
 
     for i in range(start_idx, n - 2):
         o_ob, h_ob, l_ob, c_ob = float(opens[i]), float(highs[i]), float(lows[i]), float(closes[i])
@@ -185,15 +350,14 @@ def _detect_strict_valid_obs(
         h_3, l_3 = float(highs[i + 2]), float(lows[i + 2])
         body_nxt = abs(c_nxt - o_nxt)
 
-        prev_lo = float(np.min(lows[max(0, i - 2):i]))
-        prev_hi = float(np.max(highs[max(0, i - 2):i]))
-
+        prev_lo = float(np.min(lows[max(0, i - 3):i]))
+        prev_hi = float(np.max(highs[max(0, i - 3):i]))
         sub_closes = closes[i + 3:] if (i + 3) < n else np.array([])
 
-        # --- Bullish OB Candidate (ទៀនក្រហមចុងក្រោយ មុនហក់ឡើងខ្លាំង) ---
-        if c_ob < o_ob and c_nxt > o_nxt and body_nxt >= atr * 0.60 and c_nxt > h_ob:
-            sweep_ok = l_ob < prev_lo             # បោស Liquidity បាតទៀនមុន
-            gap_ok = (l_3 - h_ob) >= min_gap      # មាន FVG Gap នៅជាប់ OB
+        # --- Bullish OB Candidate ---
+        if c_ob < o_ob and c_nxt > o_nxt and body_nxt >= atr * 0.55 and c_nxt > h_ob:
+            sweep_ok = l_ob < prev_lo
+            gap_ok = (l_3 - h_ob) >= min_gap
             unmitigated = not (len(sub_closes) > 0 and np.any(sub_closes < l_ob))
 
             if sweep_ok and gap_ok and unmitigated:
@@ -203,21 +367,28 @@ def _detect_strict_valid_obs(
                     "idx": i,
                     "top": round(h_ob, 2),
                     "bottom": round(l_ob, 2),
-                    "entry_edge": round(l_3, 2),          # មាត់លើ FVG ជាប់ OB (Entry ស្អាតបំផុត)
-                    "ob_open": round(o_ob, 2),
-                    "sl_exact": round(l_ob - sl_buf, 2),  # ក្រោមបាតទៀន OB (ទៀនទី ១)
+                    "entry_edge": round(l_3, 2),
+                    "sl_exact": round(l_ob - sl_buf, 2),
                     "gap_usd": round(l_3 - h_ob, 2),
-                    "sweep_ok": True,
-                    "gap_ok": True,
                     "dist_usd": round(abs(price - l_3), 2),
+                })
+            elif not unmitigated and len(sub_closes) >= 2 and float(sub_closes[-1]) < l_ob and price >= l_ob - atr * 0.9:
+                bear_breakers.append({
+                    "type": "BEAR_BREAKER",
+                    "side": "SELL",
+                    "top": round(h_ob, 2),
+                    "bottom": round(l_ob, 2),
+                    "entry_edge": round(l_ob, 2),
+                    "sl_exact": round(h_ob + sl_buf, 2),
+                    "dist_usd": round(abs(price - l_ob), 2),
                 })
             elif unmitigated:
                 invalid_rejected += 1
 
-        # --- Bearish OB Candidate (ទៀនបៃតងចុងក្រោយ មុនធ្លាក់ចុះខ្លាំង) ---
-        if c_ob > o_ob and c_nxt < o_nxt and body_nxt >= atr * 0.60 and c_nxt < l_ob:
-            sweep_ok = h_ob > prev_hi             # បោស Liquidity កំពូលទៀនមុន
-            gap_ok = (l_ob - h_3) >= min_gap      # មាន FVG Gap នៅជាប់ OB
+        # --- Bearish OB Candidate ---
+        if c_ob > o_ob and c_nxt < o_nxt and body_nxt >= atr * 0.55 and c_nxt < l_ob:
+            sweep_ok = h_ob > prev_hi
+            gap_ok = (l_ob - h_3) >= min_gap
             unmitigated = not (len(sub_closes) > 0 and np.any(sub_closes > h_ob))
 
             if sweep_ok and gap_ok and unmitigated:
@@ -227,20 +398,29 @@ def _detect_strict_valid_obs(
                     "idx": i,
                     "top": round(h_ob, 2),
                     "bottom": round(l_ob, 2),
-                    "entry_edge": round(h_3, 2),          # មាត់ក្រោម FVG ជាប់ OB
-                    "ob_open": round(o_ob, 2),
-                    "sl_exact": round(h_ob + sl_buf, 2),  # លើកំពូលទៀន OB (ទៀនទី ១)
+                    "entry_edge": round(h_3, 2),
+                    "sl_exact": round(h_ob + sl_buf, 2),
                     "gap_usd": round(l_ob - h_3, 2),
-                    "sweep_ok": True,
-                    "gap_ok": True,
                     "dist_usd": round(abs(price - h_3), 2),
+                })
+            elif not unmitigated and len(sub_closes) >= 2 and float(sub_closes[-1]) > h_ob and price <= h_ob + atr * 0.9:
+                bull_breakers.append({
+                    "type": "BULL_BREAKER",
+                    "side": "BUY",
+                    "top": round(h_ob, 2),
+                    "bottom": round(l_ob, 2),
+                    "entry_edge": round(h_ob, 2),
+                    "sl_exact": round(l_ob - sl_buf, 2),
+                    "dist_usd": round(abs(price - h_ob), 2),
                 })
             elif unmitigated:
                 invalid_rejected += 1
 
     valid_bull.sort(key=lambda x: (x["dist_usd"], -x["idx"]))
     valid_bear.sort(key=lambda x: (x["dist_usd"], -x["idx"]))
-    return valid_bull, valid_bear, invalid_rejected
+    bull_breakers.sort(key=lambda x: x["dist_usd"])
+    bear_breakers.sort(key=lambda x: x["dist_usd"])
+    return valid_bull, valid_bear, bull_breakers, bear_breakers, invalid_rejected
 
 
 def _detect_eqh_eql_and_inducement(
@@ -250,9 +430,6 @@ def _detect_eqh_eql_and_inducement(
     atr: float,
     price: float,
 ) -> dict[str, Any]:
-    """
-    ស្កេនរក EQH / EQL (Draw on Liquidity - គោលដៅ TP) និង Inducement (IDM) Sweep
-    """
     n = len(closes)
     tol = max(0.75, atr * 0.22)
     piv_hi: list[float] = []
@@ -280,7 +457,6 @@ def _detect_eqh_eql_and_inducement(
                 if cand < price - atr * 0.4:
                     eql_px = cand if eql_px is None else max(eql_px, cand)
 
-    # Inducement (IDM) Sweep ក្នុង 6 ទៀនបិទចុងក្រោយ
     idm_buy = False
     idm_sell = False
     if n >= 12:
@@ -289,10 +465,8 @@ def _detect_eqh_eql_and_inducement(
         recent_lo = float(np.min(lows[-4:]))
         recent_hi = float(np.max(highs[-4:]))
         last_c = float(closes[-1])
-        # បោសបាតខ្លីហើយបិទឡើងវិញ -> IDM Sweep សម្រាប់ BUY
         if recent_lo < prior_lo and last_c > prior_lo:
             idm_buy = True
-        # បោសកំពូលខ្លីហើយបិទធ្លាក់វិញ -> IDM Sweep សម្រាប់ SELL
         if recent_hi > prior_hi and last_c < prior_hi:
             idm_sell = True
 
@@ -305,7 +479,6 @@ def _detect_eqh_eql_and_inducement(
 
 
 def _compute_ote_status(highs: np.ndarray, lows: np.ndarray, entry_px: float, side: str) -> dict[str, Any]:
-    """គណនាតំបន់មាស OTE (Fibonacci 61.8% – 78.6%) លើ Dealing Range 36 ទៀនចុងក្រោយ"""
     if len(highs) < 10 or entry_px <= 1000.0 or side not in ("BUY", "SELL"):
         return {"in_ote": False, "in_zone": False, "fib_pct": 50.0}
 
@@ -314,17 +487,11 @@ def _compute_ote_status(highs: np.ndarray, lows: np.ndarray, entry_px: float, si
     span = max(hi - lo, 2.0)
 
     if side == "BUY":
-        # Retracement ពីកំពូលចុះមកបាត (61.8% ដល់ 78.6%)
         retrace = ((hi - entry_px) / span) * 100.0
-        in_ote = 58.0 <= retrace <= 82.0
-        in_discount = retrace >= 50.0
-        return {"in_ote": in_ote, "in_zone": in_discount, "fib_pct": round(max(0.0, min(100.0, retrace)), 1)}
+        return {"in_ote": 58.0 <= retrace <= 82.0, "in_zone": retrace >= 50.0, "fib_pct": round(max(0.0, min(100.0, retrace)), 1)}
 
-    # Retracement ពីបាតឡើងទៅកំពូល
     retrace = ((entry_px - lo) / span) * 100.0
-    in_ote = 58.0 <= retrace <= 82.0
-    in_premium = retrace >= 50.0
-    return {"in_ote": in_ote, "in_zone": in_premium, "fib_pct": round(max(0.0, min(100.0, retrace)), 1)}
+    return {"in_ote": 58.0 <= retrace <= 82.0, "in_zone": retrace >= 50.0, "fib_pct": round(max(0.0, min(100.0, retrace)), 1)}
 
 
 def analyze_ict_smc_setup(
@@ -333,9 +500,6 @@ def analyze_ict_smc_setup(
     spread: float = 0.25,
     preferred_side: str = "NONE",
 ) -> dict[str, Any]:
-    """
-    ម៉ាស៊ីនវិភាគ ICT/SMC ពេញលេញលើទៀនបិទរួច (Closed Candles Only — មិនញ័រលោតដូរតាម Tick)
-    """
     fallback = {
         "ready": False,
         "bias": "NONE",
@@ -345,6 +509,7 @@ def analyze_ict_smc_setup(
         "has_valid_ob": False,
         "has_fvg": False,
         "has_ifvg": False,
+        "has_breaker": False,
         "sweep_ok": False,
         "gap_ok": False,
         "in_ote": False,
@@ -353,14 +518,16 @@ def analyze_ict_smc_setup(
         "exact_entry": None,
         "exact_sl": None,
         "dol_target": None,
+        "po3": {},
         "invalid_obs_filtered": 0,
         "checklist": [],
-        "alert_summary_km": "មិនទាន់មាន Valid OB ឬ BISI/SIBI ច្បាស់លាស់",
+        "alert_summary_km": "មិនទាន់មាន Valid OB, Breaker ឬ BISI/SIBI ច្បាស់លាស់",
     }
     if not candles or len(candles) < 20 or price <= 1000.0:
         return fallback
 
-    closed = candles[:-1][-65:]
+    all_closed = candles[:-1]
+    closed = all_closed[-65:]
     if len(closed) < 15:
         return fallback
 
@@ -372,24 +539,27 @@ def analyze_ict_smc_setup(
         return fallback
 
     atr = _calc_atr14(highs, lows, closes)
+    po3_base = _analyze_po3_adr_and_psych(all_closed, price, atr)
     bisi_list, sibi_list, bull_ifvg, bear_ifvg = _detect_fvg_and_ifvg(opens, highs, lows, closes, atr, spread, price)
-    valid_bull_ob, valid_bear_ob, invalid_cnt = _detect_strict_valid_obs(opens, highs, lows, closes, atr, spread, price)
+    valid_bull_ob, valid_bear_ob, bull_brk, bear_brk, invalid_cnt = _detect_strict_valid_obs_and_breakers(
+        opens, highs, lows, closes, atr, spread, price
+    )
     liq = _detect_eqh_eql_and_inducement(highs, lows, closes, atr, price)
 
-    # រើស Setup ខ្លាំងបំផុតតាមទិសដែលត្រូវការ (ឬទិសដែលជិតតម្លៃបច្ចុប្បន្នបំផុត)
     def _eval_side(side: str) -> dict[str, Any]:
         is_buy = side == "BUY"
         obs = valid_bull_ob if is_buy else valid_bear_ob
         fvgs = bisi_list if is_buy else sibi_list
         ifvgs = bull_ifvg if is_buy else bear_ifvg
+        brks = bull_brk if is_buy else bear_brk
         idm_ok = liq["idm_buy_swept"] if is_buy else liq["idm_sell_swept"]
         dol = liq["eqh_target"] if is_buy else liq["eql_target"]
 
         top_ob = obs[0] if obs else None
         top_fvg = fvgs[0] if fvgs else None
         top_ifvg = ifvgs[0] if ifvgs else None
+        top_brk = brks[0] if brks else None
 
-        # កំណត់ Entry & SL តាមក្បួនទៀន ៣ ដើមពិតប្រាកដ
         exact_entry = None
         exact_sl = None
         badge = "NO_SMC_POI"
@@ -405,6 +575,11 @@ def analyze_ict_smc_setup(
             exact_sl = top_fvg["sl_1st"]
             badge = "BISI (FVG)" if is_buy else "SIBI (FVG)"
             magnet_state = top_fvg["magnet_state"]
+        elif top_brk:
+            exact_entry = top_brk["entry_edge"]
+            exact_sl = top_brk["sl_exact"]
+            badge = "BULL BREAKER" if is_buy else "BEAR BREAKER"
+            magnet_state = "MAGNET_PUSH"
         elif top_ifvg:
             exact_entry = top_ifvg["entry_3rd"]
             exact_sl = top_ifvg["sl_1st"]
@@ -412,15 +587,15 @@ def analyze_ict_smc_setup(
             magnet_state = "MAGNET_PUSH"
 
         ote = _compute_ote_status(highs, lows, exact_entry or price, side)
+        po3 = _eval_po3_and_psych_for_side(po3_base, side, price, exact_entry, exact_sl)
 
-        # គណនាពិន្ទុបន្ថែមសម្រាប់ Master Fusion (0 ដល់ +12)
         bonus = 0
         if top_ob:
-            bonus += 6       # Valid OB (មានទាំង Liquidity Sweep + FVG Gap)
+            bonus += 6
         elif top_fvg:
-            bonus += 4       # BISI / SIBI ស្អាត
-        elif top_ifvg:
-            bonus += 3       # Inversion FVG
+            bonus += 4
+        elif top_brk or top_ifvg:
+            bonus += 4
 
         if ote["in_ote"]:
             bonus += 3
@@ -433,17 +608,23 @@ def analyze_ict_smc_setup(
         if dol is not None:
             bonus += 1
 
-        # បង្កើត Checklist ខ្លីៗ ច្បាស់ៗ (សម្រាប់សារជូនដំណឹង & UI)
+        # បូក/ដកពិន្ទុតាម Power of 3 (NY Midnight Open) & ADR Fuel Tank
+        bonus += int(po3.get("po3_bonus", 0))
+        bonus = max(-4, min(14, bonus))
+
         checks: list[str] = []
         if top_ob:
-            checks.append("Valid OB ✓")
-            checks.append("Sweep ✓")
-            checks.append("FVG Gap ✓")
+            checks.extend(["Valid OB ✓", "Sweep ✓", "FVG Gap ✓"])
         elif top_fvg:
-            checks.append(f"{'BISI' if is_buy else 'SIBI'} ✓")
-            checks.append("FVG Gap ✓")
-        if top_ifvg:
-            checks.append("IFVG ✓")
+            checks.extend([f"{'BISI' if is_buy else 'SIBI'} ✓", "FVG Gap ✓"])
+        if po3["po3_phase"] in ("JUDAS_DISCOUNT", "JUDAS_PREMIUM"):
+            checks.append("PO3 Judas ✓")
+        if po3["adr_state"] == "EXHAUSTED":
+            checks.append(f"ADR {int(round(po3['adr_used_pct']))}% ⚠")
+        elif po3["adr_used_pct"] > 0:
+            checks.append(f"ADR {int(round(po3['adr_used_pct']))}% ✓")
+        if top_brk:
+            checks.append("Breaker ✓")
         if ote["in_ote"]:
             checks.append(f"OTE {int(round(ote['fib_pct']))}% ✓")
         if idm_ok:
@@ -469,11 +650,12 @@ def analyze_ict_smc_setup(
             "bias": side if bonus >= 3 else "NONE",
             "setup_grade": grade,
             "setup_badge": badge,
-            "score_bonus": min(12, bonus),
+            "score_bonus": bonus,
             "has_valid_ob": bool(top_ob),
             "has_fvg": bool(top_fvg or top_ob),
             "has_ifvg": bool(top_ifvg),
-            "sweep_ok": bool(top_ob),
+            "has_breaker": bool(top_brk),
+            "sweep_ok": bool(top_ob or idm_ok),
             "gap_ok": bool(top_ob or top_fvg),
             "in_ote": bool(ote["in_ote"]),
             "fib_pct": ote["fib_pct"],
@@ -482,6 +664,7 @@ def analyze_ict_smc_setup(
             "exact_entry": exact_entry,
             "exact_sl": exact_sl,
             "dol_target": dol,
+            "po3": po3,
             "dist_usd": round(dist, 2),
             "invalid_obs_filtered": invalid_cnt,
             "checklist": checks,

@@ -84,7 +84,6 @@ def get_smt_divergence(gold_df: pd.DataFrame | None, interval: str = "15m") -> d
         return empty
 
     try:
-        # ប្រៀបធៀប Swing ១០ ទៀនមុន (prev) ធៀបនឹង ៨ ទៀនចុងក្រោយ (recent)
         g_hi = gold_df["high"].to_numpy(dtype=float)[-18:]
         g_lo = gold_df["low"].to_numpy(dtype=float)[-18:]
         s_hi = xag_df["high"].to_numpy(dtype=float)[-18:]
@@ -100,7 +99,6 @@ def get_smt_divergence(gold_df: pd.DataFrame | None, interval: str = "15m") -> d
 
         silver_px = xag_live or safe_float(xag_df["close"].iloc[-1], 0.0, 3)
 
-        # Bullish SMT: មាសចុះបាតថ្មី តែប្រាក់រឹងមិនព្រមចុះតាម
         if g_rec_lo < g_prev_lo * 0.9997 and s_rec_lo > s_prev_lo * 1.0004:
             return {
                 "signal": "BULL_SMT",
@@ -110,7 +108,6 @@ def get_smt_divergence(gold_df: pd.DataFrame | None, interval: str = "15m") -> d
                 "strength": 9,
             }
 
-        # Bearish SMT: មាសឡើងកំពូលថ្មី តែប្រាក់ខ្សោយមិនឡើងតាម
         if g_rec_hi > g_prev_hi * 1.0003 and s_rec_hi < s_prev_hi * 0.9996:
             return {
                 "signal": "BEAR_SMT",
@@ -128,14 +125,26 @@ def get_smt_divergence(gold_df: pd.DataFrame | None, interval: str = "15m") -> d
 
 # ==================== #3 MULTI-TIMEFRAME SNIPER SCANNER (1m - 4H) ====================
 def _score_single_tf_fast(df: pd.DataFrame | None) -> dict:
-    if df is None or len(df) < 30:
-        return {"side": "WAIT", "grade": "WAIT", "score": 50, "rsi": 50.0, "is_sniper": False}
+    fallback = {
+        "side": "WAIT",
+        "grade": "WAIT",
+        "score": 50,
+        "rsi": 50.0,
+        "is_sniper": False,
+        "trend_dir": "NEUTRAL",
+    }
+    if df is None or len(df) < 32:
+        return fallback
 
-    c = pd.to_numeric(df["close"], errors="coerce").dropna()
-    h = pd.to_numeric(df["high"], errors="coerce").dropna()
-    l = pd.to_numeric(df["low"], errors="coerce").dropna()
+    # ប្រើទៀនបិទរួច (Closed Candles) សម្រាប់គណនា Indicator & Structure កុំឱ្យញ័រតាម Tick
+    closed_df = df.iloc[:-1] if len(df) >= 35 else df
+
+    c = pd.to_numeric(closed_df["close"], errors="coerce").dropna()
+    h = pd.to_numeric(closed_df["high"], errors="coerce").dropna()
+    l = pd.to_numeric(closed_df["low"], errors="coerce").dropna()
+    o = pd.to_numeric(closed_df["open"], errors="coerce").dropna() if "open" in closed_df.columns else c
     if len(c) < 30:
-        return {"side": "WAIT", "grade": "WAIT", "score": 50, "rsi": 50.0, "is_sniper": False}
+        return fallback
 
     px = float(c.iloc[-1])
     ema20 = float(c.ewm(span=20, adjust=False).mean().iloc[-1])
@@ -152,34 +161,62 @@ def _score_single_tf_fast(df: pd.DataFrame | None) -> dict:
     macd = ema12 - ema26
     hist = float((macd - macd.ewm(span=9, adjust=False).mean()).iloc[-1])
 
-    prev_c = float(c.iloc[-2])
+    # Swing Structure (20 ទៀនបិទចុងក្រោយ)
+    h_prev, h_rec = float(h.iloc[-20:-8].max()), float(h.iloc[-8:].max())
+    l_prev, l_rec = float(l.iloc[-20:-8].min()), float(l.iloc[-8:].min())
+    bull_struct = (h_rec > h_prev) and (l_rec >= l_prev)
+    bear_struct = (l_rec < l_prev) and (h_rec <= h_prev)
+
+    # និន្នាការមេប្រចាំ TF (ទោះកំពុង WAIT/Pullback ក៏ដឹងថាទិសធំឡើងឬចុះ)
+    if px > ema20 and ema20 > ema50:
+        trend_dir = "BUY"
+    elif px < ema20 and ema20 < ema50:
+        trend_dir = "SELL"
+    elif bull_struct and px > ema50:
+        trend_dir = "BUY"
+    elif bear_struct and px < ema50:
+        trend_dir = "SELL"
+    else:
+        trend_dir = "NEUTRAL"
+
+    open_last = float(o.iloc[-1])
     rng = max(float(h.iloc[-1]) - float(l.iloc[-1]), 0.05)
-    body_bull = px > prev_c and ((px - float(l.iloc[-1])) / rng) >= 0.55
-    body_bear = px < prev_c and ((float(h.iloc[-1]) - px) / rng) >= 0.55
+    body_bull = px > open_last and ((px - float(l.iloc[-1])) / rng) >= 0.58
+    body_bear = px < open_last and ((float(h.iloc[-1]) - px) / rng) >= 0.58
 
     buy_s, sell_s = 0, 0
     if px > ema20 and ema20 > ema50:
-        buy_s += 36
+        buy_s += 32
     elif px > ema20:
-        buy_s += 18
+        buy_s += 16
     if px < ema20 and ema20 < ema50:
-        sell_s += 36
+        sell_s += 32
     elif px < ema20:
-        sell_s += 18
+        sell_s += 16
+
+    if bull_struct:
+        buy_s += 16
+    if bear_struct:
+        sell_s += 16
 
     if hist > 0:
-        buy_s += 20
+        buy_s += 18
     elif hist < 0:
-        sell_s += 20
+        sell_s += 18
 
-    if 42 <= rsi <= 68:
+    if 44 <= rsi <= 68:
         buy_s += 14
+    elif rsi > 76:
+        buy_s -= 8  # ការពារដេញទិញលើកំពូល Overbought
     elif rsi < 32:
-        buy_s += 10
-    if 32 <= rsi <= 58:
+        buy_s += 8
+
+    if 32 <= rsi <= 56:
         sell_s += 14
+    elif rsi < 24:
+        sell_s -= 8  # ការពារដេញលក់នៅបាត Oversold
     elif rsi > 68:
-        sell_s += 10
+        sell_s += 8
 
     if body_bull:
         buy_s += 14
@@ -188,19 +225,39 @@ def _score_single_tf_fast(df: pd.DataFrame | None) -> dict:
 
     if buy_s >= 64 and (buy_s - sell_s) >= 20:
         grade = "A+" if buy_s >= 80 else ("A" if buy_s >= 72 else "B")
-        return {"side": "BUY", "grade": grade, "score": min(95, buy_s), "rsi": rsi, "is_sniper": grade in ("A+", "A")}
+        return {
+            "side": "BUY",
+            "grade": grade,
+            "score": min(95, buy_s),
+            "rsi": rsi,
+            "is_sniper": grade in ("A+", "A"),
+            "trend_dir": trend_dir,
+        }
     if sell_s >= 64 and (sell_s - buy_s) >= 20:
         grade = "A+" if sell_s >= 80 else ("A" if sell_s >= 72 else "B")
-        return {"side": "SELL", "grade": grade, "score": min(95, sell_s), "rsi": rsi, "is_sniper": grade in ("A+", "A")}
+        return {
+            "side": "SELL",
+            "grade": grade,
+            "score": min(95, sell_s),
+            "rsi": rsi,
+            "is_sniper": grade in ("A+", "A"),
+            "trend_dir": trend_dir,
+        }
 
-    return {"side": "WAIT", "grade": "WAIT", "score": max(buy_s, sell_s), "rsi": rsi, "is_sniper": False}
+    return {
+        "side": "WAIT",
+        "grade": "WAIT",
+        "score": max(0, max(buy_s, sell_s)),
+        "rsi": rsi,
+        "is_sniper": False,
+        "trend_dir": trend_dir,
+    }
 
 
 def _compute_mtf_scanner_raw() -> dict:
     tfs = [("1m", "1m"), ("5m", "5m"), ("15m", "15m"), ("1h", "1H"), ("4h", "4H")]
     futures = {code: mtf_executor.submit(fetch_gold_data, code) for code, _ in tfs}
-    items = []
-    best = None
+    by_code: dict[str, dict] = {}
 
     for code, label in tfs:
         try:
@@ -208,15 +265,63 @@ def _compute_mtf_scanner_raw() -> dict:
         except (FuturesTimeout, Exception):
             df = None
         sc = _score_single_tf_fast(df)
-        entry = {"tf": code, "label": label, **sc}
-        items.append(entry)
-        if sc["side"] in ("BUY", "SELL"):
-            if best is None or sc["score"] > best["score"]:
-                best = entry
+        by_code[code] = {"tf": code, "label": label, **sc}
 
-    return {"items": items, "best": best}
+    # ១) កំណត់និន្នាការមេ HTF (1H & 4H) ដើម្បីការពារអន្ទាក់ LTF បញ្ច្រាសទិសធំ
+    d1h = by_code.get("1h") or {}
+    d4h = by_code.get("4h") or {}
+    bias_1h = d1h.get("side") if d1h.get("side") in ("BUY", "SELL") else d1h.get("trend_dir", "NEUTRAL")
+    bias_4h = d4h.get("side") if d4h.get("side") in ("BUY", "SELL") else d4h.get("trend_dir", "NEUTRAL")
+
+    if bias_1h in ("BUY", "SELL") and bias_4h == bias_1h:
+        htf_bias = bias_1h
+    elif bias_1h in ("BUY", "SELL") and bias_4h == "NEUTRAL":
+        htf_bias = bias_1h
+    elif bias_4h in ("BUY", "SELL") and bias_1h == "NEUTRAL":
+        htf_bias = bias_4h
+    else:
+        htf_bias = "NEUTRAL"
+
+    # ២) បិទសញ្ញា 1m / 5m ដែលបញ្ច្រាសនិន្នាការ 1H/4H (ការពារច្រឡំចូលអន្ទាក់ Pullback)
+    if htf_bias in ("BUY", "SELL"):
+        for ltf_code in ("1m", "5m"):
+            it = by_code.get(ltf_code)
+            if it and it.get("side") in ("BUY", "SELL") and it["side"] != htf_bias:
+                it["side"] = "WAIT"
+                it["grade"] = "WAIT"
+                it["is_sniper"] = False
+                it["blocked_htf"] = True
+
+        it15 = by_code.get("15m")
+        if it15 and it15.get("side") in ("BUY", "SELL") and it15["side"] != htf_bias and it15.get("score", 0) < 82:
+            it15["side"] = "WAIT"
+            it15["grade"] = "WAIT"
+            it15["is_sniper"] = False
+            it15["blocked_htf"] = True
+
+    # ៣) ជ្រើសរើស «ល្អបំផុត (Best TF)» តាមទម្ងន់ស្ថាប័ន (ដក 1m ចេញដាច់ខាត)
+    tf_weights = {"4h": 1.18, "1h": 1.15, "15m": 1.00, "5m": 0.85, "1m": 0.0}
+    items = [by_code[code] for code, _ in tfs]
+    best = None
+    best_weighted = -1.0
+
+    for entry in items:
+        code = entry["tf"]
+        w = tf_weights.get(code, 0.0)
+        if w <= 0.0 or entry.get("side") not in ("BUY", "SELL"):
+            continue
+        # 5m អាចក្លាយជា Best បាន លុះត្រាតែជា Sniper A/A+ និងស្របទិស HTF ពេញលេញ
+        if code == "5m" and (not entry.get("is_sniper") or (htf_bias in ("BUY", "SELL") and entry["side"] != htf_bias)):
+            continue
+
+        weighted_sc = float(entry.get("score", 0)) * w
+        if weighted_sc > best_weighted:
+            best_weighted = weighted_sc
+            best = entry
+
+    return {"items": items, "best": best, "htf_bias": htf_bias}
 
 
 def get_mtf_scanner() -> dict:
     res = cache.get_or_fetch("mtf_sniper_scanner", 15.0, _compute_mtf_scanner_raw)
-    return res or {"items": [], "best": None}
+    return res or {"items": [], "best": None, "htf_bias": "NEUTRAL"}

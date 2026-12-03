@@ -1,13 +1,16 @@
 """
-TRI PISAL — INSTITUTIONAL QUANTITATIVE MATHEMATICS & STRICT SNIPER LIMIT/SL/TP ENGINE (V3)
+TRI PISAL — INSTITUTIONAL QUANTITATIVE MATHEMATICS & STRICT SNIPER LIMIT/SL/TP ENGINE (V4)
 Pure NumPy vectorized implementation (< 2ms execution, Render Free safe):
 1. 1D Adaptive Kalman Filter (True Price State & Velocity)
 2. Hurst Exponent (Trending vs Mean-Reverting vs Random Walk Regime)
 3. Parkinson + EWMA Volatility Forecasting (RiskMetrics lambda=0.94)
 4. Candle Wick Rejection & Liquidity Sweep Micro-Confirmation
 5. Drift-Diffusion Barrier Hit Probability P(TP before SL) & Expected Value (EV)
-6. Zero-Mid-Air Optimal Limit Solver (Refuses fake mid-air limits; requires real POI)
-7. Clear-Path Structural SL/TP Engine (Anti-Stop-Hunt SL + TP1 placed BEFORE opposing walls)
+6. Zero-Mid-Air Optimal Limit Solver + Deep Pullback FVG Backup Target
+7. V4 Anti-Surge Sniper SL + Weak High/Low DOL Separation:
+   - Prevents ATR surge blowup (caps 1H SL safely instead of 247p!)
+   - Supports optional 15m/5m LTF micro-swing SL tightening
+   - Separates Weak High/Low (Draw on Liquidity Magnet -> TP target) from Strong High/Low (True Wall)
 """
 
 import math
@@ -142,10 +145,6 @@ def _compute_tail_kurtosis(closes: np.ndarray, window: int = 36) -> float:
 
 
 def analyze_candle_rejection(candles: list[dict]) -> dict[str, Any]:
-    """
-    វិភាគ Wick Rejection និង Liquidity Sweep លើទៀនបិទចុងក្រោយ ៣ ដើម
-    ដើម្បីបញ្ជាក់ថាមានស្ថាប័នចូលទប់ពិតប្រាកដ (កាត់បន្ថយការចូលលឿនពេក)
-    """
     if not candles or len(candles) < 8:
         return {"signal": "NONE", "strength": 0, "note_km": ""}
 
@@ -325,7 +324,6 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
         sell_adj -= 6
         warnings.append(f"Entropy ខ្ពស់ ({entropy:.2f}) — ទីផ្សារ Noise ហាមប្រញាប់ចូល")
 
-    # បូកពិន្ទុ Wick Rejection / Liquidity Sweep ពិតប្រាកដ
     if rej["signal"].startswith("BULL_"):
         buy_adj += rej["strength"]
         sell_adj -= rej["strength"] // 2
@@ -369,6 +367,12 @@ def analyze_quant_math(candles: list[dict], price: float) -> dict[str, Any]:
     }
 
 
+def _is_weak_liquidity_level(lv: dict[str, Any]) -> bool:
+    """បែងចែក Weak High/Low (Draw on Liquidity Magnet) ឱ្យដាច់ពី Strong High/Low (True Wall)"""
+    txt = f"{lv.get('label', '')} {lv.get('type', '')} {lv.get('strength', '')}".lower()
+    return "weak" in txt or "eqh" in txt or "eql" in txt or "dol" in txt
+
+
 def solve_structural_sl_tp(
     side: str,
     entry: float,
@@ -389,88 +393,125 @@ def solve_structural_sl_tp(
     fvg_bear: list[dict],
     smc: dict,
     inst: dict,
+    ltf_candles: list[dict] | None = None,
 ) -> dict[str, Any]:
     """
-    Anti-Stop-Hunt SL + Clear-Path TP1/TP2/TP3 Engine:
-    1. ដាក់ SL ហួស Structural Swing / OB Invalidation + Sweep Buffer (0.35 * ATR) ជានិច្ច មិនកាត់ SL ចំតំបន់បោសទេ។
-    2. ស្កេនរកជញ្ជាំងទប់ទល់ជិតបំផុត (Opposing OB, FVG, Swing, PDH/PDL) ហើយដាក់ TP1 នៅពីមុខជញ្ជាំងនោះ $0.40។
-    3. បើផ្លូវស្រឡះមុនដល់ជញ្ជាំងមាន R:R < min_rr -> បញ្ជាក់ path_clear = False ដើម្បីហាមចូលបុកជញ្ជាំង!
+    V4 Anti-Surge Sniper SL + Weak High/Low DOL Separation Engine:
+    1. ការពារ ATR Surge Blowup៖ កុំឱ្យ SL លោតធំដល់ 247p ពេលមានទៀនបុកខ្លាំង (រក្សា SL ក្នុងដែនស្អាត)។
+    2. ប្រើ 15m/5m LTF Micro-Swing Refinement (បើមាន) ដើម្បីបង្រួម SL មក 50p–90p លើ 1H POI -> បង្កើន R:R ដល់ 2.5:1+។
+    3. Weak High / Weak Low ជាមេដែក DOL (គោលដៅ TP1/TP2) មិនមែនជាជញ្ជាំងប្លុកផ្លូវទេ — មានតែ Strong Wall/OB/FVG ទើបប្លុក។
     """
     closed = candles[:-1] if len(candles) >= 4 else candles
-    recent_8 = closed[-8:] if len(closed) >= 8 else closed
-    struct_16 = closed[-16:] if len(closed) >= 16 else closed
+    recent_6 = closed[-6:] if len(closed) >= 6 else closed
+    struct_14 = closed[-14:] if len(closed) >= 14 else closed
 
-    sweep_buf = max(atr * 0.35, spread * 1.40, 0.55)
+    # ការពារកុំឱ្យ ATR Surge ទាញ sl_min / sl_max ហួសដែនស្តង់ដា Sniper
+    eff_sl_min = min(sl_min, 8.50)
+    eff_sl_max = min(sl_max, 13.50)
+    if eff_sl_max < eff_sl_min * 1.15:
+        eff_sl_max = round(eff_sl_min * 1.25, 2)
+
+    sweep_buf = min(2.20, max(atr * 0.22, spread * 1.40, 0.55))
     wall_front_buf = max(spread * 1.25, 0.40)
 
-    act_lo = min((safe_float(c.get("low"), entry) for c in recent_8), default=entry - atr)
-    act_hi = max((safe_float(c.get("high"), entry) for c in recent_8), default=entry + atr)
-    str_lo = min((safe_float(c.get("low"), entry) for c in struct_16), default=act_lo)
-    str_hi = max((safe_float(c.get("high"), entry) for c in struct_16), default=act_hi)
+    act_lo = min((safe_float(c.get("low"), entry) for c in recent_6), default=entry - atr * 0.6)
+    act_hi = max((safe_float(c.get("high"), entry) for c in recent_6), default=entry + atr * 0.6)
+    str_lo = min((safe_float(c.get("low"), entry) for c in struct_14), default=act_lo)
+    str_hi = max((safe_float(c.get("high"), entry) for c in struct_14), default=act_hi)
+
+    # ប្រសិនបើមាន LTF (15m/5m) candles -> រក micro swing ជិត Entry ដើម្បីបង្រួម SL បែប Sniper
+    ltf_lo, ltf_hi = None, None
+    if ltf_candles and len(ltf_candles) >= 6:
+        ltf_win = ltf_candles[-12:-1] if len(ltf_candles) >= 12 else ltf_candles[:-1]
+        if ltf_win:
+            c_lo = min(safe_float(c.get("low"), entry) for c in ltf_win)
+            c_hi = max(safe_float(c.get("high"), entry) for c in ltf_win)
+            if 1000.0 < c_lo < entry and (eff_sl_min * 0.75) <= (entry - c_lo) <= eff_sl_max:
+                ltf_lo = c_lo
+            if c_hi > entry and (eff_sl_min * 0.75) <= (c_hi - entry) <= eff_sl_max:
+                ltf_hi = c_hi
 
     sl_anchor_type = "SWING_PROTECTED"
     sl_oversized = False
     path_clear = True
     wall_note_km = ""
+    dol_target_px = None
 
     if side == "BUY":
         anchor = act_lo
-        if 1000.0 < str_lo < entry and (entry - str_lo) <= sl_max * 1.15:
+        if 1000.0 < str_lo < entry and (entry - str_lo) <= eff_sl_max:
             anchor = min(anchor, str_lo)
             sl_anchor_type = "STRUCTURAL_SWING"
         if matched_ob:
             ob_bot = safe_float(matched_ob.get("bottom"), 0.0)
-            if 1000.0 < ob_bot < entry and (entry - ob_bot) <= sl_max * 1.15:
-                anchor = min(anchor, ob_bot)
+            if 1000.0 < ob_bot < entry and (entry - ob_bot) <= eff_sl_max:
+                anchor = ob_bot
                 sl_anchor_type = "OB_INVALIDATION"
 
         raw_sl_dist = entry - (anchor - sweep_buf)
-        if raw_sl_dist > sl_max * 1.15:
+
+        # បើ SL លើ HTF ធំពេក (> eff_sl_max) តែមាន LTF micro-swing ស្អាត -> បង្រួម SL បែប Sniper!
+        if raw_sl_dist > eff_sl_max and ltf_lo is not None:
+            raw_sl_dist = entry - (ltf_lo - max(spread * 1.4, 0.55))
+            sl_anchor_type = "LTF_SNIPER_REFINED"
+        elif raw_sl_dist > eff_sl_max * 1.30:
             sl_oversized = True
-        sl_dist = max(sl_min, min(sl_max, raw_sl_dist))
+
+        sl_dist = max(eff_sl_min, min(eff_sl_max, raw_sl_dist))
         sl = round(entry - sl_dist, 2)
         risk = max(1.0, entry - sl)
 
-        # ប្រមូលជញ្ជាំងទប់ទល់ទាំងអស់ពីលើ Entry (Opposing Bearish OB, FVG, Swing High, PDH/Asian High)
+        # ញែក Strong Walls (ជញ្ជាំងទប់ពិត) និង Weak Highs (មេដែក DOL គោលដៅ TP)
         walls: list[float] = []
+        dol_targets: list[float] = []
+
         for b in bear_obs:
             v = safe_float(b.get("bottom"), 0.0)
-            if v > entry + risk * 0.50:
+            if v > entry + risk * 0.55:
                 walls.append(v - wall_front_buf)
         for f in fvg_bear:
             v = safe_float(f.get("bottom"), 0.0)
-            if v > entry + risk * 0.50:
+            if v > entry + risk * 0.55:
                 walls.append(v - wall_front_buf)
         for lv in (smc.get("levels") or []):
             if lv.get("kind") == "high":
                 v = safe_float(lv.get("price"), 0.0)
-                if v > entry + risk * 0.50:
-                    walls.append(v - wall_front_buf)
+                if v > entry + risk * 0.55:
+                    if _is_weak_liquidity_level(lv):
+                        dol_targets.append(round(v, 2))
+                    else:
+                        walls.append(v - wall_front_buf)
         for k in ("pdh", "asian_high"):
             v = safe_float(inst.get(k), 0.0)
-            if v > entry + risk * 0.50:
-                walls.append(v - wall_front_buf)
+            if v > entry + risk * 0.55:
+                dol_targets.append(round(v, 2))
 
         walls = sorted(set(round(w, 2) for w in walls))
+        dol_targets = sorted(set(dol_targets))
         nearest_wall = walls[0] if walls else None
+        dol_target_px = dol_targets[0] if dol_targets else None
 
         tp1_ideal = round(entry + risk * tp1_mult, 2)
         if nearest_wall is not None and nearest_wall < tp1_ideal:
             wall_rr = (nearest_wall - entry) / risk
             if wall_rr < min_rr:
-                # ជញ្ជាំងទប់នៅកៀកពេក (< min_rr) -> ហាមចូលបុកជញ្ជាំង!
                 path_clear = False
-                wall_note_km = f"ជាប់ជញ្ជាំងទប់នៅ ${nearest_wall + wall_front_buf:.2f} (សល់តែ {wall_rr:.1f}R)"
+                wall_note_km = f"ជាប់ជញ្ជាំងរឹងនៅ ${nearest_wall + wall_front_buf:.2f} (សល់តែ {wall_rr:.1f}R)"
                 tp1 = round(nearest_wall, 2)
             else:
-                # ផ្លូវស្រឡះគ្រប់ R:R -> ដាក់ TP1 ចំពីមុខជញ្ជាំងដើម្បីកាត់ចំណេញមុនតម្លៃបក!
                 tp1 = round(nearest_wall, 2)
-                wall_note_km = f"TP1 តម្រឹមមុនជញ្ជាំង ${nearest_wall + wall_front_buf:.2f}"
+                wall_note_km = f"TP1 តម្រឹមមុនជញ្ជាំងរឹង ${nearest_wall + wall_front_buf:.2f}"
+        elif dol_target_px is not None and (entry + risk * min_rr) <= dol_target_px <= (entry + risk * (tp1_mult + 0.65)):
+            # ដាក់ TP1 ចំអាងសាច់ប្រាក់ Weak High / PDH (DOL Magnet)!
+            tp1 = round(dol_target_px - 0.25, 2)
+            wall_note_km = f"គោលដៅ DOL (Weak High/PDH) ${dol_target_px:.2f}"
         else:
             tp1 = tp1_ideal
+            if dol_target_px is not None:
+                wall_note_km = f"មេដែក DOL លើ ${dol_target_px:.2f}"
 
         tp2 = round(max(entry + risk * tp2_mult, tp1 + risk * 1.00), 2)
-        for w in walls:
+        for w in (dol_targets + walls):
             if tp1 + risk * 0.70 < w < tp2:
                 tp2 = round(w, 2)
                 break
@@ -478,59 +519,76 @@ def solve_structural_sl_tp(
         be = round(min(entry + risk * be_mult, (entry + tp1) * 0.52), 2)
     else:
         anchor = act_hi
-        if str_hi > entry and (str_hi - entry) <= sl_max * 1.15:
+        if str_hi > entry and (str_hi - entry) <= eff_sl_max:
             anchor = max(anchor, str_hi)
             sl_anchor_type = "STRUCTURAL_SWING"
         if matched_ob:
             ob_top = safe_float(matched_ob.get("top"), 0.0)
-            if ob_top > entry and (ob_top - entry) <= sl_max * 1.15:
-                anchor = max(anchor, ob_top)
+            if ob_top > entry and (ob_top - entry) <= eff_sl_max:
+                anchor = ob_top
                 sl_anchor_type = "OB_INVALIDATION"
 
         raw_sl_dist = (anchor + sweep_buf) - entry
-        if raw_sl_dist > sl_max * 1.15:
+
+        if raw_sl_dist > eff_sl_max and ltf_hi is not None:
+            raw_sl_dist = (ltf_hi + max(spread * 1.4, 0.55)) - entry
+            sl_anchor_type = "LTF_SNIPER_REFINED"
+        elif raw_sl_dist > eff_sl_max * 1.30:
             sl_oversized = True
-        sl_dist = max(sl_min, min(sl_max, raw_sl_dist))
+
+        sl_dist = max(eff_sl_min, min(eff_sl_max, raw_sl_dist))
         sl = round(entry + sl_dist, 2)
         risk = max(1.0, sl - entry)
 
         walls = []
+        dol_targets = []
+
         for b in bull_obs:
             v = safe_float(b.get("top"), 0.0)
-            if 1000.0 < v < entry - risk * 0.50:
+            if 1000.0 < v < entry - risk * 0.55:
                 walls.append(v + wall_front_buf)
         for f in fvg_bull:
             v = safe_float(f.get("top"), 0.0)
-            if 1000.0 < v < entry - risk * 0.50:
+            if 1000.0 < v < entry - risk * 0.55:
                 walls.append(v + wall_front_buf)
         for lv in (smc.get("levels") or []):
             if lv.get("kind") == "low":
                 v = safe_float(lv.get("price"), 0.0)
-                if 1000.0 < v < entry - risk * 0.50:
-                    walls.append(v + wall_front_buf)
+                if 1000.0 < v < entry - risk * 0.55:
+                    if _is_weak_liquidity_level(lv):
+                        dol_targets.append(round(v, 2))
+                    else:
+                        walls.append(v + wall_front_buf)
         for k in ("pdl", "asian_low"):
             v = safe_float(inst.get(k), 0.0)
-            if 1000.0 < v < entry - risk * 0.50:
-                walls.append(v + wall_front_buf)
+            if 1000.0 < v < entry - risk * 0.55:
+                dol_targets.append(round(v, 2))
 
         walls = sorted(set(round(w, 2) for w in walls), reverse=True)
+        dol_targets = sorted(set(dol_targets), reverse=True)
         nearest_wall = walls[0] if walls else None
+        dol_target_px = dol_targets[0] if dol_targets else None
 
         tp1_ideal = round(entry - risk * tp1_mult, 2)
         if nearest_wall is not None and nearest_wall > tp1_ideal:
             wall_rr = (entry - nearest_wall) / risk
             if wall_rr < min_rr:
                 path_clear = False
-                wall_note_km = f"ជាប់បាតទប់នៅ ${nearest_wall - wall_front_buf:.2f} (សល់តែ {wall_rr:.1f}R)"
+                wall_note_km = f"ជាប់បាតរឹងនៅ ${nearest_wall - wall_front_buf:.2f} (សល់តែ {wall_rr:.1f}R)"
                 tp1 = round(nearest_wall, 2)
             else:
                 tp1 = round(nearest_wall, 2)
-                wall_note_km = f"TP1 តម្រឹមមុនបាតទប់ ${nearest_wall - wall_front_buf:.2f}"
+                wall_note_km = f"TP1 តម្រឹមមុនបាតរឹង ${nearest_wall - wall_front_buf:.2f}"
+        elif dol_target_px is not None and (entry - risk * (tp1_mult + 0.65)) <= dol_target_px <= (entry - risk * min_rr):
+            tp1 = round(dol_target_px + 0.25, 2)
+            wall_note_km = f"គោលដៅ DOL (Weak Low/PDL) ${dol_target_px:.2f}"
         else:
             tp1 = tp1_ideal
+            if dol_target_px is not None:
+                wall_note_km = f"មេដែក DOL ក្រោម ${dol_target_px:.2f}"
 
         tp2 = round(min(entry - risk * tp2_mult, tp1 - risk * 1.00), 2)
-        for w in walls:
+        for w in (dol_targets + walls):
             if tp2 < w < tp1 - risk * 0.70:
                 tp2 = round(w, 2)
                 break
@@ -550,6 +608,7 @@ def solve_structural_sl_tp(
         "sl_oversized": sl_oversized,
         "path_clear": path_clear,
         "wall_note_km": wall_note_km,
+        "dol_target_px": dol_target_px,
     }
 
 
@@ -573,9 +632,9 @@ def solve_optimal_limit(
     qmath: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
-    Zero-Mid-Air EV-Max Optimal Limit Solver:
+    Zero-Mid-Air EV-Max Optimal Limit Solver + Deep Pullback FVG Backup:
     - ជ្រើសរើសតែតំបន់ស្ថាប័នពិតប្រាកដ (OB+FVG, OB, FVG CE, Breakout Retest, Kalman, EMA20, VWAP, POC)
-    - មិនបង្កើត Limit កណ្តាលអាកាសទៀតទេ៖ បើគ្មានបេក្ខជនពិត ត្រឡប់ valid_poi = False ដើម្បីកុំឱ្យចូលខុស
+    - រក Deep Pullback FVG បន្ទាប់ទុកជាផែនការបម្រុងពេលផ្សារបុកឡើង/ធ្លាក់ចុះខ្លាំង
     """
     tf = str(interval or "1h").lower()
     qm = qmath if (qmath and qmath.get("ready")) else analyze_quant_math(candles, price)
@@ -596,6 +655,22 @@ def solve_optimal_limit(
     prev_hi = safe_float(c_prev.get("high"), price)
     prev_lo = safe_float(c_prev.get("low"), price)
     cur_open = safe_float(c_last.get("open"), price)
+
+    # ស្កេនរក Deep Pullback FVG បន្ទាប់ (ទោះនៅឆ្ងាយជាង max_dist ក៏ដោយ ទុកប្រាប់ក្នុង Deep Study)
+    deep_fvg_px = None
+    deep_fvg_km = ""
+    fvg_src = fvg_bull if side == "BUY" else fvg_bear
+    for fg in fvg_src:
+        top_v, bot_v = safe_float(fg.get("top")), safe_float(fg.get("bottom"))
+        edge = top_v if side == "BUY" else bot_v
+        if side == "BUY" and 1000.0 < edge < price - min_dist:
+            deep_fvg_px = round(edge, 2)
+            deep_fvg_km = f"Bull FVG បម្រុង ${bot_v:.1f}-${top_v:.1f}"
+            break
+        if side == "SELL" and edge > price + min_dist:
+            deep_fvg_px = round(edge, 2)
+            deep_fvg_km = f"Bear FVG បម្រុង ${bot_v:.1f}-${top_v:.1f}"
+            break
 
     candidates: list[dict[str, Any]] = []
 
@@ -654,16 +729,15 @@ def solve_optimal_limit(
         if poc > 1000.0:
             _add_cand(poc, "POC_RESIST", f"Volume POC (${poc:.2f})", 1.15)
 
-    # គ្មានតំបន់ស្ថាប័នពិតប្រាកដនៅជិត -> កុំបង្កើត Limit កណ្តាលអាកាស! ផ្តល់ valid_poi = False
     if not candidates:
-        nearest_ref = round(kf_px if kf_px > 1000.0 else ema20, 2)
+        nearest_ref = round(deep_fvg_px if deep_fvg_px else (kf_px if kf_px > 1000.0 else ema20), 2)
         return {
             "valid_poi": False,
             "limit_entry": nearest_ref,
             "limit_dist": round(abs(price - nearest_ref), 2),
             "max_limit_dist": round(max_dist, 2),
             "poi_type": "NO_VALID_POI",
-            "zone_km": f"គ្មាន OB/FVG/VWAP ជិត — រង់ចាំតម្លៃថយរក ${nearest_ref:.2f}",
+            "zone_km": f"គ្មាន OB/FVG/VWAP ជិត — រង់ចាំតម្លៃថយរក ${nearest_ref:.2f}" + (f" ({deep_fvg_km})" if deep_fvg_km else ""),
             "ob_ref": None,
             "confluence_count": 0,
             "fill_prob_pct": 0.0,
@@ -671,11 +745,13 @@ def solve_optimal_limit(
             "ev_r": 0.0,
             "kelly_risk_pct": 0.25,
             "edge_grade": "NO_POI",
+            "deep_fvg_px": deep_fvg_px,
+            "deep_fvg_km": deep_fvg_km,
             "quant_math": qm,
         }
 
     cluster_tol = max(0.45, sigma_bar * 0.30)
-    est_sl_dist = max(sl_min, min(sl_max, max(atr * 0.90, sigma_bar * 1.15)))
+    est_sl_dist = max(min(sl_min, 8.50), min(min(sl_max, 13.50), max(atr * 0.75, sigma_bar * 1.05)))
 
     best = None
     best_score = -1e9
@@ -721,6 +797,8 @@ def solve_optimal_limit(
                 "ev_r": ev_r,
                 "kelly_risk_pct": barrier["kelly_risk_pct"],
                 "edge_grade": barrier["edge_grade"],
+                "deep_fvg_px": deep_fvg_px,
+                "deep_fvg_km": deep_fvg_km,
                 "quant_math": qm,
             }
 

@@ -14,7 +14,7 @@ from brain.shadow_audit_backtester import run_htf_backtest, shadow_audit
 from brain.sniper_confirmation_engine import evaluate_active_trade_manager
 from .config import safe_float
 from .feeds import fetch_live_quote
-from .payload import build_full_payload_sync
+from .payload import build_full_payload_sync, force_rescan_plan
 
 mobile_brain_router = APIRouter(prefix="/api/mobile", tags=["Mobile Brain API"])
 
@@ -28,6 +28,11 @@ EXEC_STORE_PATH = os.path.join(BASE_DIR, "models", "mobile_executed_signals.json
 _exec_lock = threading.Lock()
 _executed_signals: dict[str, dict[str, Any]] = {}
 _MAX_EXEC_HISTORY = 80
+
+# Rate-limit សម្រាប់ប៊ូតុង 🔄 វិភាគថ្មី (ការពារ Render Free CPU មិនឱ្យជាប់គាំង)
+_rescan_lock = threading.Lock()
+_last_rescan_ts: dict[str, float] = {}
+_RESCAN_COOLDOWN_SEC = 5.0
 
 
 def _load_executed_signals() -> None:
@@ -142,6 +147,11 @@ def _compute_position_sizing(
 
 
 def _check_signal_lock_state(sig_id: str | None, now_ts: int) -> tuple[bool, int]:
+    """
+    ពិនិត្យស្ថានភាពចាក់សោរ signal_id៖
+    - PLACED: ចាក់សោរជាប់ពេលជើងកំពុងបើកលើ MT5
+    - CLOSED: រាប់ថយក្រោយតាម unlock_at (ឧ. 45s) ហើយដោះសោរស្វ័យប្រវត្តិពេលដល់ 0s!
+    """
     if not sig_id:
         return False, 0
     with _exec_lock:
@@ -160,16 +170,174 @@ def _check_signal_lock_state(sig_id: str | None, now_ts: int) -> tuple[bool, int
         return True, 0
 
 
-def _evaluate_tf_decision(
-    payload: dict[str, Any],
-    tf_c: str,
-    balance: float,
-    risk_pct: float,
-    account_type: str,
-    mode_c: str,
-    now_ts: int,
-    weekend: bool,
+@mobile_brain_router.get("/health")
+async def mobile_health() -> dict[str, Any]:
+    return {
+        "ok": True,
+        "service": "mobile_brain_api_v36_3",
+        "weekend_closed": _is_weekend_utc(),
+        "server_time_kh": _now_kh_str(),
+        "ts": int(time.time()),
+    }
+
+
+async def _run_rescan_logic(
+    request: Request,
+    tf: str,
+    clear_ack: bool,
+    key: str | None,
 ) -> dict[str, Any]:
+    tf_c = _clean_tf(tf, "1h")
+    now_f = time.time()
+
+    if clear_ack:
+        _check_mobile_key(request, key)
+        with _exec_lock:
+            _executed_signals.clear()
+            _save_executed_signals_locked()
+
+    rate_limited = False
+    wait_rem = 0.0
+    with _rescan_lock:
+        last_t = _last_rescan_ts.get(tf_c, 0.0)
+        elapsed = now_f - last_t
+        if elapsed < _RESCAN_COOLDOWN_SEC:
+            rate_limited = True
+            wait_rem = round(_RESCAN_COOLDOWN_SEC - elapsed, 1)
+        else:
+            _last_rescan_ts[tf_c] = now_f
+
+    try:
+        if rate_limited:
+            fresh = await asyncio.wait_for(
+                asyncio.to_thread(build_full_payload_sync, tf_c, True),
+                timeout=14.0,
+            )
+        else:
+            fresh = await asyncio.wait_for(
+                asyncio.to_thread(force_rescan_plan, tf_c),
+                timeout=18.0,
+            )
+    except asyncio.TimeoutError:
+        return {
+            "ok": False,
+            "rescanned": False,
+            "rate_limited": rate_limited,
+            "tf": tf_c,
+            "message": "Server កំពុងដាស់ទិន្នន័យ — សូមចុចម្តងទៀតក្នុង ៣ វិនាទី",
+            "ts": int(time.time()),
+        }
+    except Exception as e:
+        print(f"[MOBILE_RESCAN] error: {e}")
+        return {
+            "ok": False,
+            "rescanned": False,
+            "rate_limited": rate_limited,
+            "tf": tf_c,
+            "message": "មិនអាចទាញទិន្នន័យថ្មីបានទេ — សូមព្យាយាមម្តងទៀត",
+            "ts": int(time.time()),
+        }
+
+    if not isinstance(fresh, dict):
+        return {
+            "ok": False,
+            "rescanned": False,
+            "rate_limited": rate_limited,
+            "tf": tf_c,
+            "message": "មិនទាន់មានទិន្នន័យក្រាហ្វគ្រប់គ្រាន់",
+            "ts": int(time.time()),
+        }
+
+    return {
+        "ok": True,
+        "rescanned": not rate_limited,
+        "rate_limited": rate_limited,
+        "cooldown_sec": wait_rem,
+        "tf": tf_c,
+        "server_time_kh": _now_kh_str(),
+        "ts": int(time.time()),
+        "deep_study": fresh.get("deep_study") or {},
+        "master_fusion": fresh.get("master_fusion") or {},
+        "payload": fresh,
+    }
+
+
+@mobile_brain_router.post("/rescan")
+async def rescan_market_post(
+    request: Request,
+    tf: str = Query("1h", description="Timeframe: 1m, 5m, 15m, 1h, 4h, 1d"),
+    clear_ack: bool = Query(False, description="True ដើម្បីលាង signal_id ចាស់ក្រោយបិទជើងចំណេញ"),
+    key: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """លាងសោរផែនការចាស់ + Cache ហើយសិក្សាទិន្នន័យផ្សារថ្មីទាំងស្រុងភ្លាមៗ (សម្រាប់ប៊ូតុង 🔄 វិភាគថ្មី)"""
+    return await _run_rescan_logic(request, tf, clear_ack, key)
+
+
+@mobile_brain_router.get("/rescan")
+async def rescan_market_get(
+    request: Request,
+    tf: str = Query("1h", description="Timeframe: 1m, 5m, 15m, 1h, 4h, 1d"),
+    clear_ack: bool = Query(False),
+    key: str | None = Query(default=None),
+) -> dict[str, Any]:
+    return await _run_rescan_logic(request, tf, clear_ack, key)
+
+
+@mobile_brain_router.get("/signal")
+async def get_mobile_signal(
+    request: Request,
+    tf: str = Query("1h", description="Timeframe: 1m, 5m, 15m, 1h, 4h, 1d"),
+    balance: float = Query(20.0, ge=5.0, le=1000000.0),
+    risk_pct: float = Query(2.0, ge=0.25, le=5.0),
+    account_type: str = Query("cent", description="cent (XAUUSDc) or standard (XAUUSD)"),
+    mode: str = Query("auto", description="auto | limit | market"),
+    key: str | None = Query(default=None),
+) -> dict[str, Any]:
+    _check_mobile_key(request, key)
+    tf_c = _clean_tf(tf, "1h")
+    mode_c = str(mode or "auto").strip().lower()
+    if mode_c not in ("auto", "limit", "market"):
+        mode_c = "auto"
+
+    now_ts = int(time.time())
+    weekend = _is_weekend_utc()
+
+    try:
+        payload = await asyncio.wait_for(
+            asyncio.to_thread(build_full_payload_sync, tf_c, True),
+            timeout=18.0,
+        )
+    except asyncio.TimeoutError:
+        return {
+            "ok": False,
+            "can_execute": False,
+            "already_executed": False,
+            "cooldown_remaining_sec": 0,
+            "action": "WAIT",
+            "side": "NONE",
+            "order_type": "NONE",
+            "reason_km": "Server កំពុងដាស់ទិន្នន័យ (Render Cold Start) — សូមព្យាយាមម្តងទៀតក្នុង ៣ វិនាទី",
+            "message": "Server warming up, retry shortly",
+            "ts": now_ts,
+        }
+    except Exception as e:
+        print(f"[MOBILE_SIGNAL] error: {e}")
+        payload = None
+
+    if not isinstance(payload, dict) or safe_float(payload.get("bid") or payload.get("price"), 0.0) <= 1000.0:
+        return {
+            "ok": False,
+            "can_execute": False,
+            "already_executed": False,
+            "cooldown_remaining_sec": 0,
+            "action": "WAIT",
+            "side": "NONE",
+            "order_type": "NONE",
+            "reason_km": "មិនទាន់អាចទាញទិន្នន័យមាសផ្ទាល់ពី Server បានទេ",
+            "message": "កំពុងភ្ជាប់ទិន្នន័យតម្លៃមាសផ្ទាល់",
+            "ts": now_ts,
+        }
+
     brain = payload.get("brain") or {}
     b100 = brain.get("brains100") or {}
     deck = payload.get("session_deck") or {}
@@ -184,6 +352,9 @@ def _evaluate_tf_decision(
     auditor = council.get("auditor") or {}
     cb = audit.get("circuit_breaker") or shadow_audit.get_circuit_breaker_status()
     session_info = deck.get("session") or {}
+    deep_study = payload.get("deep_study") or {}
+    ict_smc = payload.get("ict_smc") or {}
+    master_fusion = payload.get("master_fusion") or {}
 
     bid = round(safe_float(payload.get("bid") or payload.get("price"), 0.0), 2)
     ask = round(safe_float(payload.get("ask"), bid + 0.25), 2)
@@ -204,9 +375,6 @@ def _evaluate_tf_decision(
     plan_id = plan.get("plan_id")
     valid_poi = bool(plan.get("valid_poi", False))
     path_clear = bool(plan.get("path_clear", False))
-    master_score = int(safe_float(deck.get("master_score"), brain.get("confidence_score") or 0))
-    b100_pass = int(safe_float(b100.get("pass_count"), master_score))
-    best_score = max(master_score, b100_pass)
 
     rr_limit = safe_float(
         plan.get("rr_limit"),
@@ -254,6 +422,10 @@ def _evaluate_tf_decision(
         exec_mode = "WAIT"
         block_code = "WAITING_CONFIRMATION"
         block_reason = "មិនទាន់មានផែនការ Limit/SL/TP ពេញលេញ"
+    elif not valid_poi or not path_clear:
+        exec_mode = "WAIT"
+        block_code = "WAITING_CONFIRMATION"
+        block_reason = str(plan.get("struct_block_km") or "គ្មាន POI ពិត ឬជាប់ជញ្ជាំងទប់")
     elif two_stage.get("falling_knife"):
         exec_mode = "WAIT"
         block_code = "WAITING_CONFIRMATION"
@@ -266,7 +438,7 @@ def _evaluate_tf_decision(
         else:
             use_mkt = bool(two_stage.get("confirmed") or mode_c == "market" or not limit_price_valid)
             if use_mkt and rr_market < 1.25:
-                if mode_c != "market" and limit_price_valid and rr_limit >= 1.30:
+                if mode_c != "market" and limit_price_valid and rr_limit >= 1.45:
                     base_order_type = "LIMIT"
                     entry_price = limit_entry
                     can_execute = True
@@ -287,19 +459,8 @@ def _evaluate_tf_decision(
             entry_price = limit_entry
             can_execute = True
     else:
-        # V36.3 SMART LIMIT PROMOTION: មិនបាច់អង្គុយចាំយូរម៉ោង!
-        # បើគ្មាន VETO/ព័ត៌មានក្រហម + ផែនការ Limit មាន R:R ល្អ (>=1.30) + Score >= 54% -> អនុញ្ញាតដាក់ LIMIT ចាំចាប់តម្លៃភ្លាម!
-        limit_geom_ok = _verify_geometry(side, limit_entry, sl, tp1, tp2, tp3)
-        strong_poi_limit = valid_poi and path_clear and rr_limit >= 1.30 and best_score >= 54
-        strong_rr_limit = rr_limit >= 1.50 and best_score >= 54
-        if mode_c != "market" and limit_price_valid and limit_geom_ok and (strong_poi_limit or strong_rr_limit):
-            exec_mode = "SMART_LIMIT"
-            base_order_type = "LIMIT"
-            entry_price = limit_entry
-            can_execute = True
-        else:
-            block_code = "WAITING_CONFIRMATION"
-            block_reason = deck.get("reason_km") or (brain.get("reasons") or ["កំពុងរង់ចាំចំណុចបញ្ជាក់"])[0]
+        block_code = "WAITING_CONFIRMATION"
+        block_reason = deck.get("reason_km") or (brain.get("reasons") or ["កំពុងរង់ចាំចំណុចបញ្ជាក់"])[0]
 
     geom_ok = _verify_geometry(side, entry_price, sl, tp1, tp2, tp3)
     if can_execute and base_order_type == "LIMIT" and not limit_price_valid:
@@ -317,7 +478,7 @@ def _evaluate_tf_decision(
         can_execute = False
         if cooldown_rem > 0:
             block_code = "REENTRY_COOLDOWN"
-            block_reason = f"⏳ រង់ចាំចូលជើងថ្មីក្នុង {cooldown_rem} វិនាទី..."
+            block_reason = f"រង់ចាំចូលជើងថ្មីក្នុង {cooldown_rem} វិនាទី..."
         else:
             block_code = "ALREADY_EXECUTED"
             block_reason = "បានដាក់ផែនការនេះរួចហើយ — រង់ចាំជើងបញ្ចប់"
@@ -326,7 +487,11 @@ def _evaluate_tf_decision(
     tp1_dist = abs(tp1 - entry_price) if (entry_price > 1000.0 and tp1 > 1000.0) else 10.0
     rr_active = rr_market if base_order_type == "MARKET" else rr_limit
 
-    eff_risk_pct = risk_pct * 0.65 if (brain.get("quant_math") or {}).get("tail_shock") else risk_pct
+    risk_mult = safe_float(deck.get("risk_multiplier"), 1.0)
+    eff_risk_pct = risk_pct * risk_mult
+    if (brain.get("quant_math") or {}).get("tail_shock"):
+        eff_risk_pct = min(eff_risk_pct, risk_pct * 0.65)
+
     sizing = _compute_position_sizing(
         balance=balance,
         risk_pct=eff_risk_pct,
@@ -339,6 +504,7 @@ def _evaluate_tf_decision(
     order_type_full = f"{side}_{base_order_type}" if (side in ("BUY", "SELL") and base_order_type in ("MARKET", "LIMIT")) else "NONE"
     action = order_type_full if can_execute else ("BLOCKED" if exec_mode == "HARD_BLOCK" else "WAIT")
     expires_ts = int(safe_float(plan.get("expires_ts"), now_ts + 3600))
+    master_score = int(safe_float(deck.get("master_score"), brain.get("confidence_score") or 0))
     limit_dist = round(abs(bid - limit_entry), 2) if (bid > 1000.0 and limit_entry > 1000.0) else 0.0
 
     return {
@@ -358,8 +524,8 @@ def _evaluate_tf_decision(
         "exec_mode": exec_mode,
         "order_type": base_order_type,
         "order_type_full": order_type_full,
-        "grade": str(brain.get("grade") or ("A" if can_execute else "WAIT")),
-        "master_score": best_score,
+        "grade": str(brain.get("grade") or "WAIT"),
+        "master_score": master_score,
         "plan_lock": {
             "plan_id": plan_id,
             "locked": bool(plan.get("locked", False)),
@@ -390,9 +556,9 @@ def _evaluate_tf_decision(
             "reward_tp1_usd": sizing["tp1_usd"],
         },
         "quality": {
-            "grade": str(brain.get("grade") or ("A" if can_execute else "WAIT")),
-            "confidence_score": best_score,
-            "brains100_pass": b100_pass,
+            "grade": str(brain.get("grade") or "WAIT"),
+            "confidence_score": master_score,
+            "brains100_pass": int(safe_float(b100.get("pass_count"), master_score)),
             "veto_count": int(safe_float(b100.get("veto_count"), 0)),
             "mtf_aligned": mtf.get("aligned", "MIXED"),
             "auditor_status": auditor.get("status", "OK"),
@@ -450,6 +616,15 @@ def _evaluate_tf_decision(
         "sizing": sizing,
         "two_stage": two_stage,
         "intermarket_1h": intermarket,
+        "ict_smc": ict_smc,
+        "deep_study": deep_study,
+        "master_fusion": {
+            "version": master_fusion.get("version", ""),
+            "verdict": master_fusion.get("verdict", "WAIT"),
+            "agreement_pct": master_fusion.get("agreement_pct", 0),
+            "regime": master_fusion.get("regime", "BALANCED"),
+            "ict_badge": master_fusion.get("ict_badge", ""),
+        },
         "session": {
             "code": session_info.get("code", "NORMAL"),
             "name_km": session_info.get("name_km", ""),
@@ -470,124 +645,15 @@ def _evaluate_tf_decision(
     }
 
 
-@mobile_brain_router.get("/health")
-async def mobile_health() -> dict[str, Any]:
-    return {
-        "ok": True,
-        "service": "mobile_brain_api_v36_3",
-        "weekend_closed": _is_weekend_utc(),
-        "server_time_kh": _now_kh_str(),
-        "ts": int(time.time()),
-    }
-
-
-@mobile_brain_router.get("/signal")
-async def get_mobile_signal(
-    request: Request,
-    tf: str = Query("1h", description="Timeframe: 1m, 5m, 15m, 1h, 4h, 1d"),
-    balance: float = Query(20.0, ge=5.0, le=1000000.0),
-    risk_pct: float = Query(2.0, ge=0.25, le=5.0),
-    account_type: str = Query("cent", description="cent (XAUUSDc) or standard (XAUUSD)"),
-    mode: str = Query("auto", description="auto | limit | market"),
-    key: str | None = Query(default=None),
-) -> dict[str, Any]:
-    """
-    V36.3 Smart Dual-TF Signal API:
-    - ពិនិត្យ 1H មុន (ជាមួយ Smart Limit Promotion មិនឱ្យចាំយូរម៉ោង)
-    - បើ 1H ជាប់ WAIT ស្កេន 15m ស្វ័យប្រវត្តិ ដើម្បីចាប់ជើង FVG/OB ស្អាតៗភ្លាមៗ!
-    """
-    _check_mobile_key(request, key)
-    tf_c = _clean_tf(tf, "1h")
-    mode_c = str(mode or "auto").strip().lower()
-    if mode_c not in ("auto", "limit", "market"):
-        mode_c = "auto"
-
-    now_ts = int(time.time())
-    weekend = _is_weekend_utc()
-
-    try:
-        payload = await asyncio.wait_for(
-            asyncio.to_thread(build_full_payload_sync, tf_c, True),
-            timeout=18.0,
-        )
-    except asyncio.TimeoutError:
-        return {
-            "ok": False,
-            "can_execute": False,
-            "already_executed": False,
-            "cooldown_remaining_sec": 0,
-            "action": "WAIT",
-            "side": "NONE",
-            "order_type": "NONE",
-            "reason_km": "Server កំពុងដាស់ទិន្នន័យ (Render Cold Start) — សូមព្យាយាមម្តងទៀតក្នុង ៣ វិនាទី",
-            "message": "Server warming up, retry shortly",
-            "ts": now_ts,
-        }
-    except Exception as e:
-        print(f"[MOBILE_SIGNAL] error: {e}")
-        payload = None
-
-    if not isinstance(payload, dict) or safe_float(payload.get("bid") or payload.get("price"), 0.0) <= 1000.0:
-        return {
-            "ok": False,
-            "can_execute": False,
-            "already_executed": False,
-            "cooldown_remaining_sec": 0,
-            "action": "WAIT",
-            "side": "NONE",
-            "order_type": "NONE",
-            "reason_km": "មិនទាន់អាចទាញទិន្នន័យមាសផ្ទាល់ពី Server បានទេ",
-            "message": "កំពុងភ្ជាប់ទិន្នន័យតម្លៃមាសផ្ទាល់",
-            "ts": now_ts,
-        }
-
-    primary = _evaluate_tf_decision(
-        payload=payload,
-        tf_c=tf_c,
-        balance=balance,
-        risk_pct=risk_pct,
-        account_type=account_type,
-        mode_c=mode_c,
-        now_ts=now_ts,
-        weekend=weekend,
-    )
-
-    # បើ 1H កំពុង WAIT (មិនមែន HARD_BLOCK / RED_NEWS / COOLDOWN) -> ស្កេន 15m បន្ថែមស្វ័យប្រវត្តិ!
-    blk = str((primary.get("safety") or {}).get("block_reason") or "")
-    if (
-        tf_c == "1h"
-        and not primary.get("can_execute")
-        and blk in ("WAITING_CONFIRMATION", "LIMIT_PRICE_PASSED_USE_MARKET", "MARKET_RR_TOO_LOW")
-    ):
-        try:
-            pl_15m = await asyncio.wait_for(
-                asyncio.to_thread(build_full_payload_sync, "15m", True),
-                timeout=8.0,
-            )
-            if isinstance(pl_15m, dict) and safe_float(pl_15m.get("bid") or pl_15m.get("price"), 0.0) > 1000.0:
-                alt = _evaluate_tf_decision(
-                    payload=pl_15m,
-                    tf_c="15m",
-                    balance=balance,
-                    risk_pct=risk_pct,
-                    account_type=account_type,
-                    mode_c=mode_c,
-                    now_ts=now_ts,
-                    weekend=weekend,
-                )
-                if alt.get("can_execute"):
-                    return alt
-        except Exception:
-            pass
-
-    return primary
-
-
 @mobile_brain_router.post("/ack")
 async def acknowledge_mobile_execution(
     request: Request,
     key: str | None = Query(default=None),
 ) -> dict[str, Any]:
+    """
+    - status="PLACED": ចាក់សោរជើងកំពុងបើកលើ MT5
+    - status="CLOSED": បើកម៉ោងរាប់ថយក្រោយ (cooldown_sec=45s) រួចដោះសោរស្វ័យប្រវត្តិឱ្យចូលជើងថ្មី!
+    """
     _check_mobile_key(request, key)
     try:
         body = await request.json()
@@ -627,6 +693,7 @@ async def reset_mobile_ack_store(
     request: Request,
     key: str | None = Query(default=None),
 ) -> dict[str, Any]:
+    """លុបប្រវត្តិ signal_id ចាស់ទាំងក្នុង RAM និង Disk ពេលចុច 🔓 ដោះសោរ Guard"""
     _check_mobile_key(request, key)
     with _exec_lock:
         _executed_signals.clear()
