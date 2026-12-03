@@ -27,7 +27,10 @@ EXEC_STORE_PATH = os.path.join(BASE_DIR, "models", "mobile_executed_signals.json
 
 _exec_lock = threading.Lock()
 _executed_signals: dict[str, dict[str, Any]] = {}
-_MAX_EXEC_HISTORY = 80
+_recent_issued_signals: dict[str, dict[str, Any]] = {}
+_global_cooldown_until: int = 0
+_MAX_EXEC_HISTORY = 120
+_SIGNAL_LOCK_TTL_SEC = 21600  # ចាក់សោរ signal_id ដដែលរហូត 6 ម៉ោង (ហាមដាក់ជាន់ដាច់ខាត)
 
 # Rate-limit សម្រាប់ប៊ូតុង វិភាគថ្មី (ការពារ Render Free CPU មិនឱ្យជាប់គាំង)
 _rescan_lock = threading.Lock()
@@ -146,35 +149,108 @@ def _compute_position_sizing(
     }
 
 
-def _check_signal_lock_state(sig_id: str | None, now_ts: int) -> tuple[bool, int]:
-    """
-    ពិនិត្យស្ថានភាពចាក់សោរ signal_id៖
-    - PLACED: ចាក់សោរជាប់ពេលជើងកំពុងបើកលើ MT5
-    - CLOSED: រាប់ថយក្រោយតាម unlock_at (ឧ. 45s) ហើយដោះសោរស្វ័យប្រវត្តិពេលដល់ 0s!
-    """
-    if not sig_id:
-        return False, 0
+def _remember_issued_signal(
+    sig_id: str | None,
+    tf: str,
+    side: str,
+    order_type: str,
+    entry: float,
+    sl: float,
+    tp1: float,
+    now_ts: int,
+) -> None:
+    if not sig_id or side not in ("BUY", "SELL") or entry <= 1000.0:
+        return
     with _exec_lock:
-        rec = _executed_signals.get(sig_id)
-        if not rec:
-            return False, 0
-        status = str(rec.get("status") or "PLACED").upper()
-        unlock_at = int(safe_float(rec.get("unlock_at"), 0))
-        if status == "CLOSED" and unlock_at > 0:
-            rem = unlock_at - now_ts
-            if rem > 0:
-                return True, rem
-            _executed_signals.pop(sig_id, None)
-            _save_executed_signals_locked()
-            return False, 0
-        return True, 0
+        _recent_issued_signals[sig_id] = {
+            "tf": tf,
+            "side": side,
+            "order_type": order_type,
+            "entry": round(entry, 2),
+            "sl": round(sl, 2),
+            "tp1": round(tp1, 2),
+            "ts": now_ts,
+        }
+        if len(_recent_issued_signals) > 60:
+            oldest = sorted(_recent_issued_signals.keys(), key=lambda k: _recent_issued_signals[k]["ts"])[:-60]
+            for k in oldest:
+                _recent_issued_signals.pop(k, None)
+
+
+def _check_signal_lock_state(
+    sig_id: str | None,
+    tf: str,
+    side: str,
+    entry: float,
+    bid: float,
+    now_ts: int,
+) -> tuple[bool, int, str, str]:
+    """
+    ប្រព័ន្ធការពារការដាក់ជើងជាន់គ្នា ៣ ជាន់ (Zero-Duplicate Order Guard):
+    1) Single-Shot Lock: ហាមដាក់ signal_id ដដែលម្តងទី ២ ដាច់ខាត (ទោះ App ផ្ញើ CLOSED ហើយផុត 45s ក៏មិនលុប signal_id ដែរ!)
+    2) Same-Zone Lock (±$2.50): បើធ្លាប់ដាក់ជើងទិសដូចគ្នានៅតម្លៃកៀកគ្នា ហើយមិនទាន់ប៉ះ SL/TP1 -> ហាមដាក់ជាន់គ្នា
+    3) Cross-Signal Cooldown: រង់ចាំ cooldown_rem វិនាទី សម្រាប់តែសញ្ញា/តំបន់ថ្មីសុទ្ធប៉ុណ្ណោះ
+    """
+    with _exec_lock:
+        # ១) ពិនិត្យ Exact signal_id Lock (មិនលុបចោលពេលផុត Cooldown ទេ!)
+        if sig_id and sig_id in _executed_signals:
+            rec = _executed_signals[sig_id]
+            age = now_ts - int(safe_float(rec.get("ts"), 0))
+            if age < _SIGNAL_LOCK_TTL_SEC:
+                unlock_at = int(safe_float(rec.get("unlock_at"), 0))
+                rem = max(0, unlock_at - now_ts) if unlock_at > now_ts else 0
+                return (
+                    True,
+                    rem,
+                    "ALREADY_EXECUTED",
+                    "បានដាក់ផែនការនេះរួចហើយ — រង់ចាំសញ្ញាតំបន់ថ្មី (ការពារដាក់ជាន់គ្នា)",
+                )
+
+        # ២) ពិនិត្យ Same-Zone Duplicate Lock (±$2.50 លើ TF & Side ដូចគ្នា)
+        if side in ("BUY", "SELL") and entry > 1000.0:
+            zone_ttl = 1800 if tf in ("1m", "5m") else (3600 if tf == "15m" else 7200)
+            for rec in _executed_signals.values():
+                if str(rec.get("tf") or "").lower() != tf:
+                    continue
+                if str(rec.get("side") or "").upper() != side:
+                    continue
+                age = now_ts - int(safe_float(rec.get("ts"), 0))
+                if age >= zone_ttl:
+                    continue
+                rec_entry = safe_float(rec.get("entry"), 0.0)
+                if rec_entry <= 1000.0 or abs(entry - rec_entry) > 2.50:
+                    continue
+
+                rec_sl = safe_float(rec.get("sl"), 0.0)
+                rec_tp1 = safe_float(rec.get("tp1"), 0.0)
+                resolved = False
+                if bid > 1000.0:
+                    if side == "BUY":
+                        resolved = (rec_sl > 1000.0 and bid <= rec_sl) or (rec_tp1 > 1000.0 and bid >= rec_tp1)
+                    else:
+                        resolved = (rec_sl > 1000.0 and bid >= rec_sl) or (rec_tp1 > 1000.0 and bid <= rec_tp1)
+
+                if not resolved:
+                    return (
+                        True,
+                        0,
+                        "ALREADY_EXECUTED",
+                        f"មានជើង {side} ក្បែរ ${rec_entry:.2f} រួចហើយ — ហាមដាក់ជាន់តំបន់ដដែល",
+                    )
+
+        # ៣) Global Re-entry Cooldown សម្រាប់សញ្ញាថ្មីសុទ្ធ
+        if _global_cooldown_until > now_ts:
+            rem = _global_cooldown_until - now_ts
+            return True, rem, "REENTRY_COOLDOWN", f"រង់ចាំចូលជើងថ្មីក្នុង {rem} វិនាទី..."
+
+    return False, 0, "", ""
 
 
 @mobile_brain_router.get("/health")
 async def mobile_health() -> dict[str, Any]:
     return {
         "ok": True,
-        "service": "mobile_brain_api_v36_4",
+        "service": "mobile_brain_api_v36_5_dedup",
         "mt5_offset": get_mt5_offset(),
         "weekend_closed": _is_weekend_utc(),
         "server_time_kh": _now_kh_str(),
@@ -226,6 +302,7 @@ async def _run_rescan_logic(
     clear_ack: bool,
     key: str | None,
 ) -> dict[str, Any]:
+    global _global_cooldown_until
     tf_c = _clean_tf(tf, "1h")
     now_f = time.time()
 
@@ -233,6 +310,7 @@ async def _run_rescan_logic(
         _check_mobile_key(request, key)
         with _exec_lock:
             _executed_signals.clear()
+            _global_cooldown_until = 0
             _save_executed_signals_locked()
 
     rate_limited = False
@@ -514,15 +592,17 @@ async def get_mobile_signal(
         block_reason = "លេខ Entry / SL / TP មិនត្រូវគណិតវិទ្យា MT5"
 
     signal_id = f"XAU_{tf_c.upper()}_{side}_{plan_id}" if (plan_id and side in ("BUY", "SELL")) else None
-    already_exec, cooldown_rem = _check_signal_lock_state(signal_id, now_ts)
+
+    # ពិនិត្យ Zero-Duplicate Guard ៣ ជាន់ (Exact ID + Same-Zone ±$2.50 + Cooldown)
+    already_exec, cooldown_rem, lock_code, lock_reason = _check_signal_lock_state(
+        signal_id, tf_c, side, entry_price, bid, now_ts
+    )
     if already_exec:
         can_execute = False
-        if cooldown_rem > 0:
-            block_code = "REENTRY_COOLDOWN"
-            block_reason = f"រង់ចាំចូលជើងថ្មីក្នុង {cooldown_rem} វិនាទី..."
-        else:
-            block_code = "ALREADY_EXECUTED"
-            block_reason = "បានដាក់ផែនការនេះរួចហើយ — រង់ចាំជើងបញ្ចប់"
+        block_code = lock_code
+        block_reason = lock_reason
+    elif can_execute and signal_id:
+        _remember_issued_signal(signal_id, tf_c, side, base_order_type, entry_price, sl, tp1, now_ts)
 
     sl_dist = abs(entry_price - sl) if (entry_price > 1000.0 and sl > 1000.0) else 5.0
     tp1_dist = abs(tp1 - entry_price) if (entry_price > 1000.0 and tp1 > 1000.0) else 10.0
@@ -694,9 +774,11 @@ async def acknowledge_mobile_execution(
     key: str | None = Query(default=None),
 ) -> dict[str, Any]:
     """
-    - status="PLACED": ចាក់សោរជើងកំពុងបើកលើ MT5
-    - status="CLOSED": បើកម៉ោងរាប់ថយក្រោយ (cooldown_sec=45s) រួចដោះសោរស្វ័យប្រវត្តិឱ្យចូលជើងថ្មី!
+    Zero-Duplicate ACK Engine:
+    - status="PLACED": ចាក់សោរ signal_id + តំបន់តម្លៃ (entry/sl/tp1) ជាប់ ៦ ម៉ោង
+    - status="CLOSED": មិនលុប signal_id ដដែលចេញទេ! គ្រាន់តែកត់ត្រា CLOSED_LOCKED និងកំណត់ cooldown សម្រាប់តែសញ្ញាថ្មីសុទ្ធ
     """
+    global _global_cooldown_until
     _check_mobile_key(request, key)
     try:
         body = await request.json()
@@ -711,16 +793,55 @@ async def acknowledge_mobile_execution(
     status = str((body or {}).get("status") or "PLACED").upper()
     cooldown_sec = int(max(15, min(600, safe_float((body or {}).get("cooldown_sec"), 45))))
 
-    record = {
-        "signal_id": sig_id,
-        "ticket": str((body or {}).get("ticket") or ""),
-        "status": status,
-        "unlock_at": (now_ts + cooldown_sec) if status == "CLOSED" else 0,
-        "ack_at_kh": _now_kh_str(),
-        "ts": now_ts,
-    }
+    # ទាញតម្លៃ live bid ដើម្បីពិនិត្យថា Pending Limit មិនទាន់ប៉ះឬនៅ
+    live_q = await asyncio.to_thread(fetch_live_quote)
+    live_bid = safe_float((live_q or {}).get("bid") or (live_q or {}).get("price"), 0.0)
 
     with _exec_lock:
+        existing = _executed_signals.get(sig_id) or {}
+        issued = _recent_issued_signals.get(sig_id) or {}
+
+        # បំពេញព័ត៌មាន tf / side / entry / sl / tp1 ពី body ឬពី cache ដែលទើបចេញសញ្ញា
+        tf_val = str((body or {}).get("tf") or existing.get("tf") or issued.get("tf") or "").lower()
+        side_val = str((body or {}).get("side") or existing.get("side") or issued.get("side") or "").upper()
+        if not tf_val or side_val not in ("BUY", "SELL"):
+            parts = sig_id.split("_")
+            if len(parts) >= 3:
+                tf_val = tf_val or parts[1].lower()
+                if parts[2].upper() in ("BUY", "SELL"):
+                    side_val = parts[2].upper()
+
+        entry_val = safe_float((body or {}).get("entry"), safe_float(existing.get("entry"), safe_float(issued.get("entry"), 0.0)))
+        sl_val = safe_float((body or {}).get("sl"), safe_float(existing.get("sl"), safe_float(issued.get("sl"), 0.0)))
+        tp1_val = safe_float((body or {}).get("tp1"), safe_float(existing.get("tp1"), safe_float(issued.get("tp1"), 0.0)))
+        order_type_val = str((body or {}).get("order_type") or existing.get("order_type") or issued.get("order_type") or "LIMIT").upper()
+
+        # បើ App ផ្ញើ CLOSED តែជើងជា LIMIT ដែលតម្លៃទីផ្សារមិនទាន់ប៉ះ entry ផង -> រក្សាទុកជា PLACED (ការពារ false close ពី Pending Orders)
+        final_status = status
+        if status == "CLOSED" and order_type_val == "LIMIT" and entry_val > 1000.0 and live_bid > 1000.0:
+            still_pending = (side_val == "BUY" and live_bid > entry_val + 0.30) or (side_val == "SELL" and live_bid < entry_val - 0.30)
+            if still_pending:
+                final_status = "PLACED"
+
+        if final_status == "CLOSED":
+            final_status = "CLOSED_LOCKED"
+            _global_cooldown_until = max(_global_cooldown_until, now_ts + cooldown_sec)
+
+        record = {
+            "signal_id": sig_id,
+            "ticket": str((body or {}).get("ticket") or existing.get("ticket") or ""),
+            "status": final_status,
+            "tf": tf_val,
+            "side": side_val,
+            "order_type": order_type_val,
+            "entry": round(entry_val, 2) if entry_val > 1000.0 else 0.0,
+            "sl": round(sl_val, 2) if sl_val > 1000.0 else 0.0,
+            "tp1": round(tp1_val, 2) if tp1_val > 1000.0 else 0.0,
+            "unlock_at": (now_ts + cooldown_sec) if final_status == "CLOSED_LOCKED" else 0,
+            "ack_at_kh": _now_kh_str(),
+            "ts": int(safe_float(existing.get("ts"), now_ts)) if existing else now_ts,
+        }
+
         _executed_signals[sig_id] = record
         if len(_executed_signals) > _MAX_EXEC_HISTORY:
             oldest = sorted(_executed_signals.keys(), key=lambda k: _executed_signals[k]["ts"])[:-_MAX_EXEC_HISTORY]
@@ -737,9 +858,11 @@ async def reset_mobile_ack_store(
     key: str | None = Query(default=None),
 ) -> dict[str, Any]:
     """លុបប្រវត្តិ signal_id ចាស់ទាំងក្នុង RAM និង Disk ពេលចុច ដោះសោរ Guard"""
+    global _global_cooldown_until
     _check_mobile_key(request, key)
     with _exec_lock:
         _executed_signals.clear()
+        _global_cooldown_until = 0
         _save_executed_signals_locked()
     return {"ok": True, "message": "Cleared executed signals", "server_time_kh": _now_kh_str(), "ts": int(time.time())}
 
