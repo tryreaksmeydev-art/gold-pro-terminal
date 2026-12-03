@@ -1,2 +1,4 @@
 __pycache__/
 .env
+models/shadow_audit_v1.json
+models/mobile_executed_signals.json

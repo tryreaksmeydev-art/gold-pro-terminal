@@ -15,6 +15,7 @@ import { networkGuard } from '../components/networkGuard.js';
 import { liveCommandBar } from '../components/liveCommandBar.js';
 import { expertAnalystModal } from '../components/expertAnalystModal.js';
 import { userGateTracker } from '../components/userGateTracker.js';
+import { institutionalAlertBanner } from '../components/institutionalAlertBanner.js';
 
 const wakeLock = new WakeLockManager('wakeLockBtn', 'wakeLockText');
 let tickFlashTimer = null;
@@ -264,6 +265,7 @@ function bootstrap() {
   networkGuard.init();
   liveCommandBar.init(prefs);
   expertAnalystModal.init(prefs);
+  institutionalAlertBanner.init();
 
   bindBusListeners();
   bindDomEvents(prefs);

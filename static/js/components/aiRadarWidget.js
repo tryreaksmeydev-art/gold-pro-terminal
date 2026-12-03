@@ -11,12 +11,17 @@ const RADAR_SVG = {
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
   lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   'shield-alert': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
+  'shield-check': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  'trending-up': '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  'trending-down': '<polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   'map-pin': '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
   pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
   check: '<polyline points="20 6 9 17 4 12"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
 };
 
@@ -65,6 +70,7 @@ class AiRadarWidget {
     this.lastData = null;
     this.lastBrain = null;
     this.lastDeck = null;
+    this.lastFusion = null;
     this.lastSetup = null;
     this.lastPrice = null;
     this.lastBid = null;
@@ -91,7 +97,7 @@ class AiRadarWidget {
     $('srActionAlertBanner')?.remove();
 
     this._portalToViewport();
-    this._buildCleanTicketUI();
+    this._buildUnifiedRadarUI();
 
     if (this.el) {
       this._initViewportDrag(this.el);
@@ -183,7 +189,7 @@ class AiRadarWidget {
     this.el.style.maxWidth = 'calc(100vw - 16px)';
   }
 
-  _buildCleanTicketUI() {
+  _buildUnifiedRadarUI() {
     if (!this.el) return;
 
     const closeBtn = this.el.querySelector('#btnCloseRadar');
@@ -224,22 +230,48 @@ class AiRadarWidget {
     body.className = 'ns-scroll-body p-2.5 space-y-2 text-[10.5px] overflow-y-auto';
     body.style.overscrollBehavior = 'contain';
 
-    // រក្សាទុកតែ Multi-Brain API Sync Strip + Standardized MT5 Limit/SL/TP Ticket + Multi-TF Scanner
     body.innerHTML = `
-      <!-- 1. Multi-Brain Consensus & API Lock Sync Strip -->
-      <div class="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-black/50 border border-white/10 text-[9px] font-black tabular-nums">
-        <span id="srBrainSyncLine" class="text-slate-200 truncate">100B -- | V8 -- | H -- | EV --</span>
-        <span id="srLockPill" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 shrink-0">
-          ${renderIcon('lock', 'w-2.5 h-2.5')}<span id="srPlanIdTxt">API SYNC</span>
-        </span>
+      <!-- 1. UNIFIED MASTER FUSION CARD (សភា AI ៨ អង្គភាព + 100B + Structure + Auditor) -->
+      <div id="srMasterCard" class="rounded-xl bg-[#120c2b] border border-violet-400/40 p-2 space-y-1.5">
+        <div class="flex items-center justify-between gap-1.5 tabular-nums">
+          <div id="srMasterHeadline" class="inline-flex items-center gap-1 text-[11.5px] font-black text-amber-300 leading-tight truncate">
+            ${renderIcon('clock', 'w-3.5 h-3.5')}<span>កំពុងសំយោគសភា AI ៨ អង្គភាព...</span>
+          </div>
+          <span id="srMasterScorePill" class="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/45 text-[9px] font-black text-violet-100 shrink-0">--%</span>
+        </div>
+
+        <div id="srMasterReason" class="text-[9.5px] font-semibold text-slate-200 leading-snug">
+          កំពុងផ្ទៀងផ្ទាត់ សភា AI + 100 Brains + Final Auditor...
+        </div>
+
+        <!-- 4 Institutional Brain Pills (សភា AI 8U | 100B | Auditor | Doctor) -->
+        <div class="grid grid-cols-4 gap-1 text-center text-[8px] font-black tabular-nums">
+          <div id="srPillCouncil" class="rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate">AI --%</div>
+          <div id="srPill100b" class="rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate">100B --</div>
+          <div id="srPillAudit" class="rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate">AUD --</div>
+          <div id="srPillDoc" class="rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate">DOC --</div>
+        </div>
+
+        <!-- Macro + API Plan Lock Strip -->
+        <div class="flex items-center justify-between gap-1.5 pt-1 border-t border-white/10 text-[8.5px] font-bold tabular-nums">
+          <span id="srMacroStrip" class="inline-flex items-center gap-1 text-sky-300/95 truncate">
+            ${renderIcon('globe', 'w-2.5 h-2.5')}<span id="srMacroTxt">Macro: SYNC</span>
+          </span>
+          <span id="srLockPill" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 shrink-0">
+            ${renderIcon('lock', 'w-2.5 h-2.5')}<span id="srPlanIdTxt">API SYNC</span>
+          </span>
+        </div>
       </div>
 
-      <!-- 2. Hard Block / Weekend Banner (បង្ហាញតែពេល Hard Block ឬបិទផ្សារ មិនលាក់ Limit ពេល ANTI-CHASE) -->
-      <div id="srBlockBox" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/60 px-2.5 py-2 space-y-1">
+      <!-- 2. Hard Block / Weekend Banner + 1-Click Unlock Daily DD Lock -->
+      <div id="srBlockBox" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/60 px-2.5 py-2 space-y-1.5">
         <div id="srBlockTitle" class="inline-flex items-center gap-1.5 text-[11px] font-black text-rose-300">
           ${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>ផ្អាកជួញដូរ — ការពារដើមទុន</span>
         </div>
         <div id="srBlockMsg" class="text-[9.5px] font-semibold text-rose-200/90 leading-snug">--</div>
+        <button id="srBtnUnlockDd" type="button" class="hidden w-full py-1 px-2 rounded-lg bg-rose-500/30 hover:bg-rose-500/45 border border-rose-400/55 text-rose-100 text-[9.5px] font-black inline-flex items-center justify-center gap-1 active:scale-95 transition">
+          ${renderIcon('unlock', 'w-3 h-3')}<span>ដោះសោរ Daily DD Lock</span>
+        </button>
       </div>
 
       <!-- 3. Standardized MT5 Execution Ticket (100% ដូចគ្នាជាមួយ /api/mobile/signal) -->
@@ -343,12 +375,20 @@ class AiRadarWidget {
       btnMin: $('srBtnMin'),
       tfBadge: $('srTfBadge'),
       candleTimer: $('srCandleTimer'),
-      brainSyncLine: $('srBrainSyncLine'),
-      lockPill: $('srLockPill'),
+      masterCard: $('srMasterCard'),
+      masterHeadline: $('srMasterHeadline'),
+      masterScorePill: $('srMasterScorePill'),
+      masterReason: $('srMasterReason'),
+      pillCouncil: $('srPillCouncil'),
+      pill100b: $('srPill100b'),
+      pillAudit: $('srPillAudit'),
+      pillDoc: $('srPillDoc'),
+      macroTxt: $('srMacroTxt'),
       planIdTxt: $('srPlanIdTxt'),
       blockBox: $('srBlockBox'),
       blockTitle: $('srBlockTitle'),
       blockMsg: $('srBlockMsg'),
+      btnUnlockDd: $('srBtnUnlockDd'),
       ticketBox: $('srTicketBox'),
       orderType: $('srOrderType'),
       limitState: $('srLimitState'),
@@ -380,6 +420,11 @@ class AiRadarWidget {
     this.dom.btnMin?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.setMinimized(!this.minimized);
+    });
+
+    this.dom.btnUnlockDd?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._unlockDailyDd(this.dom.btnUnlockDd);
     });
 
     body.querySelectorAll('[data-sr-copy]').forEach((btn) => {
@@ -419,7 +464,7 @@ class AiRadarWidget {
     this.dom.btnCopyApi?.addEventListener('click', (e) => {
       e.stopPropagation();
       const origin = window.location.origin || 'http://127.0.0.1:8000';
-      const apiUrl = `${origin}/api/mobile/signal?tf=${encodeURIComponent(this.lastInterval)}&balance=20&risk_pct=2.0&mode=auto`;
+      const apiUrl = `${origin}/api/mobile/signal?tf=${encodeURIComponent(this.lastInterval)}&balance=20&risk_pct=2.0&account_type=cent&mode=auto`;
       this._copyText(apiUrl, this.dom.btnCopyApi);
     });
 
@@ -434,6 +479,26 @@ class AiRadarWidget {
     });
 
     this._syncResponsiveLayout(true);
+  }
+
+  async _unlockDailyDd(btn) {
+    if (!btn) return;
+    const old = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'កំពុងដោះសោរ...';
+    try {
+      const res = await fetch('/api/mobile/audit/reset-lock', { method: 'POST' });
+      if (res.ok) {
+        btn.textContent = 'ដោះសោរជោគជ័យ!';
+        setTimeout(() => { btn.classList.add('hidden'); btn.disabled = false; btn.innerHTML = old; }, 1000);
+      } else {
+        btn.textContent = 'ត្រូវការ API Key ដើម្បីដោះសោរ';
+        setTimeout(() => { btn.disabled = false; btn.innerHTML = old; }, 1600);
+      }
+    } catch {
+      btn.disabled = false;
+      btn.innerHTML = old;
+    }
   }
 
   setMinimized(flag) {
@@ -456,7 +521,7 @@ class AiRadarWidget {
     const vh = window.innerHeight || 700;
 
     if (!this.minimized && !this.userResized) {
-      const targetW = Math.min(336, Math.max(278, vw - 20));
+      const targetW = Math.min(346, Math.max(284, vw - 20));
       this.el.style.width = `${Math.round(targetW)}px`;
     }
 
@@ -464,13 +529,13 @@ class AiRadarWidget {
     if (this.scrollBody) this.scrollBody.style.maxHeight = `${Math.max(140, vh - 56)}px`;
 
     if (resetPos && !this.userMoved) {
-      const w = parseFloat(this.el.style.width) || 328;
+      const w = parseFloat(this.el.style.width) || 338;
       const safeLeft = Math.max(8, vw - w - 12);
-      const safeTop = Math.max(64, vh - 360);
+      const safeTop = Math.max(64, vh - 460);
       this.el.style.right = 'auto';
       this.el.style.bottom = 'auto';
       this.el.style.left = `${safeLeft}px`;
-      this.el.style.top = `${Math.min(safeTop, Math.max(12, vh - 300))}px`;
+      this.el.style.top = `${Math.min(safeTop, Math.max(12, vh - 320))}px`;
     }
 
     requestAnimationFrame(() => this._clampToViewport());
@@ -561,7 +626,7 @@ class AiRadarWidget {
 
   _initViewportResize(el, handle) {
     if (!el || !handle) return;
-    let resizing = false, pointerId = null, startX = 0, startW = 328;
+    let resizing = false, pointerId = null, startX = 0, startW = 338;
 
     handle.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -577,8 +642,8 @@ class AiRadarWidget {
       if (!resizing || e.pointerId !== pointerId) return;
       const vw = window.innerWidth || 390;
       const r = el.getBoundingClientRect();
-      const maxW = Math.min(480, Math.max(270, vw - r.left - 8));
-      const nextW = Math.max(270, Math.min(maxW, startW + (e.clientX - startX)));
+      const maxW = Math.min(480, Math.max(276, vw - r.left - 8));
+      const nextW = Math.max(276, Math.min(maxW, startW + (e.clientX - startX)));
       el.style.width = `${Math.round(nextW)}px`;
     });
 
@@ -650,10 +715,6 @@ class AiRadarWidget {
     }
   }
 
-  /**
-   * ទាញយកលេខ Server-Locked ១០០% ពី brain.precision_plan (Zero JS Recalculation)
-   * ធានាថា Web UI និង /api/mobile/signal ប្រើលេខ Limit / SL / BE / TP1-3 ដូចគ្នាបេះបិទ
-   */
   _getServerLockedPlan(b, price) {
     const raw = b?.precision_plan || b?.plan || b?.preview_plan || this.lastSetup || null;
     if (!raw) return null;
@@ -689,10 +750,23 @@ class AiRadarWidget {
       sl_pips: raw.sl_pips ?? Math.round(risk * 10),
       rr_limit: Number(raw.rr_limit ?? (Math.abs(tp1 - limitEntry) / risk)),
       rr_market: Number(raw.rr_market ?? 0),
-      fill_prob_pct: toNum(raw.fill_prob_pct),
       ev_r: toNum(raw.ev_r),
       zone_km: raw.zone_km || `Optimal Limit ($${limitEntry.toFixed(2)})`,
     };
+  }
+
+  _setPill(el, txt, tone) {
+    if (!el) return;
+    el.textContent = txt;
+    if (tone === 'ok') {
+      el.className = 'rounded py-0.5 px-1 bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 truncate';
+    } else if (tone === 'bad') {
+      el.className = 'rounded py-0.5 px-1 bg-rose-500/20 border border-rose-400/45 text-rose-200 truncate';
+    } else if (tone === 'warn') {
+      el.className = 'rounded py-0.5 px-1 bg-amber-400/18 border border-amber-400/45 text-amber-200 truncate';
+    } else {
+      el.className = 'rounded py-0.5 px-1 bg-white/[.06] border border-white/10 text-slate-300 truncate';
+    }
   }
 
   _renderLiveState() {
@@ -701,6 +775,7 @@ class AiRadarWidget {
     if (isForexWeekendUTC()) {
       this.dom.ticketBox.classList.add('hidden');
       this.dom.blockBox?.classList.remove('hidden');
+      this.dom.btnUnlockDd?.classList.add('hidden');
       if (this.dom.blockTitle) {
         this.dom.blockTitle.innerHTML = `${renderIcon('pause', 'w-3.5 h-3.5')}<span>ទីផ្សារបិទចុងសប្តាហ៍</span>`;
       }
@@ -713,8 +788,9 @@ class AiRadarWidget {
 
     const b = this.lastBrain;
     const deck = this.lastDeck;
+    const mf = this.lastFusion || {};
     const b100 = b?.brains100 || {};
-    const qm = b?.quant_math || {};
+    const cb = this.lastData?.shadow_audit?.circuit_breaker || deck?.circuit_breaker || {};
     const price = this.lastPrice ?? toNum(this.lastData?.bid ?? this.lastData?.price) ?? 0;
 
     if (!b || price <= 0) {
@@ -723,34 +799,85 @@ class AiRadarWidget {
     }
 
     const plan = this._getServerLockedPlan(b, price);
-    const execMode = deck?.exec_mode || (
-      (b.is_danger || b.status === 'BLOCKED' || (b100.veto_count || 0) > 0) ? 'HARD_BLOCK'
-        : (b.can_trade ? 'MARKET_OR_LIMIT' : 'WAIT')
-    );
+    const execMode = String(mf.exec_mode || deck?.exec_mode || (b.is_danger ? 'HARD_BLOCK' : (b.can_trade ? 'LIMIT_ONLY' : 'WAIT'))).toUpperCase();
+    const masterScore = Number(mf.master_score ?? deck?.master_score ?? b.confidence_score ?? 0);
+    const grade = mf.grade || b.grade || 'WAIT';
+    const side = plan?.side || deck?.side || b.side || 'WAIT';
+    const isBuy = side === 'BUY';
 
-    // 1. Multi-Brain Consensus & API Lock Strip
-    if (this.dom.brainSyncLine) {
-      const p100 = b100.pass_count ?? '--';
-      const v8c = b.confidence_score ?? '--';
-      const hurst = qm.hurst != null ? Number(qm.hurst).toFixed(2) : '--';
-      const evVal = plan?.ev_r ?? toNum(deck?.metrics?.ev_r);
-      const evTxt = evVal !== null ? `${evVal >= 0 ? '+' : ''}${evVal.toFixed(2)}R` : '--';
-      this.dom.brainSyncLine.textContent = `100B ${p100} | V8 ${v8c}% | H ${hurst} | EV ${evTxt}`;
+    // 1. Unified Master Fusion Card (សភា AI ៨ អង្គភាព + 100B + Auditor + Doctor)
+    const cScore = Number(mf.council_score ?? 0);
+    const uPass = Number(mf.units_pass ?? 0);
+    const uTot = Number(mf.units_total ?? 8);
+    const p100 = Number(b100.pass_count ?? 0);
+    const audOk = mf.auditor_ok !== false;
+    const docOk = mf.doctor_ok !== false;
+    const docSc = Number(mf.doctor_score ?? 100);
+
+    this._setPill(this.dom.pillCouncil, cScore > 0 ? `សភា ${cScore}% (${uPass}/${uTot})` : 'សភា SYNC', cScore >= 68 ? 'ok' : (cScore >= 52 ? 'warn' : 'mid'));
+    this._setPill(this.dom.pill100b, `100B ${p100}`, p100 >= 62 ? 'ok' : (p100 >= 50 ? 'warn' : 'mid'));
+    this._setPill(this.dom.pillAudit, mf.auditor_text || (audOk ? 'AUD OK' : 'AUD NO'), audOk ? 'ok' : 'bad');
+    this._setPill(this.dom.pillDoc, `DOC ${docSc}%`, docOk ? 'ok' : 'bad');
+
+    if (this.dom.macroTxt) {
+      this.dom.macroTxt.textContent = mf.macro_line_km || this.lastData?.intermarket_1h?.summary_km || 'Macro: SYNC';
     }
     if (this.dom.planIdTxt) {
       this.dom.planIdTxt.textContent = plan?.plan_id ? `LOCK #${plan.plan_id}` : 'API SYNC';
     }
+    if (this.dom.masterScorePill) {
+      this.dom.masterScorePill.textContent = `${grade} ${masterScore}%`;
+    }
 
-    // 2. Hard Block Only (មិនលាក់ Limit ពេល ANTI-CHASE ឬ LIMIT_ONLY ទេ)
+    const headTxt = mf.headline_km || deck?.headline_km || b.action_km || 'កំពុងវិភាគ...';
+    const reasonTxt = mf.reason_km || deck?.reason_km || b.reasons?.[0] || '--';
+
+    if (execMode === 'HARD_BLOCK') {
+      if (this.dom.masterCard) this.dom.masterCard.className = 'rounded-xl bg-rose-950/55 border border-rose-500/60 p-2 space-y-1.5';
+      if (this.dom.masterHeadline) {
+        this.dom.masterHeadline.className = 'inline-flex items-center gap-1 text-[11px] font-black text-rose-300 leading-tight truncate';
+        this.dom.masterHeadline.innerHTML = `${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>${escHtml(headTxt)}</span>`;
+      }
+      if (this.dom.masterScorePill) this.dom.masterScorePill.className = 'px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/50 text-[9px] font-black text-rose-100 shrink-0';
+    } else if (execMode === 'MARKET_OR_LIMIT') {
+      if (this.dom.masterCard) this.dom.masterCard.className = `rounded-xl ${isBuy ? 'bg-emerald-950/50 border-emerald-400/60' : 'bg-rose-950/50 border-rose-400/60'} border p-2 space-y-1.5`;
+      if (this.dom.masterHeadline) {
+        this.dom.masterHeadline.className = `inline-flex items-center gap-1 text-[11px] font-black ${isBuy ? 'text-emerald-300' : 'text-rose-300'} leading-tight truncate`;
+        this.dom.masterHeadline.innerHTML = `${renderIcon(isBuy ? 'trending-up' : 'trending-down', 'w-3.5 h-3.5')}<span>${escHtml(headTxt)}</span>`;
+      }
+      if (this.dom.masterScorePill) {
+        this.dom.masterScorePill.className = `px-1.5 py-0.5 rounded ${isBuy ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-100' : 'bg-rose-500/25 border-rose-400/50 text-rose-100'} border text-[9px] font-black shrink-0`;
+      }
+    } else if (execMode === 'LIMIT_ONLY') {
+      if (this.dom.masterCard) this.dom.masterCard.className = 'rounded-xl bg-amber-950/40 border border-amber-400/55 p-2 space-y-1.5';
+      if (this.dom.masterHeadline) {
+        this.dom.masterHeadline.className = 'inline-flex items-center gap-1 text-[11px] font-black text-amber-300 leading-tight truncate';
+        this.dom.masterHeadline.innerHTML = `${renderIcon('target', 'w-3.5 h-3.5')}<span>${escHtml(headTxt)}</span>`;
+      }
+      if (this.dom.masterScorePill) this.dom.masterScorePill.className = 'px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-400/50 text-[9px] font-black text-amber-100 shrink-0';
+    } else {
+      if (this.dom.masterCard) this.dom.masterCard.className = 'rounded-xl bg-[#120c2b] border border-sky-400/35 p-2 space-y-1.5';
+      if (this.dom.masterHeadline) {
+        this.dom.masterHeadline.className = 'inline-flex items-center gap-1 text-[11px] font-black text-sky-300 leading-tight truncate';
+        this.dom.masterHeadline.innerHTML = `${renderIcon('clock', 'w-3.5 h-3.5')}<span>${escHtml(headTxt)}</span>`;
+      }
+      if (this.dom.masterScorePill) this.dom.masterScorePill.className = 'px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-black text-sky-200 shrink-0';
+    }
+
+    if (this.dom.masterReason) {
+      const agr = mf.agreement_pct != null ? ` | ស្របទិស ${mf.agreement_pct}%` : '';
+      this.dom.masterReason.textContent = `${reasonTxt}${reasonTxt.includes('ស្របទិស') ? '' : agr}`;
+    }
+
+    // 2. Hard Block Box (ជាមួយប៊ូតុងដោះសោរ Daily DD Lock)
     if (execMode === 'HARD_BLOCK' || !plan) {
       this.dom.ticketBox.classList.add('hidden');
       this.dom.blockBox?.classList.remove('hidden');
+      this.dom.btnUnlockDd?.classList.toggle('hidden', !cb.locked);
       if (this.dom.blockTitle) {
-        this.dom.blockTitle.innerHTML = `${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>${escHtml(deck?.headline_km || 'ហាមចូល — ការពារដើមទុន')}</span>`;
+        this.dom.blockTitle.innerHTML = `${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>${escHtml(headTxt)}</span>`;
       }
-      if (this.dom.blockMsg) {
-        this.dom.blockMsg.textContent = deck?.reason_km || b.reasons?.[0] || 'ជាប់លក្ខខណ្ឌការពារគណនី';
-      }
+      if (this.dom.blockMsg) this.dom.blockMsg.textContent = reasonTxt;
       if (this.dom.miniDecision) this.dom.miniDecision.textContent = 'BLOCKED';
       this.currentTicket = null;
       return;
@@ -759,7 +886,6 @@ class AiRadarWidget {
     this.dom.blockBox?.classList.add('hidden');
     this.dom.ticketBox.classList.remove('hidden');
 
-    const isBuy = plan.side === 'BUY';
     const isMarketReady = execMode === 'MARKET_OR_LIMIT';
     const orderType = isMarketReady
       ? `${plan.side} MARKET / LIMIT`
@@ -767,7 +893,9 @@ class AiRadarWidget {
 
     this.dom.ticketBox.className = isMarketReady
       ? `rounded-xl bg-[#0a071d] border-2 ${isBuy ? 'border-emerald-400/60' : 'border-rose-400/60'} p-2.5 space-y-2`
-      : 'rounded-xl bg-[#0a071d] border border-amber-400/45 p-2.5 space-y-2';
+      : (execMode === 'LIMIT_ONLY'
+        ? 'rounded-xl bg-[#0a071d] border-2 border-amber-400/55 p-2.5 space-y-2'
+        : 'rounded-xl bg-[#0a071d] border border-white/15 p-2.5 space-y-2 opacity-90');
 
     const spd = this.lastSpread ?? toNum(this.lastData?.spread) ?? directFeed.getSpread();
     const costPips = (Math.max(0, spd) * 10.0) + COMM_PIPS;
@@ -794,7 +922,7 @@ class AiRadarWidget {
     };
 
     if (this.dom.miniDecision) {
-      this.dom.miniDecision.textContent = `${plan.side} $${plan.limit_entry.toFixed(1)}`;
+      this.dom.miniDecision.textContent = `${plan.side} $${plan.limit_entry.toFixed(1)} (${masterScore}%)`;
     }
     if (this.dom.orderType) {
       this.dom.orderType.textContent = orderType;
@@ -802,7 +930,9 @@ class AiRadarWidget {
         ? (isBuy
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 font-black uppercase truncate'
           : 'px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-rose-200 font-black uppercase truncate')
-        : 'px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/45 text-amber-200 font-black uppercase truncate';
+        : (execMode === 'LIMIT_ONLY'
+          ? 'px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-400/50 text-amber-200 font-black uppercase truncate'
+          : 'px-1.5 py-0.5 rounded bg-white/10 text-slate-300 font-black uppercase truncate');
     }
     if (this.dom.limitState) {
       this.dom.limitState.textContent = plan.limit_status === 'FILLED_ACTIVE'
@@ -811,7 +941,7 @@ class AiRadarWidget {
     }
     if (this.dom.rrNet) {
       this.dom.rrNet.textContent = `+$${netWin.toFixed(1)} / -$${netLoss.toFixed(1)} (${planRr.toFixed(1)}:1)`;
-      this.dom.rrNet.className = planRr >= 1.5 ? 'font-black text-emerald-300 shrink-0' : 'font-black text-amber-300 shrink-0';
+      this.dom.rrNet.className = planRr >= 1.6 ? 'font-black text-emerald-300 shrink-0' : 'font-black text-amber-300 shrink-0';
     }
     if (this.dom.zoneLine) {
       this.dom.zoneLine.innerHTML = `${renderIcon('map-pin', 'w-3 h-3')}<span>${escHtml(plan.zone_km)}</span>`;
@@ -823,7 +953,7 @@ class AiRadarWidget {
         : 'rounded-xl bg-white/[.04] hover:bg-white/[.10] border border-white/15 px-2.5 py-1.5 text-left active:scale-95 transition';
     }
     if (this.dom.btnLimit) {
-      this.dom.btnLimit.className = !isMarketReady
+      this.dom.btnLimit.className = execMode === 'LIMIT_ONLY'
         ? 'rounded-xl bg-amber-400/16 hover:bg-amber-400/26 border-2 border-amber-400/60 px-2.5 py-1.5 text-left active:scale-95 transition'
         : 'rounded-xl bg-amber-400/10 hover:bg-amber-400/18 border border-amber-400/35 px-2.5 py-1.5 text-left active:scale-95 transition';
     }
@@ -845,7 +975,6 @@ class AiRadarWidget {
     if (this.dom.valTp2) this.dom.valTp2.textContent = `$${plan.tp2.toFixed(2)}`;
     if (this.dom.valTp3) this.dom.valTp3.textContent = `$${plan.tp3.toFixed(2)}`;
 
-    // Cent Account Safe Lot Guide ($10 / $20 / $50)
     if (this.dom.centLine) {
       const tiers = deck?.cent_account?.tiers;
       if (tiers?.usd_10 && tiers?.usd_20 && tiers?.usd_50) {
@@ -874,10 +1003,10 @@ class AiRadarWidget {
 
       let side = it.side;
       let grade = it.grade;
-      if (isCur && this.lastDeck) {
-        if ((this.lastDeck.exec_mode === 'MARKET_OR_LIMIT' || this.lastDeck.exec_mode === 'LIMIT_ONLY') && (this.lastDeck.side === 'BUY' || this.lastDeck.side === 'SELL')) {
-          side = this.lastDeck.side;
-          grade = this.lastBrain?.grade || grade || 'A';
+      if (isCur && this.lastFusion) {
+        if (this.lastFusion.verdict === 'BUY' || this.lastFusion.verdict === 'SELL') {
+          side = this.lastFusion.verdict;
+          grade = this.lastFusion.grade || grade || 'A+';
         } else {
           side = 'WAIT';
           grade = '';
@@ -913,6 +1042,7 @@ class AiRadarWidget {
     this.lastData = data;
     this.lastBrain = data.brain;
     this.lastDeck = data.session_deck || null;
+    this.lastFusion = data.master_fusion || null;
     this.lastSetup = data.setup || null;
     if (toNum(data.bid ?? data.price)) this.lastPrice = toNum(data.bid ?? data.price);
     if (toNum(data.spread) !== null) this.lastSpread = toNum(data.spread);
