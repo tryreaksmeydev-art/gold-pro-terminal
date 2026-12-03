@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from brain.shadow_audit_backtester import run_htf_backtest, shadow_audit
 from brain.sniper_confirmation_engine import evaluate_active_trade_manager
 from .config import safe_float
-from .feeds import fetch_live_quote
+from .feeds import fetch_live_quote, get_mt5_offset, set_mt5_offset
 from .payload import build_full_payload_sync, force_rescan_plan
 
 mobile_brain_router = APIRouter(prefix="/api/mobile", tags=["Mobile Brain API"])
@@ -29,7 +29,7 @@ _exec_lock = threading.Lock()
 _executed_signals: dict[str, dict[str, Any]] = {}
 _MAX_EXEC_HISTORY = 80
 
-# Rate-limit សម្រាប់ប៊ូតុង 🔄 វិភាគថ្មី (ការពារ Render Free CPU មិនឱ្យជាប់គាំង)
+# Rate-limit សម្រាប់ប៊ូតុង វិភាគថ្មី (ការពារ Render Free CPU មិនឱ្យជាប់គាំង)
 _rescan_lock = threading.Lock()
 _last_rescan_ts: dict[str, float] = {}
 _RESCAN_COOLDOWN_SEC = 5.0
@@ -174,8 +174,47 @@ def _check_signal_lock_state(sig_id: str | None, now_ts: int) -> tuple[bool, int
 async def mobile_health() -> dict[str, Any]:
     return {
         "ok": True,
-        "service": "mobile_brain_api_v36_3",
+        "service": "mobile_brain_api_v36_4",
+        "mt5_offset": get_mt5_offset(),
         "weekend_closed": _is_weekend_utc(),
+        "server_time_kh": _now_kh_str(),
+        "ts": int(time.time()),
+    }
+
+
+@mobile_brain_router.get("/mt5-offset")
+async def read_mt5_offset() -> dict[str, Any]:
+    """មើលតម្លៃ MT5 Broker Offset បច្ចុប្បន្ន (ឧ. +0.25)"""
+    return {
+        "ok": True,
+        "mt5_offset": get_mt5_offset(),
+        "server_time_kh": _now_kh_str(),
+        "ts": int(time.time()),
+    }
+
+
+@mobile_brain_router.post("/mt5-offset")
+async def update_mt5_offset(
+    request: Request,
+    offset: float = Query(..., ge=-10.0, le=10.0, description="ឧទាហរណ៍ 0.25 ឬ -0.15"),
+    tf: str = Query("5m", description="Timeframe ត្រូវ Rescan ភ្លាមៗក្រោយប្តូរ Offset"),
+    key: str | None = Query(default=None),
+) -> dict[str, Any]:
+    """កែតម្លៃ MT5 Offset ផ្ទាល់ដោយមិនបាច់ Restart Server និង Rescan ផែនការថ្មីភ្លាមៗ"""
+    _check_mobile_key(request, key)
+    new_off = set_mt5_offset(offset)
+    tf_c = _clean_tf(tf, "5m")
+    fresh = None
+    try:
+        fresh = await asyncio.wait_for(asyncio.to_thread(force_rescan_plan, tf_c), timeout=14.0)
+    except Exception as e:
+        print(f"[MT5_OFFSET] rescan fallback: {e}")
+
+    return {
+        "ok": True,
+        "mt5_offset": new_off,
+        "tf": tf_c,
+        "bid": safe_float((fresh or {}).get("bid"), 0.0) if isinstance(fresh, dict) else None,
         "server_time_kh": _now_kh_str(),
         "ts": int(time.time()),
     }
@@ -254,6 +293,7 @@ async def _run_rescan_logic(
         "rate_limited": rate_limited,
         "cooldown_sec": wait_rem,
         "tf": tf_c,
+        "mt5_offset": get_mt5_offset(),
         "server_time_kh": _now_kh_str(),
         "ts": int(time.time()),
         "deep_study": fresh.get("deep_study") or {},
@@ -269,7 +309,7 @@ async def rescan_market_post(
     clear_ack: bool = Query(False, description="True ដើម្បីលាង signal_id ចាស់ក្រោយបិទជើងចំណេញ"),
     key: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    """លាងសោរផែនការចាស់ + Cache ហើយសិក្សាទិន្នន័យផ្សារថ្មីទាំងស្រុងភ្លាមៗ (សម្រាប់ប៊ូតុង 🔄 វិភាគថ្មី)"""
+    """លាងសោរផែនការចាស់ + Cache ហើយសិក្សាទិន្នន័យផ្សារថ្មីទាំងស្រុងភ្លាមៗ (សម្រាប់ប៊ូតុង វិភាគថ្មី)"""
     return await _run_rescan_logic(request, tf, clear_ack, key)
 
 
@@ -359,6 +399,7 @@ async def get_mobile_signal(
     bid = round(safe_float(payload.get("bid") or payload.get("price"), 0.0), 2)
     ask = round(safe_float(payload.get("ask"), bid + 0.25), 2)
     spread = round(max(0.15, safe_float(payload.get("spread"), max(0.15, ask - bid))), 2)
+    mt5_off = get_mt5_offset()
 
     exec_mode = str(deck.get("exec_mode") or "WAIT").upper()
     side = str(plan.get("side") or deck.get("side") or brain.get("side") or "NONE").upper()
@@ -513,6 +554,7 @@ async def get_mobile_signal(
         "server_time_kh": _now_kh_str(),
         "tf": tf_c,
         "symbol": sizing["symbol"],
+        "mt5_offset": mt5_off,
         "signal_id": signal_id,
         "plan_id": plan_id,
         "locked": bool(plan.get("locked", False)),
@@ -582,6 +624,7 @@ async def get_mobile_signal(
             "bid": bid,
             "ask": ask,
             "spread": spread,
+            "mt5_offset": mt5_off,
             "source": payload.get("source", ""),
         },
         "levels": {
@@ -693,7 +736,7 @@ async def reset_mobile_ack_store(
     request: Request,
     key: str | None = Query(default=None),
 ) -> dict[str, Any]:
-    """លុបប្រវត្តិ signal_id ចាស់ទាំងក្នុង RAM និង Disk ពេលចុច 🔓 ដោះសោរ Guard"""
+    """លុបប្រវត្តិ signal_id ចាស់ទាំងក្នុង RAM និង Disk ពេលចុច ដោះសោរ Guard"""
     _check_mobile_key(request, key)
     with _exec_lock:
         _executed_signals.clear()

@@ -6,6 +6,8 @@ import { $, escHtml, toNum } from '../core/utils.js';
 import { directFeed } from '../services/directFeed.js';
 import { tpslTracker } from './tpslTracker.js';
 
+const ACTIVE_TRADE_KEY = 'tp_radar_active_trade_v2';
+
 const RADAR_SVG = {
   layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
   clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -25,6 +27,11 @@ const RADAR_SVG = {
   refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
   search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+  play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  award: '<circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>',
+  x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
 };
 
 function renderIcon(name, cls = 'w-3 h-3') {
@@ -53,6 +60,23 @@ function getTimeUntilMarketOpenKm() {
   const m = Math.floor((diff % 3600) / 60);
   const s = diff % 60;
   return `${String(h).padStart(2, '0')}ម៉ោង ${String(m).padStart(2, '0')}នាទី ${String(s).padStart(2, '0')}វិ`;
+}
+
+function loadActiveTrade() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ACTIVE_TRADE_KEY) || 'null');
+    if (raw && (raw.side === 'BUY' || raw.side === 'SELL') && Number(raw.entry) > 1000) {
+      return raw;
+    }
+  } catch {}
+  return null;
+}
+
+function saveActiveTrade(trade) {
+  try {
+    if (trade) localStorage.setItem(ACTIVE_TRADE_KEY, JSON.stringify(trade));
+    else localStorage.removeItem(ACTIVE_TRADE_KEY);
+  } catch {}
 }
 
 class AiRadarWidget {
@@ -86,10 +110,20 @@ class AiRadarWidget {
     this.wasWeekend = isForexWeekendUTC();
 
     this.currentTicket = null;
+    this.activeTrade = loadActiveTrade();
     this.depth = { bidPct: 50, askPct: 50 };
     this._tickRaf = null;
     this._pendingPx = null;
     this.statusTimer = null;
+
+    // Anti-Glitch & Multi-Tick Confirmation (ការពារ Tick កន្ត្រាក់ផ្តាច់ SL ទាំងផ្សារដើរធម្មតា)
+    this._lastCleanPx = 0;
+    this._lastCleanTs = 0;
+    this._spikeCand = 0;
+    this._spikeCnt = 0;
+    this._fillStreak = 0;
+    this._slHitStreak = 0;
+    this._tpHitStreak = 0;
   }
 
   init(prefs = {}) {
@@ -126,10 +160,14 @@ class AiRadarWidget {
       if (toNum(bid) !== null) this.lastBid = Number(bid);
       if (toNum(ask) !== null) this.lastAsk = Number(ask);
       if (toNum(spread) !== null) this.lastSpread = Number(spread);
-      const px = toNum(bid) ?? toNum(price);
-      if (px === null || px <= 1000) return;
-      this.lastPrice = px;
-      this._pendingPx = px;
+      const rawPx = toNum(bid) ?? toNum(price);
+      if (rawPx === null || rawPx <= 1000) return;
+
+      const cleanPx = this._sanitizeTickPrice(rawPx);
+      if (cleanPx === null) return;
+
+      this.lastPrice = cleanPx;
+      this._pendingPx = cleanPx;
       if (!this._tickRaf) {
         this._tickRaf = requestAnimationFrame(() => {
           this._tickRaf = null;
@@ -157,6 +195,10 @@ class AiRadarWidget {
     bus.on('chart:resized', () => this._syncResponsiveLayout(false));
     bus.on('audit:lotChanged', ({ lot }) => {
       this.auditLot = Number(lot) || 0.01;
+      if (this.activeTrade && (this.activeTrade.status === 'ACTIVE' || this.activeTrade.status === 'PENDING_LIMIT')) {
+        this.activeTrade.lot = this.auditLot;
+        saveActiveTrade(this.activeTrade);
+      }
       if (this.visible) this._renderLiveState();
     });
 
@@ -214,7 +256,7 @@ class AiRadarWidget {
       strip.id = 'srHeaderTimers';
       strip.className = 'flex items-center gap-1 ml-auto mr-1 tabular-nums shrink-0';
       strip.innerHTML = `
-        <span id="srMiniDecision" class="hidden max-w-[120px] truncate px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-[9px] font-black text-amber-200">--</span>
+        <span id="srMiniDecision" class="hidden max-w-[126px] truncate px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-400/40 text-[9px] font-black text-amber-200">--</span>
         <span id="srTfBadge" class="px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-400/40 text-[9px] font-black text-violet-200 uppercase">1H</span>
         <span id="srCandleTimer" class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/35 text-[9px] font-black text-sky-300">--:--</span>
         <button id="srBtnHeaderRescan" type="button" title="វិភាគទិន្នន័យផ្សារថ្មីភ្លាមៗ (Rescan)" class="w-5 h-5 rounded-md bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 flex items-center justify-center active:scale-95 transition">${renderIcon('refresh', 'w-3 h-3')}</button>
@@ -236,6 +278,73 @@ class AiRadarWidget {
     body.style.overscrollBehavior = 'contain';
 
     body.innerHTML = `
+      <!-- 0. LIVE ACTIVE TRADE TRACKER (Anti-Glitch + Smart Profit Lock BE / +1R) -->
+      <div id="srActiveTradeBox" class="hidden rounded-xl bg-[#0b1726] border-2 border-emerald-400/70 p-2.5 space-y-2 shadow-[0_0_24px_rgba(16,185,129,0.22)]">
+        <div class="flex items-center justify-between gap-1.5 tabular-nums">
+          <div id="srAtHeader" class="inline-flex items-center gap-1.5 text-[11px] font-black text-emerald-300 truncate">
+            ${renderIcon('activity', 'w-3.5 h-3.5')}<span>កំពុងដំណើរការ BUY</span>
+          </div>
+          <span id="srAtStatusPill" class="px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-[8.5px] font-black text-emerald-100 uppercase shrink-0">LIVE</span>
+        </div>
+
+        <!-- Live PnL, Peak R & Progress -->
+        <div class="rounded-lg bg-black/50 border border-white/10 px-2.5 py-2 space-y-1.5 tabular-nums">
+          <div class="flex items-baseline justify-between gap-2">
+            <div id="srAtPnlUsd" class="text-[16px] font-black text-emerald-300 leading-none">+$0.00</div>
+            <div id="srAtPnlMeta" class="text-[9.5px] font-bold text-slate-300">0.0p | 0.00R</div>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div id="srAtProgBar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 35%"></div>
+          </div>
+          <div id="srAtHint" class="text-[9px] font-semibold text-sky-200/95 leading-snug">កំពុងតាមដានតម្លៃផ្ទាល់...</div>
+        </div>
+
+        <!-- Trade Levels Strip -->
+        <div class="grid grid-cols-4 gap-1 text-center text-[8.5px] tabular-nums">
+          <div class="rounded-md bg-white/[.05] border border-white/10 py-1 px-1">
+            <div class="text-slate-400 font-bold">ENTRY</div>
+            <div id="srAtEntry" class="font-black text-amber-200 mt-0.5">--</div>
+          </div>
+          <div class="rounded-md bg-rose-500/12 border border-rose-400/35 py-1 px-1">
+            <div id="srAtSlLbl" class="text-rose-200/80 font-bold">SL</div>
+            <div id="srAtSl" class="font-black text-rose-300 mt-0.5">--</div>
+          </div>
+          <div class="rounded-md bg-sky-500/12 border border-sky-400/35 py-1 px-1">
+            <div class="text-sky-200/80 font-bold">NOW</div>
+            <div id="srAtNow" class="font-black text-white mt-0.5">--</div>
+          </div>
+          <div class="rounded-md bg-emerald-500/12 border border-emerald-400/35 py-1 px-1">
+            <div id="srAtTpLbl" class="text-emerald-200/80 font-bold">TP1</div>
+            <div id="srAtTp" class="font-black text-emerald-300 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- Target Selector (TP1 / TP2 / TP3) while running -->
+        <div id="srAtTargetRow" class="flex items-center justify-between gap-1 text-[8.5px] tabular-nums">
+          <span id="srAtPeakTxt" class="text-slate-400 font-bold">Peak: 0.00R</span>
+          <div class="inline-flex items-center gap-1">
+            <button type="button" data-at-tp="tp1" class="at-tp-btn px-1.5 py-0.5 rounded font-black border cursor-pointer">TP1</button>
+            <button type="button" data-at-tp="tp2" class="at-tp-btn px-1.5 py-0.5 rounded font-black border cursor-pointer">TP2</button>
+            <button type="button" data-at-tp="tp3" class="at-tp-btn px-1.5 py-0.5 rounded font-black border cursor-pointer">TP3</button>
+          </div>
+        </div>
+
+        <!-- Running Controls: Move BE / Lock +1R / Disconnect & Close -->
+        <div id="srAtRunningBtns" class="grid grid-cols-12 gap-1.5 pt-0.5">
+          <button id="srBtnAtBe" type="button" class="col-span-5 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-200 text-[9.5px] font-black active:scale-95 transition cursor-pointer">
+            ${renderIcon('shield-check', 'w-3 h-3')}<span id="srBtnAtBeTxt">រំកិល BE</span>
+          </button>
+          <button id="srBtnAtClose" type="button" class="col-span-7 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-rose-500/85 hover:bg-rose-500 text-white text-[9.5px] font-black active:scale-95 transition cursor-pointer">
+            ${renderIcon('stop', 'w-3 h-3')}<span>ផ្តាច់ / បិទជើង</span>
+          </button>
+        </div>
+
+        <!-- Finished Control: Done & Scan Next -->
+        <button id="srBtnAtDone" type="button" class="hidden w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#070b13] text-[10px] font-black active:scale-95 transition cursor-pointer">
+          ${renderIcon('refresh', 'w-3.5 h-3.5')}<span>រួចរាល់ — បិទផ្ទាំង &amp; វិភាគជើងថ្មី</span>
+        </button>
+      </div>
+
       <!-- 1. UNIFIED MASTER FUSION CARD -->
       <div id="srMasterCard" class="rounded-xl bg-[#120c2b] border border-violet-400/40 p-2 space-y-1.5">
         <div class="flex items-center justify-between gap-1.5 tabular-nums">
@@ -265,6 +374,22 @@ class AiRadarWidget {
           <span id="srLockPill" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 shrink-0">
             ${renderIcon('lock', 'w-2.5 h-2.5')}<span id="srPlanIdTxt">API SYNC</span>
           </span>
+        </div>
+
+        <!-- 1-Click Start Tracking Trade Bar -->
+        <div id="srExecActionRow" class="hidden space-y-1 pt-1.5 border-t border-white/10">
+          <div id="srEdgeBanner" class="hidden flex items-center justify-between px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-[8.5px] font-black text-emerald-200 tabular-nums">
+            <span class="inline-flex items-center gap-1">${renderIcon('zap', 'w-2.5 h-2.5')}<span>ចំណុចចំណេញខ្ពស់ (High-Edge)</span></span>
+            <span id="srEdgeRrTxt">R:R --</span>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button id="srBtnStartLimit" type="button" class="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-[#070b13] text-[9.5px] font-black active:scale-95 transition cursor-pointer truncate">
+              ${renderIcon('target', 'w-3 h-3')}<span id="srBtnStartLimitTxt">ចាំ BUY LIMIT</span>
+            </button>
+            <button id="srBtnStartMarket" type="button" class="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-[#04140e] text-[9.5px] font-black active:scale-95 transition cursor-pointer truncate">
+              ${renderIcon('play', 'w-3 h-3')}<span id="srBtnStartMarketTxt">ចូល BUY ឥឡូវ</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -370,7 +495,7 @@ class AiRadarWidget {
         <div id="srTfBar" class="grid grid-cols-5 gap-1"></div>
       </div>
 
-      <!-- 5. DEEP STUDY & REAL-DATA REASONING + MANUAL RESCAN (នៅខាងក្រោមគេនៃប្រអប់) -->
+      <!-- 5. DEEP STUDY & REAL-DATA REASONING + MANUAL RESCAN -->
       <div id="srDeepStudyBox" class="rounded-xl bg-[#0e0924] border border-sky-400/35 p-2.5 space-y-1.5">
         <div class="flex items-center justify-between gap-1.5">
           <div class="inline-flex items-center gap-1 text-[10px] font-black text-sky-300 truncate">
@@ -418,6 +543,33 @@ class AiRadarWidget {
       btnHeaderRescan: $('srBtnHeaderRescan'),
       tfBadge: $('srTfBadge'),
       candleTimer: $('srCandleTimer'),
+      activeTradeBox: $('srActiveTradeBox'),
+      atHeader: $('srAtHeader'),
+      atStatusPill: $('srAtStatusPill'),
+      atPnlUsd: $('srAtPnlUsd'),
+      atPnlMeta: $('srAtPnlMeta'),
+      atProgBar: $('srAtProgBar'),
+      atHint: $('srAtHint'),
+      atEntry: $('srAtEntry'),
+      atSlLbl: $('srAtSlLbl'),
+      atSl: $('srAtSl'),
+      atNow: $('srAtNow'),
+      atTpLbl: $('srAtTpLbl'),
+      atTp: $('srAtTp'),
+      atPeakTxt: $('srAtPeakTxt'),
+      atTargetRow: $('srAtTargetRow'),
+      atRunningBtns: $('srAtRunningBtns'),
+      btnAtBe: $('srBtnAtBe'),
+      btnAtBeTxt: $('srBtnAtBeTxt'),
+      btnAtClose: $('srBtnAtClose'),
+      btnAtDone: $('srBtnAtDone'),
+      execActionRow: $('srExecActionRow'),
+      edgeBanner: $('srEdgeBanner'),
+      edgeRrTxt: $('srEdgeRrTxt'),
+      btnStartLimit: $('srBtnStartLimit'),
+      btnStartLimitTxt: $('srBtnStartLimitTxt'),
+      btnStartMarket: $('srBtnStartMarket'),
+      btnStartMarketTxt: $('srBtnStartMarketTxt'),
       masterCard: $('srMasterCard'),
       masterHeadline: $('srMasterHeadline'),
       masterScorePill: $('srMasterScorePill'),
@@ -488,6 +640,46 @@ class AiRadarWidget {
       this._unlockDailyDd(this.dom.btnUnlockDd);
     });
 
+    // Active Trade Controls
+    this.dom.btnStartLimit?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._startTrackingTrade('LIMIT');
+    });
+
+    this.dom.btnStartMarket?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._startTrackingTrade('MARKET');
+    });
+
+    this.dom.btnAtBe?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._advanceProfitProtection();
+    });
+
+    this.dom.btnAtClose?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._closeActiveTradeManual();
+    });
+
+    this.dom.btnAtDone?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._clearFinishedTradeAndRescan();
+    });
+
+    body.querySelectorAll('[data-at-tp]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.activeTrade) return;
+        const k = btn.dataset.atTp;
+        if (k === 'tp1' || k === 'tp2' || k === 'tp3') {
+          this.activeTrade.targetKey = k;
+          this._tpHitStreak = 0;
+          saveActiveTrade(this.activeTrade);
+          this._renderActiveTrade(this.lastPrice || this.activeTrade.entry);
+        }
+      });
+    });
+
     body.querySelectorAll('[data-sr-copy]').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -540,6 +732,399 @@ class AiRadarWidget {
     });
 
     this._syncResponsiveLayout(true);
+  }
+
+  /* ==================== ANTI-GLITCH & ACTIVE TRADE LOCK ==================== */
+  _sanitizeTickPrice(rawPx) {
+    const now = performance.now();
+    if (this._lastCleanPx > 1000) {
+      const jump = Math.abs(rawPx - this._lastCleanPx);
+      const dt = now - this._lastCleanTs;
+      // បើតម្លៃលោតខុស > $3.20 ក្នុង < 2 វិនាទី -> ទាមទារ 3 Ticks ជាប់គ្នាបញ្ជាក់សិន (បំបាត់ Glitch 100%)
+      const maxAllowed = dt < 2000 ? 3.20 : 8.00;
+      if (jump > maxAllowed) {
+        if (Math.abs(rawPx - this._spikeCand) <= 2.00) {
+          this._spikeCnt += 1;
+        } else {
+          this._spikeCand = rawPx;
+          this._spikeCnt = 1;
+        }
+        if (this._spikeCnt < 3) return null;
+      }
+    }
+    this._spikeCand = 0;
+    this._spikeCnt = 0;
+    this._lastCleanPx = rawPx;
+    this._lastCleanTs = now;
+    return rawPx;
+  }
+
+  _resetTradeStreaks() {
+    this._fillStreak = 0;
+    this._slHitStreak = 0;
+    this._tpHitStreak = 0;
+  }
+
+  _startTrackingTrade(mode) {
+    const t = this.currentTicket;
+    const livePx = this.lastPrice || t?.market_entry || 0;
+    if (!t || livePx <= 1000) return;
+
+    const isLimit = mode === 'LIMIT';
+    const side = t.side === 'SELL' ? 'SELL' : 'BUY';
+    const entryPx = isLimit ? Number(t.limit_entry) : Number(livePx);
+    const slPx = Number(t.sl);
+    const tp1Px = Number(t.tp1);
+    const tp2Px = Number(t.tp2);
+    const tp3Px = Number(t.tp3);
+    const bePx = Number(t.be);
+
+    const alreadyFilled = !isLimit
+      || (side === 'BUY' && livePx <= entryPx)
+      || (side === 'SELL' && livePx >= entryPx);
+
+    this._resetTradeStreaks();
+    this.activeTrade = {
+      id: `TR_${Date.now().toString(36).toUpperCase()}`,
+      plan_id: t.plan_id || null,
+      side,
+      mode: isLimit ? 'LIMIT' : 'MARKET',
+      status: alreadyFilled ? 'ACTIVE' : 'PENDING_LIMIT',
+      tf: this.lastInterval.toUpperCase(),
+      entry: +entryPx.toFixed(2),
+      sl: +slPx.toFixed(2),
+      origSl: +slPx.toFixed(2),
+      be: +bePx.toFixed(2),
+      tp1: +tp1Px.toFixed(2),
+      tp2: +tp2Px.toFixed(2),
+      tp3: +tp3Px.toFixed(2),
+      targetKey: 'tp1',
+      trailStage: 0, // 0=SL ដើម, 1=BE ស្មើដើម, 2=ចាក់សោរចំណេញ +1R
+      beMoved: false,
+      beReached: false,
+      maxR: 0,
+      lot: Number(this.auditLot) || 0.01,
+      openedAt: Date.now(),
+      filledAt: alreadyFilled ? Date.now() : null,
+      closedAt: null,
+      closePrice: null,
+      closeReasonKm: '',
+    };
+
+    saveActiveTrade(this.activeTrade);
+    if (this.scrollBody) this.scrollBody.scrollTop = 0;
+    this._renderActiveTrade(livePx);
+    this._renderLiveState();
+  }
+
+  _advanceProfitProtection() {
+    const tr = this.activeTrade;
+    if (!tr || tr.status !== 'ACTIVE') return;
+    const isBuy = tr.side === 'BUY';
+    const curPx = this.lastPrice || tr.entry;
+    const risk = Math.max(0.5, Math.abs(tr.entry - tr.origSl));
+    const oneRPrice = +(isBuy ? (tr.entry + risk) : (tr.entry - risk)).toFixed(2);
+
+    if ((tr.trailStage || 0) < 1) {
+      // ដំណាក់កាលទី ១៖ រំកិល SL មកស្មើដើម (BE)
+      tr.sl = tr.entry;
+      tr.beMoved = true;
+      tr.trailStage = 1;
+    } else if ((tr.trailStage || 0) === 1) {
+      // ដំណាក់កាលទី ២៖ បើតម្លៃហួស +1.15R ហើយ -> ចាក់សោរចំណេញ +1R ដើម្បីកាន់ដល់ TP2/TP3!
+      const canLock1R = isBuy ? (curPx > oneRPrice + 0.4) : (curPx < oneRPrice - 0.4);
+      if (canLock1R) {
+        tr.sl = oneRPrice;
+        tr.trailStage = 2;
+        if (tr.targetKey === 'tp1') tr.targetKey = 'tp2';
+      }
+    }
+    this._slHitStreak = 0;
+    saveActiveTrade(tr);
+    this._renderActiveTrade(curPx);
+  }
+
+  _closeActiveTradeManual() {
+    const tr = this.activeTrade;
+    if (!tr) return;
+    const px = this.lastPrice || tr.entry;
+    this._resetTradeStreaks();
+
+    if (tr.status === 'PENDING_LIMIT') {
+      this.activeTrade = null;
+      saveActiveTrade(null);
+      this._renderActiveTrade(px);
+      this._renderLiveState();
+      return;
+    }
+    if (tr.status === 'ACTIVE') {
+      const diff = tr.side === 'BUY' ? (px - tr.entry) : (tr.entry - px);
+      tr.status = diff >= 0 ? 'CLOSED_WIN' : 'CLOSED_LOSS';
+      tr.closePrice = +px.toFixed(2);
+      tr.closedAt = Date.now();
+      tr.closeReasonKm = diff >= 0
+        ? `បានផ្តាច់បិទយកចំណេញ @ $${px.toFixed(2)}`
+        : `បានផ្តាច់បិទជើងដោយផ្ទាល់ @ $${px.toFixed(2)}`;
+      saveActiveTrade(tr);
+      this._renderActiveTrade(px);
+      this._renderLiveState();
+    }
+  }
+
+  _clearFinishedTradeAndRescan() {
+    this._resetTradeStreaks();
+    this.activeTrade = null;
+    saveActiveTrade(null);
+    this._renderActiveTrade(this.lastPrice || 0);
+    this._renderLiveState();
+    this._triggerRescan();
+  }
+
+  _evaluateActiveTradeTick(px) {
+    const tr = this.activeTrade;
+    if (!tr || !px || px <= 1000) return;
+
+    const isBuy = tr.side === 'BUY';
+    const targetPx = Number(tr[tr.targetKey] || tr.tp1);
+
+    // ១) បំពេញ PENDING_LIMIT លុះត្រាតែមាន 2 Clean Ticks ជាប់គ្នា ហើយ return ភ្លាម (ហាមលោតបិទ SL ក្នុង Tick តែ ១!)
+    if (tr.status === 'PENDING_LIMIT') {
+      const touched = (isBuy && px <= tr.entry) || (!isBuy && px >= tr.entry);
+      if (touched) {
+        this._fillStreak += 1;
+        if (this._fillStreak >= 2) {
+          tr.status = 'ACTIVE';
+          tr.filledAt = Date.now();
+          this._resetTradeStreaks();
+          saveActiveTrade(tr);
+        }
+      } else {
+        this._fillStreak = 0;
+      }
+      return;
+    }
+
+    if (tr.status === 'ACTIVE') {
+      // ការពារកុំឱ្យបិទជើងភ្លាមៗក្នុង 1.5 វិនាទីដំបូងក្រោយទើបបើកជើង
+      if (tr.filledAt && (Date.now() - tr.filledAt) < 1500) return;
+
+      const diffUsd = isBuy ? (px - tr.entry) : (tr.entry - px);
+      const riskUsd = Math.max(0.5, Math.abs(tr.entry - tr.origSl));
+      const curR = diffUsd / riskUsd;
+      if (curR > Number(tr.maxR || 0)) {
+        tr.maxR = +curR.toFixed(2);
+      }
+
+      // ពិនិត្យដល់ BE
+      if (!tr.beReached && tr.be > 1000) {
+        if ((isBuy && px >= tr.be) || (!isBuy && px <= tr.be)) {
+          tr.beReached = true;
+          saveActiveTrade(tr);
+        }
+      }
+
+      // ២) បិទ SL លុះត្រាតែប៉ះ SL ជាប់គ្នា 3 Clean Ticks (ការពារ Wick Glitch ១ ភ្លែតមកផ្តាច់ជើង)
+      const hitSl = (isBuy && px <= tr.sl) || (!isBuy && px >= tr.sl);
+      if (hitSl) {
+        this._slHitStreak += 1;
+        this._tpHitStreak = 0;
+        if (this._slHitStreak >= 3) {
+          tr.closePrice = tr.sl;
+          tr.closedAt = Date.now();
+          if ((tr.trailStage || 0) >= 2) {
+            tr.status = 'CLOSED_WIN';
+            tr.closeReasonKm = `បិទចំណេញតាម Trailing SL (+1R @ $${tr.sl.toFixed(2)}) រួចរាល់!`;
+          } else if (tr.beMoved) {
+            tr.status = 'CLOSED_BE';
+            tr.closeReasonKm = `បិទស្មើដើម (BE Safe @ $${tr.sl.toFixed(2)}) — ការពារដើមទុនជោគជ័យ`;
+          } else {
+            tr.status = 'CLOSED_LOSS';
+            tr.closeReasonKm = `ប៉ះ Stop Loss @ $${tr.sl.toFixed(2)} — បញ្ចប់ជើងរួចរាល់`;
+          }
+          this._resetTradeStreaks();
+          saveActiveTrade(tr);
+        }
+        return;
+      }
+      this._slHitStreak = 0;
+
+      // ៣) បិទ TP លុះត្រាតែប៉ះ TP ជាប់គ្នា 2 Clean Ticks
+      const hitTp = targetPx > 1000 && ((isBuy && px >= targetPx) || (!isBuy && px <= targetPx));
+      if (hitTp) {
+        this._tpHitStreak += 1;
+        if (this._tpHitStreak >= 2) {
+          tr.closePrice = targetPx;
+          tr.closedAt = Date.now();
+          tr.status = 'CLOSED_WIN';
+          tr.closeReasonKm = `ឈ្នះគោលដៅ ${tr.targetKey.toUpperCase()} @ $${targetPx.toFixed(2)} រួចរាល់!`;
+          this._resetTradeStreaks();
+          saveActiveTrade(tr);
+        }
+      } else {
+        this._tpHitStreak = 0;
+      }
+    }
+  }
+
+  _renderActiveTrade(livePx) {
+    const box = this.dom.activeTradeBox;
+    if (!box) return;
+
+    const tr = this.activeTrade;
+    if (!tr) {
+      box.classList.add('hidden');
+      return;
+    }
+
+    box.classList.remove('hidden');
+    const isBuy = tr.side === 'BUY';
+    const isPending = tr.status === 'PENDING_LIMIT';
+    const isActive = tr.status === 'ACTIVE';
+    const isWin = tr.status === 'CLOSED_WIN';
+    const isBeClose = tr.status === 'CLOSED_BE';
+    const isFinished = !isPending && !isActive;
+
+    const curPx = isFinished ? Number(tr.closePrice || livePx || tr.entry) : Number(livePx || tr.entry);
+    const targetKey = tr.targetKey || 'tp1';
+    const targetPx = Number(tr[targetKey] || tr.tp1);
+
+    const diffUsd = isPending ? 0 : (isBuy ? (curPx - tr.entry) : (tr.entry - curPx));
+    const pips = diffUsd * 10;
+    const riskUsd = Math.max(0.5, Math.abs(tr.entry - tr.origSl));
+    const rMult = diffUsd / riskUsd;
+    const pnlUsd = diffUsd * 100 * (Number(tr.lot) || 0.01);
+    const trailStage = Number(tr.trailStage || (tr.beMoved ? 1 : 0));
+
+    if (isPending) {
+      box.className = 'rounded-xl bg-[#18122b] border-2 border-amber-400/70 p-2.5 space-y-2 shadow-[0_0_20px_rgba(251,191,36,0.18)]';
+    } else if (isWin) {
+      box.className = 'rounded-xl bg-emerald-950/70 border-2 border-emerald-400 p-2.5 space-y-2 shadow-[0_0_26px_rgba(16,185,129,0.35)]';
+    } else if (isBeClose) {
+      box.className = 'rounded-xl bg-sky-950/65 border-2 border-sky-400 p-2.5 space-y-2';
+    } else if (isFinished) {
+      box.className = 'rounded-xl bg-rose-950/70 border-2 border-rose-500 p-2.5 space-y-2 shadow-[0_0_22px_rgba(244,63,94,0.3)]';
+    } else {
+      box.className = pnlUsd >= 0
+        ? 'rounded-xl bg-[#071c1b] border-2 border-emerald-400/75 p-2.5 space-y-2 shadow-[0_0_22px_rgba(16,185,129,0.22)]'
+        : 'rounded-xl bg-[#1f0a18] border-2 border-rose-400/70 p-2.5 space-y-2 shadow-[0_0_20px_rgba(244,63,94,0.2)]';
+    }
+
+    if (this.dom.atHeader) {
+      const ico = isWin ? 'award' : (isPending ? 'clock' : (isBuy ? 'trending-up' : 'trending-down'));
+      const title = isPending
+        ? `រង់ចាំប៉ះ ${tr.side} LIMIT (${tr.tf})`
+        : (isActive ? `កំពុងដំណើរការ ${tr.side} (${tr.tf})` : (isWin ? `ឈ្នះ ${tr.side} រួចរាល់!` : (isBeClose ? `បិទស្មើដើម ${tr.side}` : `បិទជើង ${tr.side} (ខាត)`)));
+      this.dom.atHeader.className = `inline-flex items-center gap-1.5 text-[11px] font-black truncate ${isPending ? 'text-amber-300' : (isWin || (isActive && pnlUsd >= 0) ? 'text-emerald-300' : (isBeClose ? 'text-sky-300' : 'text-rose-300'))}`;
+      this.dom.atHeader.innerHTML = `${renderIcon(ico, 'w-3.5 h-3.5')}<span>${escHtml(title)}</span>`;
+    }
+
+    if (this.dom.atStatusPill) {
+      const pillTxt = isPending
+        ? 'PENDING'
+        : (isActive ? (trailStage >= 2 ? '+1R LOCKED' : (trailStage === 1 ? 'BE LOCKED' : 'LIVE')) : (isWin ? 'WIN' : (isBeClose ? 'BE' : 'CLOSED')));
+      this.dom.atStatusPill.textContent = pillTxt;
+      this.dom.atStatusPill.className = isPending
+        ? 'px-1.5 py-0.5 rounded bg-amber-400/25 border border-amber-400/50 text-[8.5px] font-black text-amber-100 uppercase shrink-0'
+        : (isWin || (isActive && pnlUsd >= 0)
+          ? 'px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-[8.5px] font-black text-emerald-100 uppercase shrink-0'
+          : 'px-1.5 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-[8.5px] font-black text-rose-100 uppercase shrink-0');
+    }
+
+    if (this.dom.atPnlUsd) {
+      if (isPending) {
+        const dist = Math.abs(curPx - tr.entry);
+        this.dom.atPnlUsd.textContent = `សល់ $${dist.toFixed(2)}`;
+        this.dom.atPnlUsd.className = 'text-[15px] font-black text-amber-300 leading-none';
+      } else {
+        const sign = pnlUsd >= 0 ? '+' : '-';
+        this.dom.atPnlUsd.textContent = `${sign}$${Math.abs(pnlUsd).toFixed(2)}`;
+        this.dom.atPnlUsd.className = `text-[16px] font-black leading-none ${pnlUsd >= 0 ? 'text-emerald-300' : 'text-rose-300'}`;
+      }
+    }
+
+    if (this.dom.atPnlMeta) {
+      if (isPending) {
+        this.dom.atPnlMeta.textContent = `Lot ${Number(tr.lot).toFixed(2)} | ចាំប៉ះ $${tr.entry.toFixed(2)}`;
+      } else {
+        const ps = pips >= 0 ? '+' : '';
+        const rs = rMult >= 0 ? '+' : '';
+        this.dom.atPnlMeta.textContent = `${ps}${pips.toFixed(1)}p | ${rs}${rMult.toFixed(2)}R | Lot ${Number(tr.lot).toFixed(2)}`;
+      }
+    }
+
+    if (this.dom.atProgBar) {
+      let pct = 35;
+      if (isPending) pct = 18;
+      else if (isWin) pct = 100;
+      else if (tr.status === 'CLOSED_LOSS') pct = 0;
+      else {
+        const totalSpan = Math.max(0.5, Math.abs(targetPx - tr.origSl));
+        const pos = isBuy ? (curPx - tr.origSl) : (tr.origSl - curPx);
+        pct = Math.max(2, Math.min(100, (pos / totalSpan) * 100));
+      }
+      this.dom.atProgBar.style.width = `${pct.toFixed(0)}%`;
+      this.dom.atProgBar.className = `h-full transition-all duration-150 ${isPending ? 'bg-amber-400' : (pnlUsd >= 0 ? 'bg-emerald-400' : 'bg-rose-500')}`;
+    }
+
+    if (this.dom.atHint) {
+      if (isPending) {
+        this.dom.atHint.textContent = `កំពុងចាក់សោររង់ចាំប៉ះ $${tr.entry.toFixed(2)} (2 Ticks បញ្ជាក់ការពារ Glitch)`;
+      } else if (isFinished) {
+        this.dom.atHint.textContent = tr.closeReasonKm || 'បញ្ចប់ជើងរួចរាល់';
+      } else if (trailStage >= 2) {
+        this.dom.atHint.textContent = `បានចាក់សោរចំណេញ +1R ($${tr.sl.toFixed(2)}) — កាន់រត់បន្តដល់ ${targetKey.toUpperCase()} ដោយគ្មានហានិភ័យ!`;
+      } else if (trailStage === 1 && rMult >= 1.25) {
+        this.dom.atHint.textContent = `ចំណេញលើស +${rMult.toFixed(1)}R! ចុច «ចាក់សោរ +1R» ដើម្បីធានាចំណេញ & កាន់ដល់ TP2`;
+      } else if (tr.beReached && trailStage === 0) {
+        this.dom.atHint.textContent = `ដល់តំបន់ BE ($${tr.be.toFixed(2)}) ហើយ! ចុច «រំកិល BE» ដើម្បីការពារដើមទុន ១០០%`;
+      } else if (trailStage === 1) {
+        this.dom.atHint.textContent = `SL នៅស្មើដើម ($${tr.sl.toFixed(2)}) — លែងខាតដើមហើយ រង់ចាំកើប ${targetKey.toUpperCase()}`;
+      } else {
+        this.dom.atHint.textContent = `កំពុងតាមដានដល់ ${targetKey.toUpperCase()} ($${targetPx.toFixed(2)}) • Anti-Glitch 3-Tick SL Active`;
+      }
+    }
+
+    if (this.dom.atEntry) this.dom.atEntry.textContent = `$${tr.entry.toFixed(1)}`;
+    if (this.dom.atSlLbl) this.dom.atSlLbl.textContent = trailStage >= 2 ? 'SL (+1R)' : (trailStage === 1 ? 'SL (BE)' : 'SL');
+    if (this.dom.atSl) this.dom.atSl.textContent = `$${tr.sl.toFixed(1)}`;
+    if (this.dom.atNow) this.dom.atNow.textContent = `$${curPx.toFixed(1)}`;
+    if (this.dom.atTpLbl) this.dom.atTpLbl.textContent = targetKey.toUpperCase();
+    if (this.dom.atTp) this.dom.atTp.textContent = `$${targetPx.toFixed(1)}`;
+    if (this.dom.atPeakTxt) this.dom.atPeakTxt.textContent = `Peak: +${Number(tr.maxR || 0).toFixed(2)}R`;
+
+    this.dom.atTargetRow?.classList.toggle('hidden', isFinished);
+    this.dom.atRunningBtns?.classList.toggle('hidden', isFinished);
+    this.dom.btnAtDone?.classList.toggle('hidden', !isFinished);
+
+    if (this.dom.btnAtBe) {
+      const canLock1R = isActive && trailStage === 1 && rMult >= 1.15;
+      const disabled = isPending || trailStage >= 2 || (trailStage === 1 && !canLock1R);
+      this.dom.btnAtBe.disabled = disabled;
+      this.dom.btnAtBe.classList.toggle('opacity-45', disabled);
+      if (this.dom.btnAtBeTxt) {
+        this.dom.btnAtBeTxt.textContent = trailStage >= 2
+          ? 'ចាក់សោរ +1R ✓'
+          : (canLock1R ? 'ចាក់សោរ +1R' : (trailStage === 1 ? 'BE រួច ✓' : 'រំកិល BE'));
+      }
+    }
+    if (this.dom.btnAtClose) {
+      this.dom.btnAtClose.innerHTML = isPending
+        ? `${renderIcon('x', 'w-3 h-3')}<span>បោះបង់ LIMIT</span>`
+        : `${renderIcon('stop', 'w-3 h-3')}<span>ផ្តាច់ / បិទជើង</span>`;
+    }
+
+    this.scrollBody?.querySelectorAll('[data-at-tp]').forEach((b) => {
+      const act = b.dataset.atTp === targetKey;
+      b.className = act
+        ? 'at-tp-btn px-1.5 py-0.5 rounded font-black border bg-emerald-500/30 border-emerald-400 text-emerald-100 cursor-pointer'
+        : 'at-tp-btn px-1.5 py-0.5 rounded font-black border bg-white/5 border-white/15 text-slate-400 hover:text-white cursor-pointer';
+    });
+
+    if (this.dom.miniDecision) {
+      if (isPending) this.dom.miniDecision.textContent = `WAIT ${tr.side} $${tr.entry.toFixed(1)}`;
+      else if (isActive) this.dom.miniDecision.textContent = `${tr.side} ${pnlUsd >= 0 ? '+' : '-'}$${Math.abs(pnlUsd).toFixed(1)}`;
+      else this.dom.miniDecision.textContent = isWin ? `WIN +$${Math.abs(pnlUsd).toFixed(1)}` : `DONE ${tr.side}`;
+    }
   }
 
   async _triggerRescan() {
@@ -821,15 +1406,19 @@ class AiRadarWidget {
     }
   }
 
-  _onLiveTick(px) {
+  _onLiveTick(cleanPx) {
+    if (this.activeTrade) {
+      this._evaluateActiveTradeTick(cleanPx);
+      this._renderActiveTrade(cleanPx);
+    }
     if (!this.visible || isForexWeekendUTC()) return;
-    if (this.dom.valMarket) this.dom.valMarket.textContent = `$${px.toFixed(2)}`;
+    if (this.dom.valMarket) this.dom.valMarket.textContent = `$${cleanPx.toFixed(2)}`;
     if (this.dom.spreadTxt && this.lastSpread !== null) {
       this.dom.spreadTxt.textContent = `Spd $${this.lastSpread.toFixed(2)}`;
     }
     const lim = toNum(this.currentTicket?.limit_entry);
     if (lim !== null && this.dom.limDistTxt) {
-      const dist = Math.abs(px - lim);
+      const dist = Math.abs(cleanPx - lim);
       this.dom.limDistTxt.textContent = dist <= 0.8 ? 'IN ZONE' : `សល់ $${dist.toFixed(2)}`;
     }
   }
@@ -902,15 +1491,18 @@ class AiRadarWidget {
     if (!this.dom.ticketBox) return;
 
     this._renderDeepStudy();
+    const price = this.lastPrice ?? toNum(this.lastData?.bid ?? this.lastData?.price) ?? 0;
+    this._renderActiveTrade(price);
 
     if (isForexWeekendUTC()) {
       this.dom.ticketBox.classList.add('hidden');
+      this.dom.execActionRow?.classList.add('hidden');
       this.dom.blockBox?.classList.remove('hidden');
       this.dom.btnUnlockDd?.classList.add('hidden');
       if (this.dom.blockTitle) {
         this.dom.blockTitle.innerHTML = `${renderIcon('pause', 'w-3.5 h-3.5')}<span>ទីផ្សារបិទចុងសប្តាហ៍</span>`;
       }
-      if (this.dom.miniDecision) this.dom.miniDecision.textContent = 'CLOSED';
+      if (this.dom.miniDecision && !this.activeTrade) this.dom.miniDecision.textContent = 'CLOSED';
       if (this.dom.bookLine) this.dom.bookLine.textContent = 'Book: CLOSED';
       this.currentTicket = null;
       this._updateWeekendTimer();
@@ -922,10 +1514,10 @@ class AiRadarWidget {
     const mf = this.lastFusion || {};
     const b100 = b?.brains100 || {};
     const cb = this.lastData?.shadow_audit?.circuit_breaker || deck?.circuit_breaker || {};
-    const price = this.lastPrice ?? toNum(this.lastData?.bid ?? this.lastData?.price) ?? 0;
 
     if (!b || price <= 0) {
       this.dom.ticketBox.classList.add('hidden');
+      this.dom.execActionRow?.classList.add('hidden');
       return;
     }
 
@@ -1001,13 +1593,14 @@ class AiRadarWidget {
 
     if (execMode === 'HARD_BLOCK' || !plan) {
       this.dom.ticketBox.classList.add('hidden');
+      this.dom.execActionRow?.classList.add('hidden');
       this.dom.blockBox?.classList.remove('hidden');
       this.dom.btnUnlockDd?.classList.toggle('hidden', !cb.locked);
       if (this.dom.blockTitle) {
         this.dom.blockTitle.innerHTML = `${renderIcon('shield-alert', 'w-3.5 h-3.5')}<span>${escHtml(headTxt)}</span>`;
       }
       if (this.dom.blockMsg) this.dom.blockMsg.textContent = reasonTxt;
-      if (this.dom.miniDecision) this.dom.miniDecision.textContent = 'BLOCKED';
+      if (this.dom.miniDecision && !this.activeTrade) this.dom.miniDecision.textContent = 'BLOCKED';
       this.currentTicket = null;
       return;
     }
@@ -1016,6 +1609,31 @@ class AiRadarWidget {
     this.dom.ticketBox.classList.remove('hidden');
 
     const isMarketReady = execMode === 'MARKET_OR_LIMIT';
+    const isApproved = isMarketReady || execMode === 'LIMIT_ONLY';
+    const planRr = plan.rr_limit > 0 ? plan.rr_limit : (Math.abs(plan.tp1 - plan.limit_entry) / Math.max(0.5, Math.abs(plan.limit_entry - plan.sl)));
+    const isHighEdge = isApproved && (masterScore >= 72 || planRr >= 1.9);
+
+    // បង្ហាញប៊ូតុងចុចទិញ/លក់ផ្ទាល់ (លាក់ពេលកំពុងមានជើងដំណើរការជាប់)
+    const showStartBtns = !this.activeTrade && (plan.side === 'BUY' || plan.side === 'SELL');
+    this.dom.execActionRow?.classList.toggle('hidden', !showStartBtns);
+    if (showStartBtns) {
+      this.dom.edgeBanner?.classList.toggle('hidden', !isHighEdge);
+      if (isHighEdge && this.dom.edgeRrTxt) {
+        this.dom.edgeRrTxt.textContent = `${grade} • R:R ${planRr.toFixed(1)}:1`;
+      }
+      if (this.dom.btnStartLimitTxt) {
+        this.dom.btnStartLimitTxt.textContent = isApproved ? `ចាំ ${plan.side} LIMIT` : `តាមដាន ${plan.side} LIMIT`;
+      }
+      if (this.dom.btnStartMarketTxt) {
+        this.dom.btnStartMarketTxt.textContent = isMarketReady ? `ចូល ${plan.side} ឥឡូវ` : `${plan.side} Market`;
+      }
+      if (this.dom.btnStartMarket) {
+        this.dom.btnStartMarket.className = isBuy
+          ? `inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg ${isApproved ? 'bg-emerald-500 hover:bg-emerald-400 text-[#04140e]' : 'bg-emerald-500/25 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200'} text-[9.5px] font-black active:scale-95 transition cursor-pointer truncate`
+          : `inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg ${isApproved ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200'} text-[9.5px] font-black active:scale-95 transition cursor-pointer truncate`;
+      }
+    }
+
     const orderType = isMarketReady
       ? `${plan.side} MARKET / LIMIT`
       : (execMode === 'LIMIT_ONLY' ? `${plan.side} LIMIT ONLY` : `PREVIEW ${plan.side} LIMIT`);
@@ -1032,7 +1650,6 @@ class AiRadarWidget {
     const refEntry = isMarketReady ? price : plan.limit_entry;
     const planRew = Math.abs(plan.tp1 - refEntry);
     const planRisk = Math.max(0.5, Math.abs(refEntry - plan.sl));
-    const planRr = plan.rr_limit > 0 ? plan.rr_limit : (planRew / planRisk);
     const netWin = Math.max(0, ((planRew * 10) - costPips) * mult);
     const netLoss = Math.max(0.1, ((planRisk * 10) + costPips) * mult);
 
@@ -1050,7 +1667,7 @@ class AiRadarWidget {
       tp3: plan.tp3,
     };
 
-    if (this.dom.miniDecision) {
+    if (this.dom.miniDecision && !this.activeTrade) {
       this.dom.miniDecision.textContent = `${plan.side} $${plan.limit_entry.toFixed(1)} (${masterScore}%)`;
     }
     if (this.dom.orderType) {
@@ -1174,7 +1791,16 @@ class AiRadarWidget {
     this.lastFusion = data.master_fusion || null;
     this.lastDeepStudy = data.deep_study || null;
     this.lastSetup = data.setup || null;
-    if (toNum(data.bid ?? data.price)) this.lastPrice = toNum(data.bid ?? data.price);
+    const srvPx = toNum(data.bid ?? data.price);
+    if (srvPx && srvPx > 1000) {
+      if (!this._lastCleanPx) {
+        this._lastCleanPx = srvPx;
+        this._lastCleanTs = performance.now();
+        this.lastPrice = srvPx;
+      } else if (!this.lastPrice) {
+        this.lastPrice = srvPx;
+      }
+    }
     if (toNum(data.spread) !== null) this.lastSpread = toNum(data.spread);
 
     if (data.tf_scanner) this._renderTfScanner(data.tf_scanner);

@@ -35,6 +35,7 @@ from .feeds import (
     fetch_live_quote,
     fetch_order_flow,
     fetch_usd_news,
+    get_mt5_offset,
 )
 from .indicators import (
     calculate_indicators,
@@ -100,8 +101,6 @@ def _get_closed_bar_analytics(
 ) -> tuple[dict[str, Any], dict[str, Any], int, float]:
     """
     គណនា Real Chart Structure & Quant Math លើទៀនបិទរួច (Closed Candles Only) ដោយប្រើ Memoization Cache
-    - លឿនខ្លាំងលើ Render Free (គណនាតែ ១ ដងក្នុង ១ ទៀនបិទ)
-    - តម្លៃ Structure, Kalman, Hurst, Sigma ថេរស្ងៀម ១០០% មិនញ័រលោតដូរតាម Tick
     """
     closed = candles[:-1] if len(candles) >= 5 else candles
     bar_ts = int(_sf(closed[-1].get("time"), int(time.time()))) if closed else int(time.time())
@@ -134,7 +133,7 @@ def _df_tail_to_candles(df, basis: float = 0.0, raw_feed: str = "", limit: int =
     if df is None or getattr(df, "empty", True):
         return []
     sub = df.tail(limit)
-    adj = basis if (basis != 0.0 and raw_feed not in ("OANDA", "TWELVE")) else 0.0
+    adj = basis if (basis != 0.0 and raw_feed not in ("OANDA", "TWELVE", "MT5")) else 0.0
     out: list[dict] = []
     for idx, row in sub.iterrows():
         try:
@@ -205,7 +204,7 @@ def _evaluate_brain_v8(payload: dict, basis: float = 0.0, gold_df=None) -> dict:
             df_1h, _, _, raw_1h = fetch_gold_data("1h")
             if df_1h is not None and not df_1h.empty:
                 df_1h = df_1h.copy()
-                if basis != 0.0 and raw_1h not in ("OANDA", "TWELVE"):
+                if basis != 0.0 and raw_1h not in ("OANDA", "TWELVE", "MT5"):
                     for col in ("open", "high", "low", "close"):
                         df_1h[col] = df_1h[col] + basis
         return brain_service.evaluate(df_1h, payload)
@@ -275,10 +274,7 @@ def _get_valid_locked_plan(
     blocked_side: str = "NONE",
 ) -> dict[str, Any] | None:
     """
-    Stable Plan Lock + Smart Impulse Auto-Release:
-    - មិនលុបសោរពេល Tick ញ័រមួយភ្លែតទេ (បញ្ឈប់បញ្ហា Limit លោតដូរ ១០០%)
-    - ដោះសោរស្វ័យប្រវត្តិពេល៖ ប៉ះ SL/TP1, ផុត TTL, តម្លៃបុកហួសឆ្ងាយ > 1.35x max_limit_dist,
-      ឬផែនការមិនទាន់ប៉ះតែ R:R ធ្លាក់ក្រោម 1.35 / EV < -0.15R
+    Stable Plan Lock + Smart Impulse Auto-Release
     """
     with _plan_lock:
         locked = _locked_plans.get(interval)
@@ -356,12 +352,6 @@ def _build_precision_levels(
     ref_close_override: float | None = None,
     basis: float = 0.0,
 ) -> dict | None:
-    """
-    V5 Stable Closed-Candle Limit + 15m Sniper SL Refinement + Weak High/Low DOL:
-    1. ពិនិត្យ Smart Plan Lock មុនគេ — បើនៅមានសុពលភាព ប្រើលេខចាស់ថេរ ១០០%
-    2. លើ 1H/4H ទាញទៀន 15m មកជួយបង្រួម SL បែប Sniper (ការពារ SL ធំជ្រុលពេលផ្សារបុកខ្លាំង)
-    3. រក្សាទុក deep_fvg_px, deep_fvg_km និង dol_target_px សម្រាប់ Master Fusion V5 & Deep Study
-    """
     price = _sf(out.get("bid") or out.get("price"), 0.0)
     if price <= 1000.0 or side not in ("BUY", "SELL"):
         return None
@@ -454,7 +444,7 @@ def _build_precision_levels(
     zone_km = str(opt.get("zone_km") or f"Optimal Limit (${limit_entry:.2f})")
     matched_ob = opt.get("ob_ref")
 
-    # ទាញទៀន 15m សម្រាប់បង្រួម SL បែប Sniper លើ 1H & 4H (Cached by fetch_gold_data -> លឿនខ្លាំង)
+    # ទាញទៀន 15m សម្រាប់បង្រួម SL បែប Sniper លើ 1H & 4H
     ltf_candles_15m: list[dict] | None = None
     if is_htf:
         try:
@@ -964,12 +954,6 @@ def _attach_100_brains_fusion(
 
 
 def _build_deep_study(out: dict[str, Any]) -> dict[str, Any]:
-    """
-    ម៉ាស៊ីនសិក្សាលម្អិតពិតប្រាកដ (គ្មានការទាយស្មាន) សម្រាប់បង្ហាញនៅខាងក្រោមគេនៃ AI NEURAL RADAR៖
-    - វាស់កម្លាំងទៀន 3 ដើម + ធុងសាំងប្រចាំថ្ងៃ ADR % + Power of 3 (NY Midnight Open)
-    - បញ្ជាក់មូលហេតុដាក់ Limit + ការពារអន្ទាក់លេខមូល $00/$50
-    - បង្ហាញ Deep Pullback FVG បម្រុង ពេលផ្សារហក់ខ្លាំង
-    """
     interval = str(out.get("interval") or "1h").upper()
     price = _sf(out.get("bid") or out.get("price"), 0.0)
     candles = out.get("candles") or []
@@ -1042,6 +1026,9 @@ def _build_deep_study(out: dict[str, Any]) -> dict[str, Any]:
         wall_km = f"ផ្លូវទៅ TP1 (${tp1:.2f}) ស្រឡះល្អ | R:R {rr:.1f}:1 | EV {ev_r:+.2f}R{dol_s}"
 
     macro_parts = []
+    mt5_off = get_mt5_offset()
+    if mt5_off != 0.0:
+        macro_parts.append(f"MT5 Offset {mt5_off:+.2f}")
     if po3.get("adr_km"):
         macro_parts.append(po3["adr_km"])
     if news_sh.get("blocked"):
@@ -1089,7 +1076,6 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     price = float(out.get("price") or 0.0)
     interval = str(out.get("interval") or "1h").lower()
 
-    # រត់ I/O Workers ទាំង ៨ ដំណាលគ្នា (Timeout 6.5s ការពារ Render Free កុំឱ្យគាំង)
     f_mtf = extras_executor.submit(get_mtf_confluence)
     f_news = extras_executor.submit(fetch_usd_news)
     f_inst = extras_executor.submit(get_institutional_levels, basis)
@@ -1099,7 +1085,6 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     f_scan = extras_executor.submit(get_mtf_scanner)
     f_inter = extras_executor.submit(get_intermarket_1h_lock)
 
-    # គណនា Closed-Candle Structure & Quant Math (Memoized) ពេលកំពុងរង់ចាំ Workers
     chart_struct, qmath_closed, closed_bar_ts, ref_close = _get_closed_bar_analytics(
         interval,
         out.get("candles") or [],
@@ -1147,7 +1132,6 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
 
     out["brain"] = _evaluate_brain_v8(out, basis=basis, gold_df=gold_df)
 
-    # ១) គណនា Session Clock + Daily DD Lock + Real Structure + News Shield + 100 Brains + Two-Stage 5m
     session_prof = get_session_profile()
     circuit_breaker = shadow_audit.get_circuit_breaker_status()
     out, hard_vetoes, market_only_vetoes, two_stage = _attach_100_brains_fusion(
@@ -1164,13 +1148,11 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     )
     out["two_stage"] = two_stage
 
-    # ២) រត់ Super-AI Council (8 អង្គភាព: Market, Macro, News, Time, Expert, Fusion, Watchdog Doctor, Final Auditor)
     try:
         out = super_ai_council.evaluate_and_verify(out)
     except Exception as e:
         print(f"[SUPER_COUNCIL] fallback: {e}")
 
-    # ៣) បង្កើត Master Session & Cent-Account Sniper Deck
     try:
         brain_now = out.get("brain") or {}
         precision = brain_now.get("precision_plan")
@@ -1190,7 +1172,6 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     except Exception as e:
         print(f"[SESSION_DECK] fallback: {e}")
 
-    # ៣.៨) Institutional ICT/SMC Master Engine V3 (Valid OB, BISI/SIBI, Breaker, IFVG, OTE, IDM, PO3, ADR, $00/$50)
     try:
         pref_side = str(((out.get("brain") or {}).get("precision_plan") or {}).get("side") or "NONE").upper()
         ict_smc = analyze_ict_smc_setup(
@@ -1207,19 +1188,16 @@ def attach_extras_sync(payload: dict, gold_df=None) -> dict:
     except Exception as e:
         print(f"[ICT_SMC] fallback: {e}")
 
-    # ៤) Unified Master Fusion Engine V5 (សភា AI ៨ អង្គភាព + 100B + ICT/SMC + PO3 + ADR + $00/$50 SL Shield)
     try:
         out = apply_master_fusion(out)
     except Exception as e:
         print(f"[MASTER_FUSION] fallback: {e}")
 
-    # ៤.៥) សិក្សាលម្អិតពិតប្រាកដសម្រាប់បង្ហាញនៅខាងក្រោមគេនៃ AI NEURAL RADAR
     try:
         out["deep_study"] = _build_deep_study(out)
     except Exception as e:
         print(f"[DEEP_STUDY] fallback: {e}")
 
-    # ៥) Shadow Auto-Audit Logger (កត់ត្រាតែ 1H & 4H ក្រោយឆ្លងកាត់ Master Fusion រួច)
     try:
         candles = out.get("candles") or []
         last_hi = _sf(candles[-1].get("high"), price) if candles else price
@@ -1284,13 +1262,15 @@ def _build_full_payload_uncached(interval: str, include_extras: bool = True) -> 
     if df.empty or len(df) < 5:
         return None
     quote = fetch_live_quote()
+    mt5_off = get_mt5_offset()
     df = df.copy()
     basis = 0.0
 
+    # ចំណាំ៖ ទាំង df និង quote ពី app/feeds.py មានបូក mt5_offset រួចជាស្រេច -> គ្មានការបូកជាន់ ២ ដងទេ
     if quote and quote["price"] > 0:
         live_p = quote["price"]
         raw_last = float(df.iloc[-1]["close"])
-        if raw_feed not in ("OANDA", "TWELVE"):
+        if raw_feed not in ("OANDA", "TWELVE", "MT5"):
             if quote.get("is_forex"):
                 cand_basis = live_p - raw_last
                 if abs(cand_basis) < 120:
@@ -1306,7 +1286,7 @@ def _build_full_payload_uncached(interval: str, include_extras: bool = True) -> 
                 for col in ("open", "high", "low", "close"):
                     df[col] = df[col] + basis
 
-        target_p = live_p if (quote.get("is_forex") or raw_feed in ("OANDA", "TWELVE")) else (live_p + basis)
+        target_p = live_p if (quote.get("is_forex") or raw_feed in ("OANDA", "TWELVE", "MT5")) else (live_p + basis)
         df.iloc[-1, df.columns.get_loc("close")] = target_p
         if target_p > df.iloc[-1]["high"]:
             df.iloc[-1, df.columns.get_loc("high")] = target_p
@@ -1319,6 +1299,7 @@ def _build_full_payload_uncached(interval: str, include_extras: bool = True) -> 
     payload["is_forex"] = bool(quote.get("is_forex")) if quote else False
     payload["raw_feed"] = raw_feed
     payload["basis_offset"] = safe_float(basis, 0.0, 4)
+    payload["mt5_offset"] = mt5_off
     payload["interval"] = interval
     payload["bid"] = quote["bid"] if quote else payload["price"]
     payload["ask"] = quote["ask"] if quote else safe_float(payload["price"] + 0.25)
@@ -1333,7 +1314,6 @@ def _build_full_payload_uncached(interval: str, include_extras: bool = True) -> 
 def force_rescan_plan(interval: str = "1h") -> dict | None:
     """
     លាងសោរផែនការចាស់ + Closed-Bar Cache + Fusion Hysteresis ហើយសិក្សាទិន្នន័យផ្សារថ្មីទាំងស្រុងភ្លាមៗ
-    (ប្រើពេលចុចប៊ូតុង វិភាគថ្មី ក្រោយបិទជើងចំណេញ ឬពេលផ្សារបុកឡើង/ធ្លាក់ចុះខ្លាំង)
     """
     tf = str(interval or "1h").strip().lower()
     _clear_locked_plan(tf)

@@ -1,3 +1,4 @@
+import os
 import re
 import time
 import threading
@@ -8,10 +9,15 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-try:
-    import MetaTrader5 as mt5
-    MT5_INSTALLED = True
-except Exception:
+ENABLE_MT5_BRIDGE = os.getenv("ENABLE_MT5_BRIDGE", "0").strip().lower() in ("1", "true", "yes")
+if ENABLE_MT5_BRIDGE:
+    try:
+        import MetaTrader5 as mt5
+        MT5_INSTALLED = True
+    except Exception:
+        mt5 = None
+        MT5_INSTALLED = False
+else:
     mt5 = None
     MT5_INSTALLED = False
 
@@ -28,6 +34,16 @@ from .cache import cache
 
 _quote_state_lock = threading.Lock()
 _last_quote_state = {"price": 0.0, "ts": 0.0}
+
+# តម្លៃកែតម្រូវឱ្យស៊ីគ្នានឹង MT5 Broker (លំនាំដើម +0.25 ឬកំណត់តាម Render ENV: MT5_PRICE_OFFSET)
+_mt5_offset_lock = threading.Lock()
+try:
+    _mt5_price_offset: float = round(
+        max(-10.0, min(10.0, float(os.getenv("MT5_PRICE_OFFSET", "0.25") or 0.25))),
+        2,
+    )
+except Exception:
+    _mt5_price_offset = 0.25
 
 # រក្សាតម្លៃ Forex Spot ចុងក្រោយទុក 20s ការពារកុំឱ្យធ្លាក់ទៅតម្លៃ Crypto
 _forex_sticky_lock = threading.Lock()
@@ -55,6 +71,53 @@ _INTERVAL_SECONDS = {
 }
 
 
+# ==================== MT5 BROKER OFFSET CALIBRATION (+0.25) ====================
+def get_mt5_offset() -> float:
+    with _mt5_offset_lock:
+        return round(_mt5_price_offset, 2)
+
+
+def set_mt5_offset(val: float) -> float:
+    global _mt5_price_offset
+    clamped = round(max(-10.0, min(10.0, float(val))), 2)
+    with _mt5_offset_lock:
+        _mt5_price_offset = clamped
+    return clamped
+
+
+def _apply_mt5_offset_to_quote(q: dict | None) -> dict | None:
+    if not isinstance(q, dict):
+        return q
+    if str(q.get("feed") or "").startswith("MT5 Direct"):
+        out = dict(q)
+        out["mt5_offset"] = 0.0
+        return out
+    off = get_mt5_offset()
+    out = dict(q)
+    if off != 0.0:
+        for k in ("price", "mid", "bid", "ask"):
+            v = out.get(k)
+            if v is not None:
+                fv = safe_float(v, 0.0)
+                if fv > 1000.0:
+                    out[k] = round(fv + off, 2)
+    out["mt5_offset"] = off
+    return out
+
+
+def _apply_mt5_offset_to_df(df: pd.DataFrame, src: str = "") -> pd.DataFrame:
+    if df is None or df.empty or src == "MT5":
+        return df
+    off = get_mt5_offset()
+    if off == 0.0:
+        return df
+    out = df.copy()
+    for col in ("open", "high", "low", "close"):
+        if col in out.columns:
+            out[col] = (out[col] + off).round(2)
+    return out
+
+
 def _td_can_call() -> bool:
     """ពិនិត្យថាអាចហៅ Twelve Data បានឬទេ (អតិបរមា 6 ដង/នាទី)"""
     now = time.monotonic()
@@ -75,9 +138,9 @@ def _td_set_cooldown(seconds: float):
         _td_cooldown_until = max(_td_cooldown_until, time.monotonic() + seconds)
 
 
-# ==================== OPTIONAL DIRECT MT5 BRIDGE ====================
+# ==================== OPTIONAL DIRECT MT5 BRIDGE (OFF BY DEFAULT) ====================
 def _ensure_mt5_symbol() -> str | None:
-    if not MT5_INSTALLED or mt5 is None:
+    if not ENABLE_MT5_BRIDGE or not MT5_INSTALLED or mt5 is None:
         return None
     now = time.monotonic()
     with _mt5_lock:
@@ -196,8 +259,8 @@ def _is_flat_barcode_df(df: pd.DataFrame) -> bool:
 
 def _align_df_to_forex_bid(df: pd.DataFrame, max_delta: float = 1.20, interval: str = "5m") -> pd.DataFrame:
     """
-    តម្រឹមគម្លាតតម្លៃឱ្យស៊ីគ្នានឹង Forex Spot Bid:
-    - សម្រាប់ Twelve Data (max_delta=1.20): តម្រឹមតែពេលទៀនចុងក្រោយស្ថិតក្នុងចន្លោះម៉ោងបច្ចុប្បន្ន ការពារកុំឱ្យទាញប្រវត្តិទៀនខុសពេលផ្សាររត់លឿន
+    តម្រឹមគម្លាតតម្លៃឱ្យស៊ីគ្នានឹង Raw Forex Spot Bid (មុនពេលបូក MT5 Offset នៅចុងក្រោយ):
+    - សម្រាប់ Twelve Data (max_delta=1.20): តម្រឹមតែពេលទៀនចុងក្រោយស្ថិតក្នុងចន្លោះម៉ោងបច្ចុប្បន្ន
     - សម្រាប់ PAXG/OKX/Yahoo (max_delta=45.0): តម្រឹមគម្លាត Crypto/Futures Basis
     """
     if df is None or df.empty:
@@ -211,7 +274,6 @@ def _align_df_to_forex_bid(df: pd.DataFrame, max_delta: float = 1.20, interval: 
     if bid <= 1000 or last_c <= 1000:
         return df
 
-    # បើ max_delta តូច (Twelve Data) និងទៀនចុងក្រោយហួសម៉ោងបច្ចុប្បន្ន -> កុំទាញប្រវត្តិ ទុកឱ្យ Live Rollover សង់ទៀនថ្មី
     if max_delta <= 2.0 and not _is_forex_weekend_utc():
         step = _INTERVAL_SECONDS.get(interval, 300)
         last_ts = int(pd.to_datetime(df["datetime"].iloc[-1], utc=True).timestamp())
@@ -229,9 +291,8 @@ def _align_df_to_forex_bid(df: pd.DataFrame, max_delta: float = 1.20, interval: 
 
 def _sync_live_candles(df: pd.DataFrame, interval: str) -> pd.DataFrame:
     """
-    Real-Time Forex Bar Rollover Engine:
+    Real-Time Forex Bar Rollover Engine (ដំណើរការលើ Raw Forex Space ១០០% មុនបូក MT5 Offset):
     សង់ទៀនកំពុងរត់ និងបើកទៀនថ្មីស្វ័យប្រវត្តិដល់វិនាទីពិត (M1/M5/M15/H1) តាម Forex Bid របស់ Swissquote
-    ធានាថាទៀនចុងក្រោយ និងខួរក្បាល AI ដើរស្របនឹង MT5 ទោះផ្សារទម្លាក់លឿនក៏ដោយ
     """
     if df is None or df.empty or _is_forex_weekend_utc():
         return df
@@ -240,7 +301,7 @@ def _sync_live_candles(df: pd.DataFrame, interval: str) -> pd.DataFrame:
     if not step:
         return df
 
-    q = fetch_live_quote()
+    q = _fetch_live_quote_cached_raw()
     live_bid = safe_float((q or {}).get("bid"), 0.0)
     now_ts = time.time()
 
@@ -264,7 +325,6 @@ def _sync_live_candles(df: pd.DataFrame, interval: str) -> pd.DataFrame:
     if prev_close <= 1000:
         return df
 
-    # បែងចែក Tick តាមចន្លោះម៉ោងទៀន (bucket)
     buckets: dict[int, list[float]] = {}
     for ts, px in ticks:
         if abs(px - prev_close) > 30.0:
@@ -278,14 +338,12 @@ def _sync_live_candles(df: pd.DataFrame, interval: str) -> pd.DataFrame:
     if not buckets:
         return df
 
-    # ១. អាប់ដេតទៀនចុងក្រោយដែលមានស្រាប់
     if last_bucket in buckets:
         prices = buckets.pop(last_bucket)
         df.at[last_idx, "high"] = round(max(float(df.at[last_idx, "high"]), max(prices)), 2)
         df.at[last_idx, "low"] = round(min(float(df.at[last_idx, "low"]), min(prices)), 2)
         df.at[last_idx, "close"] = round(prices[-1], 2)
 
-    # ២. បើកទៀនថ្មីស្វ័យប្រវត្តិពេលដល់ម៉ោងប្តូរទៀន (ដូច MT5)
     if buckets:
         new_rows = []
         running_close = float(df.at[last_idx, "close"])
@@ -554,9 +612,13 @@ def _fetch_live_quote_raw() -> dict | None:
     return _fetch_okx_xaut_ticker()
 
 
-def fetch_live_quote() -> dict | None:
+def _fetch_live_quote_cached_raw() -> dict | None:
     ttl = 60.0 if _is_forex_weekend_utc() else 1.5
     return cache.get_or_fetch("live_quote", ttl, _fetch_live_quote_raw)
+
+
+def fetch_live_quote() -> dict | None:
+    return _apply_mt5_offset_to_quote(_fetch_live_quote_cached_raw())
 
 
 # ==================== REAL-TIME ORDER FLOW ENGINE ====================
@@ -680,18 +742,21 @@ def check_cross_source_sanity(live_price: float, basis: float = 0.0) -> dict:
             "note": "ទីផ្សារបិទចុងសប្តាហ៍ (បង្កកតម្លៃបិទថ្ងៃសុក្រ)",
         }
 
+    # ដក mt5_offset ចេញមុនផ្ទៀងផ្ទាត់ ដើម្បីកុំឱ្យការកែ Offset ច្រឡំថាជា Glitch
+    raw_live = (live_price - get_mt5_offset()) if live_price > 1000.0 else live_price
+
     now = time.monotonic()
     spike_glitch = False
     spike_note = ""
 
     with _quote_state_lock:
         if _last_quote_state["price"] > 1000 and (now - _last_quote_state["ts"]) < 20.0:
-            jump = abs(live_price - _last_quote_state["price"])
+            jump = abs(raw_live - _last_quote_state["price"])
             if jump > 35.0:
                 spike_glitch = True
                 spike_note = f"តម្លៃលោតខុសធម្មតា ${jump:.2f} ភ្លាមៗ"
-        if live_price > 1000 and not spike_glitch:
-            _last_quote_state["price"] = live_price
+        if raw_live > 1000 and not spike_glitch:
+            _last_quote_state["price"] = raw_live
             _last_quote_state["ts"] = now
 
     cross = cache.get_or_fetch("cross_sanity", 12.0, _fetch_cross_prices_raw) or {}
@@ -707,9 +772,9 @@ def check_cross_source_sanity(live_price: float, basis: float = 0.0) -> dict:
     cross_glitch = False
     cross_note = "ទិន្នន័យតម្លៃស្របគ្នាល្អ"
 
-    if len(adjusted) >= 2 and live_price > 1000:
+    if len(adjusted) >= 2 and raw_live > 1000:
         med = float(np.median(adjusted))
-        max_dev = round(abs(live_price - med), 2)
+        max_dev = round(abs(raw_live - med), 2)
         if max_dev > 25.0:
             cross_glitch = True
             cross_note = f"តម្លៃខុសគ្នារវាងប្រភព ${max_dev:.2f}"
@@ -897,6 +962,7 @@ def fetch_gold_data(interval: str = "5m") -> tuple[pd.DataFrame, str, bool, str]
     df, lbl, live, src = res
     if live and df is not None and not df.empty:
         df = _sync_live_candles(df, interval)
+    df = _apply_mt5_offset_to_df(df, src)
     return df, lbl, live, src
 
 

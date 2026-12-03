@@ -1,13 +1,14 @@
 """
-TRI PISAL — UNIFIED MASTER FUSION ENGINE (V5 — PO3 AMD + ADR FUEL + $00/$50 SL SHIELD)
-Upgrades in V5:
-1. Psychological $00 / $50 Round-Number SL Shield:
-   - Automatically nudges SL outside +/- $2.15 of $00/$50 levels to survive stop-hunt wicks.
-2. Daily ADR Fuel Tank & Power of 3 (NY Midnight Open) Discipline:
-   - Boosts Judas Discount/Premium entries below/above NY Midnight Open.
-   - Blocks late-day Market chasing when ADR >= 92% (EXHAUSTED) or PO3 == LATE_DISTRIBUTION,
-     and scales down Cent risk_multiplier to 0.55x.
-3. Preserves V4 MT5 Limit Geometry Guard, In-Zone Sniper Unlock & Zero-Spam Alert Card.
+TRI PISAL — UNIFIED MASTER FUSION ENGINE (V6 — M5 SNIPER + TRENDLINE POI + NEWS CATALYST)
+Upgrades in V6:
+1. M5 Pro Sniper Mode (`interval == "5m"`):
+   - Uses 1H/4H as macro bias + M5 Dynamic Trendline Touch / Bull-Bear FVG as precision entry trigger.
+   - Prevents false "គ្មាន OB/FVG ជិត" when price is sitting right on a valid M5 FVG or Rising Trendline.
+2. High-Impact News Catalyst Intelligence:
+   - Blocks entries during Pre-News/Release danger windows (USD News Shield).
+   - Boosts high-conviction setups aligned with major global gold news catalysts (Fed/War/Yields)
+     and warns/penalizes entries fighting strong opposing news momentum.
+3. Retains V5 PO3 Midnight Open, Fixed ADR Fuel Tank, $00/$50 SL Shield & MT5 Limit Guard.
 """
 
 import threading
@@ -42,6 +43,9 @@ def _extract_council_summary(council: dict[str, Any] | None) -> dict[str, Any]:
             "doctor_score": 100,
             "macro_score": 50,
             "macro_side": "NONE",
+            "news_bias": "NONE",
+            "news_score": 50,
+            "news_war": "NORMAL",
             "units_pass": 0,
             "units_total": 8,
             "macro_line_km": "",
@@ -79,6 +83,11 @@ def _extract_council_summary(council: dict[str, Any] | None) -> dict[str, Any]:
     doc_status = str(doctor.get("status") or "OK").upper()
     doc_score = int(round(safe_float(doctor.get("score"), 100.0)))
     doctor_ok = doc_status not in ("ERROR", "CRITICAL", "FAIL") and doc_score >= 65
+
+    news_obj = c.get("news") if isinstance(c.get("news"), dict) else {}
+    news_bias = _norm_side(news_obj.get("bias"))
+    news_score = int(round(safe_float(news_obj.get("score"), 50.0)))
+    news_war = str(news_obj.get("war_risk") or "NORMAL").upper()
 
     units = c.get("units") or c.get("agents") or []
     units_pass = 0
@@ -121,6 +130,9 @@ def _extract_council_summary(council: dict[str, Any] | None) -> dict[str, Any]:
         "doctor_score": doc_score,
         "macro_score": macro_score,
         "macro_side": macro_side,
+        "news_bias": news_bias,
+        "news_score": news_score,
+        "news_war": news_war,
         "units_pass": units_pass,
         "units_total": units_total,
         "macro_line_km": macro_line,
@@ -138,21 +150,32 @@ def _evaluate_mtf_smt_flow(
         for t in (mtf.get("timeframes") or [])
         if isinstance(t, dict)
     }
+    b1h = tfs.get("1H", "NONE")
     b4h = tfs.get("4H", "NONE")
     b1d = tfs.get("1D", "NONE")
+
+    # ពិនិត្យបន្ថែមពី tf_scanner.htf_bias ដើម្បីឱ្យ M5 ដឹងទិស 1H/4H ពិតប្រាកដ
+    scan_htf = _norm_side((out.get("tf_scanner") or {}).get("htf_bias"))
+    htf_aligned = bool(
+        plan_side in ("BUY", "SELL")
+        and (b1h == plan_side or b4h == plan_side or scan_htf == plan_side)
+    )
 
     opp = "SELL" if plan_side == "BUY" else ("BUY" if plan_side == "SELL" else "NONE")
     mtf_score = 55
     mtf_hard_against = False
 
     if plan_side in ("BUY", "SELL"):
-        if b4h == plan_side and b1d == plan_side:
+        if b4h == plan_side and (b1d == plan_side or b1h == plan_side):
             mtf_score = 92
-        elif b4h == plan_side or b1d == plan_side:
-            mtf_score = 74
+        elif b1h == plan_side or b4h == plan_side or b1d == plan_side or scan_htf == plan_side:
+            mtf_score = 78
         elif b4h == opp and b1d == opp:
             mtf_score = 15
-            mtf_hard_against = interval in ("15m", "1h")
+            mtf_hard_against = interval in ("5m", "15m", "1h")
+        elif (interval == "5m" and b1h == opp and b4h == opp):
+            mtf_score = 18
+            mtf_hard_against = True
         elif (interval == "4h" and b1d == opp) or (interval == "1h" and b4h == opp):
             mtf_score = 35
 
@@ -189,6 +212,8 @@ def _evaluate_mtf_smt_flow(
     return {
         "mtf_score": mtf_score,
         "mtf_hard_against": mtf_hard_against,
+        "htf_aligned": htf_aligned,
+        "b1h": b1h,
         "b4h": b4h,
         "b1d": b1d,
         "smt_adj": smt_adj,
@@ -204,11 +229,6 @@ def _sanitize_in_zone_plan(
     price: float,
     spread: float,
 ) -> tuple[dict[str, Any], bool, float, bool]:
-    """
-    1. ធានាថា Limit Entry ត្រូវក្បួន MT5 ១០០% (BUY LIMIT < Bid, SELL LIMIT > Ask)
-    2. ប្រព័ន្ធការពារអន្ទាក់លេខមូល $00 / $50៖ បើ SL កៀកលេខគត់ $xx00 / $xx50 ក្នុងចម្ងាយ <= $1.80
-       រំកិល SL ហួស $2.15 ដោយស្វ័យប្រវត្តិ ដើម្បីកុំឱ្យ Wick បោសដាច់ SL!
-    """
     p = dict(plan)
     if not p or plan_side not in ("BUY", "SELL") or price <= 1000.0:
         return p, False, 0.0, False
@@ -250,7 +270,7 @@ def _sanitize_in_zone_plan(
 
         if lim >= (price - min_gap):
             deep_fvg = safe_float(p.get("deep_fvg_px"), 0.0)
-            if 1000.0 < deep_fvg <= (price - min_gap) and (price - deep_fvg) <= 12.0:
+            if 1000.0 < deep_fvg <= (price - min_gap) and (price - deep_fvg) <= 10.0:
                 new_lim = round(deep_fvg + 0.25, 2)
             elif (price - sl) >= (min_gap + 1.10):
                 new_lim = round(max(sl + 0.90, price - max(spread * 2.2, 1.15)), 2)
@@ -280,7 +300,7 @@ def _sanitize_in_zone_plan(
 
         if lim <= (price + min_gap):
             deep_fvg = safe_float(p.get("deep_fvg_px"), 0.0)
-            if deep_fvg >= (price + min_gap) and (deep_fvg - price) <= 12.0:
+            if deep_fvg >= (price + min_gap) and (deep_fvg - price) <= 10.0:
                 new_lim = round(deep_fvg - 0.25, 2)
             elif (sl - price) >= (min_gap + 1.10):
                 new_lim = round(min(sl - 0.90, price + max(spread * 2.2, 1.15)), 2)
@@ -347,7 +367,8 @@ def _build_institutional_alert_card(
     news_sh: dict[str, Any],
 ) -> dict[str, Any]:
     can_trade = exec_mode in ("LIMIT_ONLY", "MARKET_OR_LIMIT")
-    should_alert = bool(can_trade and master_score >= 68 and plan_side in ("BUY", "SELL") and plan.get("limit_entry"))
+    min_alert_sc = 64 if interval == "5m" else 68
+    should_alert = bool(can_trade and master_score >= min_alert_sc and plan_side in ("BUY", "SELL") and plan.get("limit_entry"))
 
     plan_id = plan.get("plan_id") or "NOID"
     lim = safe_float(plan.get("limit_entry"), 0.0)
@@ -369,9 +390,10 @@ def _build_institutional_alert_card(
 
     mag_state = str(ict.get("magnet_state") or "NONE")
     magnet_km = (
-        "មេដែក FVG កំពុងរុញចេញ (PUSH)" if mag_state == "MAGNET_PUSH"
-        else ("តម្លៃក្នុងប្រអប់ FVG (IN ZONE)" if mag_state == "IN_FVG_ZONE"
-              else ("មេដែក FVG កំពុងទាញថយ (PULL)" if mag_state == "MAGNET_PULL" else ""))
+        "ប៉ះបន្ទាត់ទ្រេត + FVG (SNIPER)" if ict.get("trendline_touch")
+        else ("មេដែក FVG កំពុងរុញចេញ (PUSH)" if mag_state == "MAGNET_PUSH"
+              else ("តម្លៃក្នុងប្រអប់ FVG (IN ZONE)" if mag_state == "IN_FVG_ZONE"
+                    else ("មេដែក FVG កំពុងទាញថយ (PULL)" if mag_state == "MAGNET_PULL" else "")))
     )
 
     dol = ict.get("dol_target") or plan.get("dol_target_px")
@@ -418,6 +440,7 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
     sess = deck.get("session") or {}
 
     interval = str(out.get("interval") or "1h").lower()
+    is_m5 = interval == "5m"
     is_htf = interval in ("1h", "4h", "1d")
     is_4h_plus = interval in ("4h", "1d")
     price = safe_float(out.get("bid") or out.get("price"), 0.0)
@@ -436,7 +459,17 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
 
     extra = _evaluate_mtf_smt_flow(out, plan_side, interval)
 
-    # ២) Structure + Intermarket Macro + Dealing Range Zone
+    # ២) ដោះសោរ M5 Dynamic Trendline / FVG POI (ជួសជុលបញ្ហា M5 ថា «គ្មាន OB/FVG ជិត» ពេលតម្លៃកំពុងប៉ះ Trendline/FVG!)
+    ict_aligned = bool(ict.get("ready") and ict.get("bias") == plan_side)
+    tl_touch = bool(ict_aligned and ict.get("trendline_touch"))
+    if is_m5 and not plan.get("valid_poi") and ict_aligned and (tl_touch or ict.get("has_fvg") or ict.get("has_valid_ob")):
+        if safe_float(ict.get("dist_usd"), 99.0) <= 5.5 and safe_float(plan.get("rr_limit"), 0.0) >= 1.45:
+            plan["valid_poi"] = True
+            plan["struct_block_km"] = ""
+            plan["poi_type"] = str(ict.get("setup_badge") or "M5_TRENDLINE_FVG")
+            plan["zone_km"] = f"M5 Sniper {plan['poi_type']} (${safe_float(plan.get('limit_entry'), price):.2f})"
+
+    # ៣) Structure + Intermarket Macro + Dealing Range Zone
     struct_score = 52
     range_pos = safe_float(struct.get("range_pos_pct"), 50.0)
     deep_chase_zone = False
@@ -450,14 +483,14 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
             struct_score = 58
 
         if plan_side == "BUY":
-            if range_pos <= 38.0 or in_poi_discount:
-                struct_score = min(100, struct_score + 10)
+            if range_pos <= 40.0 or in_poi_discount or tl_touch:
+                struct_score = min(100, struct_score + 12)
             elif range_pos >= 82.0:
                 struct_score = max(10, struct_score - 16)
                 deep_chase_zone = True
         else:
-            if range_pos >= 62.0 or in_poi_discount:
-                struct_score = min(100, struct_score + 10)
+            if range_pos >= 60.0 or in_poi_discount or tl_touch:
+                struct_score = min(100, struct_score + 12)
             elif range_pos <= 18.0:
                 struct_score = max(10, struct_score - 16)
                 deep_chase_zone = True
@@ -469,7 +502,7 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         elif inter.get("hard_block_side") == plan_side:
             struct_score = 8
 
-    # ៣) Quant Edge + ICT/SMC + PO3 (NY Midnight Open) + ADR Fuel Tank
+    # ៤) Quant Edge + ICT/SMC + Trendline + PO3 + News Catalyst Intelligence
     valid_poi = bool(plan.get("valid_poi", False))
     path_clear = bool(plan.get("path_clear", False))
     rr_lim = safe_float(plan.get("rr_limit"), 0.0)
@@ -478,7 +511,6 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
     conf_cnt = int(safe_float(plan.get("confluence_count"), 0))
     hurst = safe_float(plan.get("hurst") or qmath.get("hurst"), 0.50)
 
-    ict_aligned = bool(ict.get("ready") and ict.get("bias") == plan_side)
     ict_opposing_ob = bool(
         ict.get("ready")
         and ict.get("bias") in ("BUY", "SELL")
@@ -487,36 +519,53 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         and (ict.get("has_valid_ob") or ict.get("has_breaker"))
         and safe_float(ict.get("dist_usd"), 99.0) <= 6.5
     )
-    ict_adj = min(9, int(round(safe_float(ict.get("score_bonus"), 0) * 0.70))) if ict_aligned else (-5 if ict_opposing_ob else 0)
+    ict_adj = min(10, int(round(safe_float(ict.get("score_bonus"), 0) * 0.72))) if ict_aligned else (-5 if ict_opposing_ob else 0)
+
+    # កម្លាំងព័ត៌មានធំពិភពលោក (News Catalyst Alignment: Fed / War / US Yields)
+    news_adj = 0
+    news_catalyst_km = ""
+    if plan_side in ("BUY", "SELL") and council["news_bias"] in ("BUY", "SELL"):
+        if council["news_bias"] == plan_side and council["news_score"] >= 68:
+            news_adj = 5 if council["news_score"] >= 76 else 3
+            news_catalyst_km = f"ព័ត៌មានធំគាំទ្រ {plan_side} ({council['news_score']}%)"
+        elif council["news_bias"] != plan_side and council["news_score"] >= 75:
+            news_adj = -6
+            news_catalyst_km = f"ប្រយ័ត្នព័ត៌មានធំផ្ទុយទិស ({council['news_bias']} {council['news_score']}%)"
 
     po3_phase = str(po3.get("po3_phase") or "NEUTRAL")
     adr_state = str(po3.get("adr_state") or "FRESH_FUEL")
-    po3_adj = 3 if po3_phase in ("JUDAS_DISCOUNT", "JUDAS_PREMIUM") else (-3 if po3_phase == "LATE_DISTRIBUTION" else 0)
+    po3_adj = 3 if po3_phase in ("JUDAS_DISCOUNT", "JUDAS_PREMIUM") else (-2 if po3_phase == "LATE_DISTRIBUTION" else 0)
     if adr_state == "EXHAUSTED":
-        po3_adj -= 3
+        po3_adj -= 2
 
     quant_score = 50
     if valid_poi and path_clear:
         quant_score = 64
-        if conf_cnt >= 2 or (ict_aligned and (ict.get("has_valid_ob") or ict.get("has_breaker"))):
+        if conf_cnt >= 2 or tl_touch or (ict_aligned and (ict.get("has_valid_ob") or ict.get("has_breaker"))):
             quant_score += 12
         if ev_r >= 0.18:
             quant_score += 14
         elif ev_r >= 0.05:
             quant_score += 8
-        elif ev_r < 0.0:
-            quant_score -= 12
-        if max(rr_lim, rr_mkt) >= 2.0:
+        elif ev_r < 0.0 and not tl_touch:
+            quant_score -= 10
+        if max(rr_lim, rr_mkt) >= 1.6:
             quant_score += 8
-        if fill_prob >= 55.0 or in_poi_discount:
+        if fill_prob >= 55.0 or in_poi_discount or tl_touch:
             quant_score += 6
     else:
         quant_score = 22
     quant_score = max(0, min(100, quant_score))
 
-    # ៤) Regime-Adaptive Weighting
+    # ៥) Regime-Adaptive Weighting (M5 ផ្តល់ទម្ងន់ធំដល់ 1H/4H MTF + Trendline/FVG ជាង 5m Noise)
     c_sc = council["score"] if council["ready"] else p100
-    if hurst >= 0.54:
+    if is_m5:
+        regime_tag = "M5_SNIPER"
+        raw_master = (
+            0.22 * p100 + 0.22 * c_sc + 0.12 * v8_score
+            + 0.14 * struct_score + 0.16 * extra["mtf_score"] + 0.14 * quant_score
+        )
+    elif hurst >= 0.54:
         regime_tag = "TRENDING"
         raw_master = (
             0.28 * p100 + 0.27 * c_sc + 0.13 * v8_score
@@ -535,12 +584,12 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
             + 0.12 * struct_score + 0.08 * extra["mtf_score"] + 0.10 * quant_score
         )
 
-    in_zone_bonus = 4 if (in_poi_discount and not two_stage.get("falling_knife") and rr_mkt >= 2.2) else 0
+    in_zone_bonus = 4 if ((in_poi_discount or tl_touch) and not two_stage.get("falling_knife") and max(rr_mkt, rr_lim) >= 1.5) else 0
     ts_adj = 6 if two_stage.get("confirmed") else in_zone_bonus
-    master_score = int(round(raw_master + extra["smt_adj"] + extra["flow_adj"] + ts_adj + ict_adj + po3_adj))
+    master_score = int(round(raw_master + extra["smt_adj"] + extra["flow_adj"] + ts_adj + ict_adj + po3_adj + news_adj))
     master_score = max(0, min(99, master_score))
 
-    # ៥) Multi-Brain Agreement
+    # ៦) Multi-Brain Agreement
     votes: list[tuple[str, str]] = []
     if side_100 in ("BUY", "SELL"):
         votes.append(("100B", side_100))
@@ -552,7 +601,9 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         votes.append(("STRUCT", struct["allowed_side"]))
     if ict.get("ready") and ict.get("bias") in ("BUY", "SELL"):
         votes.append(("ICT_SMC", ict["bias"]))
-    if extra["b4h"] in ("BUY", "SELL") and interval in ("15m", "1h"):
+    if extra["b1h"] in ("BUY", "SELL") and is_m5:
+        votes.append(("1H", extra["b1h"]))
+    if extra["b4h"] in ("BUY", "SELL") and interval in ("5m", "15m", "1h"):
         votes.append(("4H", extra["b4h"]))
     elif extra["b1d"] in ("BUY", "SELL") and is_4h_plus:
         votes.append(("1D", extra["b1d"]))
@@ -565,10 +616,10 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         and council["side"] in ("BUY", "SELL")
         and plan_side in ("BUY", "SELL")
         and council["side"] != plan_side
-        and council["score"] >= 64
+        and council["score"] >= 66
     )
 
-    # ៦) Hard Block Checks
+    # ៧) Hard Block Checks
     sl_dist = max(0.5, safe_float(plan.get("sl_pips"), 50) / 10.0)
     spread_ratio = spread / sl_dist
 
@@ -591,21 +642,28 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         v0 = (b100.get("vetoes") or [{}])[0]
         hard_block_msg = f"Hard VETO ({v0.get('id', 'VETO')}): {v0.get('msg', 'ការពារដើមទុន')}"
 
-    # ៧) Thresholds & In-Zone Sniper Unlock
+    # ៨) Thresholds & M5 Sniper Trendline Unlock
     plan_id = plan.get("plan_id")
     was_active = _check_hysteresis_active(interval, plan_id, plan_side)
     min_rr = 1.65 if is_4h_plus else (1.55 if interval == "1h" else 1.45)
-    entry_score_req = (63 if was_active else 67) if is_htf else (61 if was_active else 65)
+
+    if is_m5 and extra["htf_aligned"] and (tl_touch or (ict_aligned and (ict.get("has_fvg") or ict.get("has_valid_ob")))):
+        entry_score_req = 59 if was_active else 62
+    elif is_htf:
+        entry_score_req = 63 if was_active else 67
+    else:
+        entry_score_req = 61 if was_active else 65
+
     min_agree_req = 60 if was_active else 65
 
     in_zone_sniper_ready = bool(
-        in_poi_discount
+        (in_poi_discount or tl_touch)
         and valid_poi
         and path_clear
         and not two_stage.get("falling_knife")
-        and agreement_pct >= 85
-        and master_score >= 67
-        and rr_mkt >= 2.20
+        and agreement_pct >= (75 if is_m5 else 85)
+        and master_score >= entry_score_req
+        and max(rr_mkt, rr_lim) >= (1.50 if is_m5 else 2.20)
     )
 
     exec_mode = "WAIT"
@@ -643,8 +701,8 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
     elif extra["mtf_hard_against"] and (master_score < 76 or (conf_cnt < 2 and not (ict_aligned and ict.get("has_valid_ob")))):
         exec_mode = "WAIT"
         verdict = "WAIT"
-        headline_km = f"ប្រឆាំងទិសធំ 4H & 1D — ផ្អាកចូល {plan_side}"
-        reason_km = f"ទាំង 4H ({extra['b4h']}) និង 1D ({extra['b1d']}) បញ្ច្រាសទិស — ត្រូវការពិន្ទុ >= 76% & Valid OB"
+        headline_km = f"ប្រឆាំងទិសធំ 1H/4H — ផ្អាកចូល {plan_side}"
+        reason_km = f"ទិសធំ 4H ({extra['b4h']}) / 1D ({extra['b1d']}) បញ្ច្រាសទិស — ហាមចូលបញ្ច្រាសរលកធំ"
     elif two_stage.get("falling_knife"):
         exec_mode = "WAIT"
         verdict = "WAIT"
@@ -660,7 +718,7 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
     elif not valid_poi or not path_clear or plan_side not in ("BUY", "SELL"):
         exec_mode = "WAIT"
         verdict = "WAIT"
-        reason_km = str(plan.get("struct_block_km") or "គ្មាន Valid OB/FVG ពិត ឬផ្លូវទៅ TP1 ជាប់ជញ្ជាំងទប់")
+        reason_km = str(plan.get("struct_block_km") or "គ្មាន Valid OB/Trendline/FVG ពិត ឬផ្លូវទៅ TP1 ជាប់ជញ្ជាំងទប់")
     elif max(rr_lim, rr_mkt) < min_rr:
         exec_mode = "WAIT"
         verdict = "WAIT"
@@ -670,10 +728,9 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         and agreement_pct >= min_agree_req
         and council["auditor_ok"]
         and council["doctor_ok"]
-        and (ev_r >= 0.04 or in_zone_sniper_ready or (ict_aligned and ict.get("has_valid_ob") and rr_lim >= 1.75))
+        and (ev_r >= 0.02 or in_zone_sniper_ready or tl_touch or (ict_aligned and ict.get("has_valid_ob") and rr_lim >= 1.60))
     ):
         verdict = plan_side
-        # បើអស់សាំង ADR ឬចុងរលក PO3 -> ហាមដេញ Market (បង្ខំ LIMIT_ONLY តែប៉ុណ្ណោះ)
         force_limit_only = bool(
             (plan.get("limit_only") and not in_zone_sniper_ready)
             or sess.get("prefer_limit")
@@ -684,18 +741,19 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         )
         if (two_stage.get("confirmed") or in_zone_sniper_ready) and not force_limit_only:
             exec_mode = "MARKET_OR_LIMIT"
-            headline_km = (
-                f"ចូលតំបន់ POI ថោកបំផុត — ចូល {plan_side} ឥឡូវ @ ${price:.2f} (R:R {rr_mkt:.1f}:1)"
-                if in_zone_sniper_ready and not two_stage.get("confirmed")
-                else f"សភា AI + 5m បញ្ជាក់ — ចូល {plan_side} ឥឡូវ ({master_score}%)"
-            )
+            if tl_touch:
+                headline_km = f"M5 ប៉ះបន្ទាត់ទ្រេត — ចូល {plan_side} ឥឡូវ @ ${price:.2f} ({master_score}%)"
+            elif in_zone_sniper_ready and not two_stage.get("confirmed"):
+                headline_km = f"ចូលតំបន់ POI ថោកបំផុត — ចូល {plan_side} ឥឡូវ @ ${price:.2f}"
+            else:
+                headline_km = f"សភា AI + 5m បញ្ជាក់ — ចូល {plan_side} ឥឡូវ ({master_score}%)"
         else:
             exec_mode = "LIMIT_ONLY"
             headline_km = f"សភា AI អនុម័ត — ដាក់ {plan_side} LIMIT @ ${safe_float(plan.get('limit_entry'), 0.0):.2f}"
 
-        if master_score >= 82 and agreement_pct >= 85 and (conf_cnt >= 2 or (ict_aligned and ict.get("has_valid_ob"))):
+        if master_score >= 80 and agreement_pct >= 85 and (tl_touch or conf_cnt >= 2 or (ict_aligned and ict.get("has_valid_ob"))):
             grade = "S+"
-        elif master_score >= 74 and agreement_pct >= 75:
+        elif master_score >= 72 and agreement_pct >= 75:
             grade = "A++"
         else:
             grade = "A+"
@@ -704,8 +762,8 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         tags = [f"សភា AI {council['score']}%", f"100B {p100}/100"]
         if ict_aligned and ict.get("setup_badge") and ict["setup_badge"] != "NO_SMC_POI":
             tags.append(str(ict["setup_badge"]))
-        if po3_phase in ("JUDAS_DISCOUNT", "JUDAS_PREMIUM"):
-            tags.append("PO3 Judas ✓")
+        if news_catalyst_km:
+            tags.append(news_catalyst_km)
         if sl_nudged:
             tags.append("SL គេចលេខមូល ✓")
         tp_rule = "អស់សាំង ADR (បិទ 80% TP1)" if adr_state == "EXHAUSTED" else "បិទ 50% TP1 + BE"
@@ -719,7 +777,6 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
             f"| សភា AI {council['score']}% | {regime_tag})"
         )
 
-    # ៨) Adaptive Risk Multiplier (បន្ថយ Lot ស្វ័យប្រវត្តិពេលអស់សាំង ADR ឬ Pre-News)
     risk_mult = 1.0 if (grade == "S+" and not news_sh.get("caution") and not qmath.get("tail_shock")) else (0.90 if grade == "A++" else 0.75)
     if adr_state == "EXHAUSTED":
         risk_mult = min(risk_mult, 0.55)
@@ -777,7 +834,7 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
     deck["risk_multiplier"] = round(risk_mult, 2)
 
     master_fusion = {
-        "version": "V5-PO3-ADR-SHIELD",
+        "version": "V6-M5-TRENDLINE-NEWS",
         "verdict": verdict,
         "exec_mode": exec_mode,
         "master_score": master_score,
@@ -785,7 +842,9 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         "regime": regime_tag,
         "agreement_pct": agreement_pct,
         "in_poi_discount": in_poi_discount,
+        "trendline_touch": tl_touch,
         "sl_round_nudged": sl_nudged,
+        "news_catalyst_km": news_catalyst_km,
         "risk_multiplier": round(risk_mult, 2),
         "council_score": council["score"],
         "council_side": council["side"],
@@ -797,6 +856,7 @@ def apply_master_fusion(payload: dict[str, Any]) -> dict[str, Any]:
         "doctor_score": council["doctor_score"],
         "macro_score": council["macro_score"],
         "macro_line_km": council["macro_line_km"] or inter.get("summary_km", ""),
+        "mtf_1h": extra["b1h"],
         "mtf_4h": extra["b4h"],
         "mtf_1d": extra["b1d"],
         "smt_note": extra["smt_note"],
