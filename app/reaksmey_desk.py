@@ -11,6 +11,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from brain.ict_smc_master_engine import pack_smc_for_chart
+
 from .config import NO_CACHE_HEADERS, VALID_INTERVALS
 from .payload import build_full_payload_sync
 
@@ -51,7 +53,7 @@ _telemetry: dict[str, Any] = {
             "time": datetime.now(KH_TZ).strftime("%H:%M:%S"),
             "agent": "TRI PISAL",
             "tone": "info",
-            "text": "V24 Turbo Dual-WS • Exact Spot Sync online",
+            "text": "V24 Turbo Dual-WS • Exact Spot Sync + ICT/SMC online",
         }
     ],
 }
@@ -75,7 +77,7 @@ def _is_forex_weekend_utc() -> bool:
     return wd == 5 or (wd == 4 and hr >= 22) or (wd == 6 and hr < 22)
 
 
-def _append_log(agent: str, text: str, tone: str = "info") -> None:
+def _append_log_unlocked(agent: str, text: str, tone: str = "info") -> None:
     logs = _telemetry["signal_logs"]
     if logs and logs[0].get("agent") == agent and logs[0].get("text") == text:
         return
@@ -90,6 +92,11 @@ def _append_log(agent: str, text: str, tone: str = "info") -> None:
         },
     )
     del logs[40:]
+
+
+def _append_log(agent: str, text: str, tone: str = "info") -> None:
+    with _mem_lock:
+        _append_log_unlocked(agent, text, tone)
 
 
 def _ema_series(vals: list[float], period: int) -> list[float]:
@@ -173,11 +180,6 @@ def _trigger_bg_refresh(tf: str) -> None:
 
 
 async def _get_canonical_market(interval: str, ttl: float) -> dict | None:
-    """
-    ប្រើម៉ាស៊ីន build_full_payload_sync តែមួយជាមួយ UI ចាស់៖
-    - មាន Cache -> ត្រឡប់ភ្លាម (<2ms) ហើយ Refresh នៅផ្ទៃក្រោយ
-    - Cold Start -> ទាញ fast payload ភ្លាមៗ បើ full យឺត ហើយអាប់ដេត full នៅផ្ទៃក្រោយ
-    """
     tf = interval if interval in VALID_INTERVALS else "5m"
     now_m = time.monotonic()
 
@@ -198,7 +200,6 @@ async def _get_canonical_market(interval: str, ttl: float) -> dict | None:
             return cached[1]
 
         loop = asyncio.get_running_loop()
-        # ទាញ full payload ផ្ទាល់ (Timeout 6.5s) — បើ Cold Start លើ Render យឺត ទាញ fast payload សិន
         try:
             data = await asyncio.wait_for(
                 loop.run_in_executor(_payload_pool, _build_payload_canonical, tf, True),
@@ -467,7 +468,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
     dist_ema20 = (price - m["ema20"]) if is_b else ((m["ema20"] - price) if is_s else 0.0)
     pos_pct = int(round(m["range_pos"] * 100))
 
-    # 1) ANTI-CHASE
     extreme_top_buy = is_b and m["range_pos"] >= 0.91 and dist_ema20 > atr * 1.55 and not m["bull_breakout"]
     extreme_bot_sell = is_s and m["range_pos"] <= 0.09 and dist_ema20 > atr * 1.55 and not m["bear_breakout"]
     wick_wall_buy = is_b and m["range_pos"] >= 0.85 and m["upper_wick_r"] >= 0.55
@@ -492,7 +492,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"ហាមទិញលើកំពូល (Range {pos_pct}%)" if (extreme_top_buy or wick_wall_buy) else (f"ហាមលក់នៅបាតផុត (Range {pos_pct}%)" if (extreme_bot_sell or wick_wall_sell) else ""),
     )
 
-    # 2) TREND CORE
     p_trend = _pack_pillar(
         "TREND CORE",
         [
@@ -511,7 +510,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         m["regime_label"][:10],
     )
 
-    # 3) STRUCTURE
     smc_bias = str(smc.get("bias") or "NEUTRAL").upper()
     p_struct = _pack_pillar(
         "STRUCTURE",
@@ -531,7 +529,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"Rng {pos_pct}%",
     )
 
-    # 4) LIQUIDITY
     p_liq = _pack_pillar(
         "LIQUIDITY",
         [
@@ -550,7 +547,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"CVD {cvd_pct}%",
     )
 
-    # 5) MOMENTUM
     p_mom = _pack_pillar(
         "MOMENTUM",
         [
@@ -569,7 +565,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"IMP {m['impulse_pct']}%",
     )
 
-    # 6) PRICE ACTION
     p_pa = _pack_pillar(
         "PRICE ACTION",
         [
@@ -588,7 +583,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"Body {int(m['body_ratio']*100)}%",
     )
 
-    # 7) HTF LOCK
     mtf_al = str(mtf.get("aligned") or "MIXED").upper()
     tfs = {str(t.get("label") or "").upper(): str(t.get("bias") or "NEUTRAL").upper() for t in (mtf.get("timeframes") or [])}
     htf_rsi = _sf((payload_htf or {}).get("rsi"), 50.0)
@@ -610,7 +604,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"MTF {mtf_al[:4]}",
     )
 
-    # 8) VOLATILITY
     dead_atr = atr < 0.50
     p_vol = _pack_pillar(
         "VOLATILITY",
@@ -631,7 +624,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         "ទីផ្សារងាប់ (ATR < $0.50)" if dead_atr else "",
     )
 
-    # 9) AI & MACRO
     v8_p = (brain.get("pillars") or {}).get("v8_ai") or {}
     v8_b, v8_s = int(_sf(v8_p.get("buy"), 0)), int(_sf(v8_p.get("sell"), 0))
     smt_sig = str(smt.get("signal") or "NONE")
@@ -655,7 +647,6 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
         f"AI {conf}%",
     )
 
-    # 10) RISK SHIELD
     cb = brain.get("circuit_breaker") or {}
     red_news = bool(cal_news.get("danger") or brain.get("is_danger") or str(brain.get("status")) == "BLOCKED")
     bad_spd = spread > 1.35
@@ -768,6 +759,7 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
     chase_guard_km = "TOP/BOT VETO" if chase_hard_veto else ("REVERSAL READY" if is_reversal else "SAFE ZONE")
     alert_obj = _resolve_smart_alert(stage, tf1, p_badge, head_km, why_km, plan)
 
+    rem_brains = max(0, 100 - pass_100 - veto_100)
     return {
         "agents": pillars,
         "vetoes": veto_pillars,
@@ -795,8 +787,8 @@ def _build_100_brains(payload: dict, payload_htf: dict | None, bid_pct: int, ask
             "total": 100,
             "pass_count": pass_100,
             "veto_count": veto_100,
-            "buy_brains": pass_100 if is_b else max(0, 100 - pass_100 - veto_100),
-            "sell_brains": pass_100 if is_s else max(0, 100 - pass_100 - veto_100),
+            "buy_brains": pass_100 if is_b else rem_brains,
+            "sell_brains": pass_100 if is_s else rem_brains,
             "chase_guard_km": chase_guard_km,
             "quadrants": {
                 "scout": f"{p_trend['pass_10'] + p_struct['pass_10']}/20",
@@ -847,7 +839,11 @@ def _resolve_smart_alert(stage: str, tf1: str, badge_km: str, title_km: str, why
                 "tp1": _sf(plan.get("tp1") or plan.get("tp"), 0.0),
             }
             _telemetry["active_alert"] = al
-            _append_log("TRI PISAL", f"[{badge_km}] {title_km} | E ${al['entry']:.2f} / SL ${al['sl']:.2f}", "win" if stage in ("BUY", "SELL") else "prep")
+            _append_log_unlocked(
+                "TRI PISAL",
+                f"[{badge_km}] {title_km} | E ${al['entry']:.2f} / SL ${al['sl']:.2f}",
+                "win" if stage in ("BUY", "SELL") else "prep",
+            )
             return al
         return _telemetry.get("active_alert")
 
@@ -861,7 +857,7 @@ def _update_veto_telemetry(consensus: dict) -> None:
             if vb.get(aid) != bucket:
                 vb[aid] = bucket
                 _telemetry["veto_counts"][aid] = int(_telemetry["veto_counts"].get(aid, 0)) + 1
-                _append_log(aid, f"VETO: {v['msg']}", "veto")
+                _append_log_unlocked(aid, f"VETO: {v['msg']}", "veto")
 
 
 @router.get("/reaksmey")
@@ -884,7 +880,6 @@ async def get_reaksmey_snapshot(
     tf1 = tf1.lower() if tf1.lower() in VALID_INTERVALS else "5m"
     tf2 = tf2.lower() if tf2.lower() in VALID_INTERVALS else "15m"
 
-    # ប្រើ build_full_payload_sync តែមួយជាមួយ UI ចាស់ (Single-Flight Cache ស្រាលលើ Render)
     if tf2 == tf1:
         data1 = await _get_canonical_market(tf1, ttl=2.5)
         data2 = data1
@@ -914,13 +909,20 @@ async def get_reaksmey_snapshot(
     def _pack_chart(d: dict, tf_label: str) -> dict:
         candles = [dict(c) for c in (d.get("candles") or [])[-85:]]
         if candles and spot_bid > 1000:
-            candles[-1]["close"] = round(spot_bid, 2)
-            if spot_bid > candles[-1]["high"]:
-                candles[-1]["high"] = round(spot_bid, 2)
-            if spot_bid < candles[-1]["low"]:
-                candles[-1]["low"] = round(spot_bid, 2)
+            last = candles[-1]
+            last["close"] = round(spot_bid, 2)
+            if spot_bid > last["high"]:
+                last["high"] = round(spot_bid, 2)
+            if spot_bid < last["low"]:
+                last["low"] = round(spot_bid, 2)
         q = d.get("quant") or (d.get("brain") or {}).get("quant") or {}
         inst = d.get("inst_levels") or {}
+        smc_packed = pack_smc_for_chart(
+            candles,
+            spot_bid if spot_bid > 1000 else _sf(d.get("price"), 0.0),
+            spot_spread,
+            d.get("smc") or {},
+        )
         return {
             "tf": tf_label,
             "price": round(spot_bid, 2),
@@ -946,7 +948,7 @@ async def get_reaksmey_snapshot(
             "ema20_line": (d.get("ema20_line") or [])[-85:],
             "ema50_line": (d.get("ema50_line") or [])[-85:],
             "candles": candles,
-            "smc": d.get("smc") or {},
+            "smc": smc_packed,
             "brain_side": (d.get("brain") or {}).get("side", "NONE"),
             "brain_can_trade": bool((d.get("brain") or {}).get("can_trade")),
             "brain_grade": (d.get("brain") or {}).get("grade", "WATCH"),

@@ -1,15 +1,16 @@
 """
-TRI PISAL — INSTITUTIONAL ICT / SMC + DYNAMIC TRENDLINE ENGINE (V4)
+TRI PISAL — INSTITUTIONAL ICT / SMC + DYNAMIC TRENDLINE ENGINE (V4.1)
 Pure Python + NumPy (< 1.8ms, Closed-Candle Only, Zero Circular Imports, Render Free Safe):
 
-Upgrades in V4:
+Upgrades in V4.1:
 1. Dynamic Diagonal Trendline Engine (Rising Support & Falling Resistance):
-   - Connects clean Swing Lows / Swing Highs without body violations
-   - Projects live trendline price (`now_px`) & detects exact `TRENDLINE_TOUCH` for M5 Sniper entries
-   - Exports exact chart coordinates (`t1, p1, t2, p2`) for smcOverlay.js drawing
+  - Connects clean Swing Lows / Swing Highs without body violations
+  - Projects live trendline price (`now_px`) & detects exact `TRENDLINE_TOUCH` for M5 Sniper entries
+  - Exports exact chart coordinates (`t1, p1, t2, p2`) for smcOverlay.js / Canvas drawing
 2. Fixed 5M/15M ADR Floor Bug:
-   - Prevents false "ADR 178%" exhaustion on lower timeframes by enforcing Gold's true daily ADR floor (>= 1.2% of price / $44+)
+  - Prevents false "ADR 178%" exhaustion on lower timeframes by enforcing Gold's true daily ADR floor (>= 1.2% of price / $44+)
 3. Retains Valid OB (Sweep+Gap), 3-Candle BISI/SIBI, IFVG, Breaker Blocks, OTE, IDM & PO3 Midnight Open.
+4. Exports `pack_smc_for_chart()` so `reaksmey_desk.py` and `reaksmey.html` render Bull/Bear OB, FVG, CHoCH/BOS, Sweep & Liquidity directly.
 """
 
 from datetime import datetime, timezone
@@ -41,7 +42,6 @@ def _detect_dynamic_trendlines(
 ) -> dict[str, Any]:
     """
     គណនាបន្ទាត់និន្នាការទ្រេតស្វ័យប្រវត្តិ (Rising Support Trendline & Falling Resistance Trendline)
-    ដូចបន្ទាត់ពណ៌សដែលអ្នកជំនាញគូសលើ M5/15M/1H ដើម្បីចាប់ចំណុចប៉ះលោត (Trendline Touch + FVG)
     """
     n = len(closes)
     empty_res = {
@@ -59,7 +59,6 @@ def _detect_dynamic_trendlines(
     body_lo = np.minimum(opens, closes)
     body_hi = np.maximum(opens, closes)
 
-    # ១) រក Swing Lows & Swing Highs (fractal 2 ទៀនសងខាង)
     piv_lo_idx: list[int] = []
     piv_hi_idx: list[int] = []
     for i in range(2, n - 2):
@@ -71,8 +70,9 @@ def _detect_dynamic_trendlines(
     tol_break = max(atr * 0.25, 0.65)
     touch_below = max(atr * 0.35, 1.10)
     touch_above = max(atr * 0.55, 1.85)
+    last_bar_offset = float(max(0, n - 1))
 
-    # ២) បន្ទាត់ទ្រេតឡើង (Bullish Rising Support Trendline)
+    # ១) បន្ទាត់ទ្រេតឡើង (Bullish Rising Support Trendline)
     best_bull = None
     best_bull_score = -1e9
     lo_cands = piv_lo_idx[-8:]
@@ -83,20 +83,18 @@ def _detect_dynamic_trendlines(
                 continue
             p1, p2 = float(lows[i1]), float(lows[i2])
             if p2 <= p1 + 0.30:
-                continue  # ត្រូវតែឡើង (Higher Low)
+                continue
             slope = (p2 - p1) / float(i2 - i1)
-            # ពិនិត្យកុំឱ្យមានទៀនបិទទម្លុះចុះក្រោមបន្ទាត់ខ្លាំង
             idxs = np.arange(i1, n, dtype=float)
             line_vals = p1 + slope * (idxs - float(i1))
             violations = int(np.sum(body_lo[i1:n] < (line_vals - tol_break)))
             if violations > 1:
                 continue
 
-            now_px = round(p1 + slope * float(n - i1), 2)
+            now_px = round(p1 + slope * (last_bar_offset - float(i1)), 2)
             if now_px <= 1000.0 or abs(price - now_px) > max(atr * 5.0, 22.0):
                 continue
 
-            # រាប់ចំនួនដងដែល Wick មកប៉ះបន្ទាត់ (កាន់តែច្រើន កាន់តែរឹង)
             touches = int(np.sum(np.abs(lows[i1:n] - line_vals) <= max(atr * 0.30, 0.90)))
             dist_now = price - now_px
             near_bonus = 10.0 if (-touch_below <= dist_now <= touch_above) else 0.0
@@ -116,7 +114,7 @@ def _detect_dynamic_trendlines(
                     "touched": bool(-touch_below <= dist_now <= touch_above),
                 }
 
-    # ៣) បន្ទាត់ទ្រេតចុះ (Bearish Falling Resistance Trendline)
+    # ២) បន្ទាត់ទ្រេតចុះ (Bearish Falling Resistance Trendline)
     best_bear = None
     best_bear_score = -1e9
     hi_cands = piv_hi_idx[-8:]
@@ -127,7 +125,7 @@ def _detect_dynamic_trendlines(
                 continue
             p1, p2 = float(highs[i1]), float(highs[i2])
             if p2 >= p1 - 0.30:
-                continue  # ត្រូវតែចុះ (Lower High)
+                continue
             slope = (p2 - p1) / float(i2 - i1)
             idxs = np.arange(i1, n, dtype=float)
             line_vals = p1 + slope * (idxs - float(i1))
@@ -135,7 +133,7 @@ def _detect_dynamic_trendlines(
             if violations > 1:
                 continue
 
-            now_px = round(p1 + slope * float(n - i1), 2)
+            now_px = round(p1 + slope * (last_bar_offset - float(i1)), 2)
             if now_px <= 1000.0 or abs(now_px - price) > max(atr * 5.0, 22.0):
                 continue
 
@@ -174,7 +172,7 @@ def _analyze_po3_adr_and_psych(
     atr: float,
 ) -> dict[str, Any]:
     """
-    វិភាគ Power of 3 (NY Midnight Open), ធុងសាំង ADR ប្រចាំថ្ងៃ (ជួសជុលកំហុស 5M ADR 178%)
+    វិភាគ Power of 3 (NY Midnight Open), ធុងសាំង ADR ប្រចាំថ្ងៃ
     និងលេខមូលស្ថាប័ន ($00 / $50)
     """
     gold_min_adr = round(max(44.0, price * 0.0125), 1) if price > 1000.0 else 45.0
@@ -229,7 +227,6 @@ def _analyze_po3_adr_and_psych(
     if last_day_key is not None:
         today_range = round(max(0.0, daily_hi[last_day_key] - daily_lo[last_day_key]), 2)
         for dk, hi_v in daily_hi.items():
-            # យកតែថ្ងៃមុនដែលមានទៀនពេញលេញ (មិនមែន ២-៣ ទៀនលើ 5M ទេ!)
             if dk < last_day_key and daily_cnt.get(dk, 0) >= 6:
                 rng = hi_v - daily_lo[dk]
                 if rng >= 25.0:
@@ -344,6 +341,7 @@ def _eval_po3_and_psych_for_side(
 
 
 def _detect_fvg_and_ifvg(
+    closed: list[dict],
     opens: np.ndarray,
     highs: np.ndarray,
     lows: np.ndarray,
@@ -353,6 +351,7 @@ def _detect_fvg_and_ifvg(
     price: float,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     n = len(closes)
+    times = [int(safe_float(c.get("time"), 0)) for c in closed]
     bisi_list: list[dict[str, Any]] = []
     sibi_list: list[dict[str, Any]] = []
     bull_ifvg: list[dict[str, Any]] = []
@@ -386,7 +385,9 @@ def _detect_fvg_and_ifvg(
                 bisi_list.append({
                     "type": "BISI",
                     "side": "BUY",
+                    "kind": "bull",
                     "idx": i,
+                    "start_time": times[i - 1],
                     "top": entry_px,
                     "bottom": round(h1, 2),
                     "ce": ce_px,
@@ -403,6 +404,8 @@ def _detect_fvg_and_ifvg(
                     bear_ifvg.append({
                         "type": "BEAR_IFVG",
                         "side": "SELL",
+                        "kind": "bear",
+                        "start_time": times[i - 1],
                         "top": entry_px,
                         "bottom": round(h1, 2),
                         "entry_3rd": round(h1, 2),
@@ -424,7 +427,9 @@ def _detect_fvg_and_ifvg(
                 sibi_list.append({
                     "type": "SIBI",
                     "side": "SELL",
+                    "kind": "bear",
                     "idx": i,
+                    "start_time": times[i - 1],
                     "top": round(l1, 2),
                     "bottom": entry_px,
                     "ce": ce_px,
@@ -441,6 +446,8 @@ def _detect_fvg_and_ifvg(
                     bull_ifvg.append({
                         "type": "BULL_IFVG",
                         "side": "BUY",
+                        "kind": "bull",
+                        "start_time": times[i - 1],
                         "top": round(l1, 2),
                         "bottom": entry_px,
                         "entry_3rd": round(l1, 2),
@@ -456,6 +463,7 @@ def _detect_fvg_and_ifvg(
 
 
 def _detect_strict_valid_obs_and_breakers(
+    closed: list[dict],
     opens: np.ndarray,
     highs: np.ndarray,
     lows: np.ndarray,
@@ -465,6 +473,7 @@ def _detect_strict_valid_obs_and_breakers(
     price: float,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], int]:
     n = len(closes)
+    times = [int(safe_float(c.get("time"), 0)) for c in closed]
     valid_bull: list[dict[str, Any]] = []
     valid_bear: list[dict[str, Any]] = []
     bull_breakers: list[dict[str, Any]] = []
@@ -494,7 +503,9 @@ def _detect_strict_valid_obs_and_breakers(
                 valid_bull.append({
                     "type": "VALID_BULL_OB",
                     "side": "BUY",
+                    "label": "OB",
                     "idx": i,
+                    "start_time": times[i],
                     "top": round(h_ob, 2),
                     "bottom": round(l_ob, 2),
                     "entry_edge": round(l_3, 2),
@@ -506,6 +517,7 @@ def _detect_strict_valid_obs_and_breakers(
                 bear_breakers.append({
                     "type": "BEAR_BREAKER",
                     "side": "SELL",
+                    "start_time": times[i],
                     "top": round(h_ob, 2),
                     "bottom": round(l_ob, 2),
                     "entry_edge": round(l_ob, 2),
@@ -524,7 +536,9 @@ def _detect_strict_valid_obs_and_breakers(
                 valid_bear.append({
                     "type": "VALID_BEAR_OB",
                     "side": "SELL",
+                    "label": "OB",
                     "idx": i,
+                    "start_time": times[i],
                     "top": round(h_ob, 2),
                     "bottom": round(l_ob, 2),
                     "entry_edge": round(h_3, 2),
@@ -536,6 +550,7 @@ def _detect_strict_valid_obs_and_breakers(
                 bull_breakers.append({
                     "type": "BULL_BREAKER",
                     "side": "BUY",
+                    "start_time": times[i],
                     "top": round(h_ob, 2),
                     "bottom": round(l_ob, 2),
                     "entry_edge": round(h_ob, 2),
@@ -553,6 +568,7 @@ def _detect_strict_valid_obs_and_breakers(
 
 
 def _detect_eqh_eql_and_inducement(
+    closed: list[dict],
     highs: np.ndarray,
     lows: np.ndarray,
     closes: np.ndarray,
@@ -560,50 +576,91 @@ def _detect_eqh_eql_and_inducement(
     price: float,
 ) -> dict[str, Any]:
     n = len(closes)
+    times = [int(safe_float(c.get("time"), 0)) for c in closed]
     tol = max(0.75, atr * 0.22)
-    piv_hi: list[float] = []
-    piv_lo: list[float] = []
+    piv_hi: list[tuple[int, float]] = []
+    piv_lo: list[tuple[int, float]] = []
 
     for i in range(max(2, n - 40), n - 2):
         if highs[i] >= np.max(highs[i - 2:i + 3]):
-            piv_hi.append(float(highs[i]))
+            piv_hi.append((i, float(highs[i])))
         if lows[i] <= np.min(lows[i - 2:i + 3]):
-            piv_lo.append(float(lows[i]))
+            piv_lo.append((i, float(lows[i])))
 
     eqh_px = None
+    eqh_time = times[-1] if times else 0
     for a in range(len(piv_hi)):
         for b in range(a + 1, len(piv_hi)):
-            if abs(piv_hi[a] - piv_hi[b]) <= tol:
-                cand = round(max(piv_hi[a], piv_hi[b]), 2)
-                if cand > price + atr * 0.4:
-                    eqh_px = cand if eqh_px is None else min(eqh_px, cand)
+            if abs(piv_hi[a][1] - piv_hi[b][1]) <= tol:
+                cand = round(max(piv_hi[a][1], piv_hi[b][1]), 2)
+                if cand > price + atr * 0.4 and (eqh_px is None or cand < eqh_px):
+                    eqh_px = cand
+                    eqh_time = times[piv_hi[a][0]]
 
     eql_px = None
+    eql_time = times[-1] if times else 0
     for a in range(len(piv_lo)):
         for b in range(a + 1, len(piv_lo)):
-            if abs(piv_lo[a] - piv_lo[b]) <= tol:
-                cand = round(min(piv_lo[a], piv_lo[b]), 2)
-                if cand < price - atr * 0.4:
-                    eql_px = cand if eql_px is None else max(eql_px, cand)
+            if abs(piv_lo[a][1] - piv_lo[b][1]) <= tol:
+                cand = round(min(piv_lo[a][1], piv_lo[b][1]), 2)
+                if cand < price - atr * 0.4 and (eql_px is None or cand > eql_px):
+                    eql_px = cand
+                    eql_time = times[piv_lo[a][0]]
 
     idm_buy = False
     idm_sell = False
+    sweep_events: list[dict[str, Any]] = []
     if n >= 12:
         prior_lo = float(np.min(lows[-12:-4]))
         prior_hi = float(np.max(highs[-12:-4]))
-        recent_lo = float(np.min(lows[-4:]))
-        recent_hi = float(np.max(highs[-4:]))
+        recent_lo_idx = int(np.argmin(lows[-4:])) + (n - 4)
+        recent_hi_idx = int(np.argmax(highs[-4:])) + (n - 4)
+        recent_lo = float(lows[recent_lo_idx])
+        recent_hi = float(highs[recent_hi_idx])
         last_c = float(closes[-1])
         if recent_lo < prior_lo and last_c > prior_lo:
             idm_buy = True
+            sweep_events.append({
+                "kind": "SSL",
+                "label": "SWEEP",
+                "price": round(prior_lo, 2),
+                "sweep_price": round(recent_lo, 2),
+                "start_time": times[max(0, n - 12)],
+                "time": times[recent_lo_idx],
+            })
         if recent_hi > prior_hi and last_c < prior_hi:
             idm_sell = True
+            sweep_events.append({
+                "kind": "BSL",
+                "label": "SWEEP",
+                "price": round(prior_hi, 2),
+                "sweep_price": round(recent_hi, 2),
+                "start_time": times[max(0, n - 12)],
+                "time": times[recent_hi_idx],
+            })
+
+    liq_pools: list[dict[str, Any]] = []
+    if eqh_px is not None:
+        liq_pools.append({"kind": "EQH", "label": "EQH $$$", "price": eqh_px, "time": eqh_time})
+    elif piv_hi:
+        top_hi = max(piv_hi, key=lambda x: x[1])
+        if top_hi[1] > price:
+            liq_pools.append({"kind": "BSL", "label": "BSL $$$", "price": round(top_hi[1], 2), "time": times[top_hi[0]]})
+
+    if eql_px is not None:
+        liq_pools.append({"kind": "EQL", "label": "EQL $$$", "price": eql_px, "time": eql_time})
+    elif piv_lo:
+        bot_lo = min(piv_lo, key=lambda x: x[1])
+        if bot_lo[1] < price:
+            liq_pools.append({"kind": "SSL", "label": "SSL $$$", "price": round(bot_lo[1], 2), "time": times[bot_lo[0]]})
 
     return {
         "eqh_target": eqh_px,
         "eql_target": eql_px,
         "idm_buy_swept": idm_buy,
         "idm_sell_swept": idm_sell,
+        "sweeps": sweep_events,
+        "liquidity": liq_pools,
     }
 
 
@@ -653,6 +710,15 @@ def analyze_ict_smc_setup(
         "invalid_obs_filtered": 0,
         "checklist": [],
         "alert_summary_km": "មិនទាន់មាន Valid OB, Trendline ឬ BISI/SIBI ច្បាស់លាស់",
+        "chart_layers": {
+            "demand_blocks": [],
+            "supply_blocks": [],
+            "fvgs": [],
+            "breaks": [],
+            "sweeps": [],
+            "liquidity": [],
+            "trendlines": {"bull": None, "bear": None},
+        },
     }
     if not candles or len(candles) < 20 or price <= 1000.0:
         return fallback
@@ -672,11 +738,36 @@ def analyze_ict_smc_setup(
     atr = _calc_atr14(highs, lows, closes)
     po3_base = _analyze_po3_adr_and_psych(all_closed, price, atr)
     trendlines = _detect_dynamic_trendlines(closed, opens, highs, lows, closes, atr, price)
-    bisi_list, sibi_list, bull_ifvg, bear_ifvg = _detect_fvg_and_ifvg(opens, highs, lows, closes, atr, spread, price)
+    bisi_list, sibi_list, bull_ifvg, bear_ifvg = _detect_fvg_and_ifvg(closed, opens, highs, lows, closes, atr, spread, price)
     valid_bull_ob, valid_bear_ob, bull_brk, bear_brk, invalid_cnt = _detect_strict_valid_obs_and_breakers(
-        opens, highs, lows, closes, atr, spread, price
+        closed, opens, highs, lows, closes, atr, spread, price
     )
-    liq = _detect_eqh_eql_and_inducement(highs, lows, closes, atr, price)
+    liq = _detect_eqh_eql_and_inducement(closed, highs, lows, closes, atr, price)
+
+    # រៀបចំ CHoCH / BOS array សម្រាប់គូរលើក្រាហ្វិក
+    times = [int(safe_float(c.get("time"), 0)) for c in closed]
+    breaks_out: list[dict[str, Any]] = []
+    prev_sh = float(np.max(highs[-16:-4])) if len(highs) >= 16 else float(np.max(highs))
+    prev_sl = float(np.min(lows[-16:-4])) if len(lows) >= 16 else float(np.min(lows))
+    last_c = float(closes[-1])
+    if last_c > prev_sh:
+        is_ch = float(closes[-4]) < prev_sl
+        breaks_out.append({
+            "type": "CHOCH_UP" if is_ch else "BOS_UP",
+            "label": "CHoCH ↑" if is_ch else "BOS ↑",
+            "price": round(prev_sh, 2),
+            "start_time": times[max(0, len(times) - 14)],
+            "end_time": times[-1],
+        })
+    elif last_c < prev_sl:
+        is_ch = float(closes[-4]) > prev_sh
+        breaks_out.append({
+            "type": "CHOCH_DN" if is_ch else "BOS_DN",
+            "label": "CHoCH ↓" if is_ch else "BOS ↓",
+            "price": round(prev_sl, 2),
+            "start_time": times[max(0, len(times) - 14)],
+            "end_time": times[-1],
+        })
 
     def _eval_side(side: str) -> dict[str, Any]:
         is_buy = side == "BUY"
@@ -742,7 +833,7 @@ def analyze_ict_smc_setup(
             bonus += 4
 
         if tl_touch:
-            bonus += 5  # ប៉ះបន្ទាត់និន្នាការទ្រេត (Pro M5 Sniper Trigger)
+            bonus += 5
         if ote["in_ote"]:
             bonus += 3
         elif ote["in_zone"]:
@@ -818,6 +909,15 @@ def analyze_ict_smc_setup(
             "invalid_obs_filtered": invalid_cnt,
             "checklist": checks,
             "alert_summary_km": " | ".join(summary_parts),
+            "chart_layers": {
+                "demand_blocks": valid_bull_ob[:2],
+                "supply_blocks": valid_bear_ob[:2],
+                "fvgs": (bisi_list[:2] + sibi_list[:2]),
+                "breaks": breaks_out,
+                "sweeps": liq["sweeps"][-3:],
+                "liquidity": liq["liquidity"],
+                "trendlines": {"bull": trendlines["bull"], "bear": trendlines["bear"]},
+            },
         }
 
     pref = str(preferred_side or "NONE").upper()
@@ -831,3 +931,21 @@ def analyze_ict_smc_setup(
     if sell_res["score_bonus"] > buy_res["score_bonus"]:
         return sell_res
     return buy_res if buy_res["dist_usd"] <= sell_res["dist_usd"] else sell_res
+
+
+def pack_smc_for_chart(candles: list[dict], price: float, spread: float = 0.25, existing_smc: dict | None = None) -> dict[str, Any]:
+    """ជួយបំបែកទិន្នន័យ SMC សម្រាប់បញ្ជូនទៅ _pack_chart() ក្នុង reaksmey_desk.py"""
+    setup = analyze_ict_smc_setup(candles, price, spread)
+    layers = setup.get("chart_layers") or {}
+    ex = existing_smc or {}
+    return {
+        "bias": setup.get("bias", ex.get("bias", "NEUTRAL")),
+        "setup_badge": setup.get("setup_badge", "NO_SMC_POI"),
+        "demand_blocks": layers.get("demand_blocks") or ex.get("demand_blocks") or [],
+        "supply_blocks": layers.get("supply_blocks") or ex.get("supply_blocks") or [],
+        "fvgs": layers.get("fvgs") or ex.get("fvgs") or [],
+        "breaks": layers.get("breaks") or ex.get("breaks") or [],
+        "sweeps": layers.get("sweeps") or ex.get("sweeps") or [],
+        "liquidity": layers.get("liquidity") or ex.get("liquidity") or [],
+        "trendlines": layers.get("trendlines") or {"bull": None, "bear": None},
+    }
